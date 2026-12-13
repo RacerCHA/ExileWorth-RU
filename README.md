@@ -1,7 +1,6 @@
 # ExileWorth: free PoE & PoE 2 price checker for Mac and Windows
 
-[![Latest release](https://img.shields.io/github/v/release/wild-butterfly/ExileWorth?label=release&color=c91d35&cacheSeconds=3600)](https://github.com/wild-butterfly/ExileWorth/releases)
-[![Downloads](https://img.shields.io/github/downloads/wild-butterfly/ExileWorth/total?color=d5ad6d&cacheSeconds=3600)](https://github.com/wild-butterfly/ExileWorth/releases)
+[![Downloads](https://img.shields.io/github/downloads/wild-butterfly/ExileWorth/total?color=d5ad6d&cacheSeconds=3600)](https://wild-butterfly.github.io/ExileWorth/#install)
 [![Platforms](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows-151013)](#download)
 [![Games](https://img.shields.io/badge/Path%20of%20Exile-1%20%26%202-151013)](#frequently-asked-questions)
 [![License: MIT](https://img.shields.io/github/license/wild-butterfly/ExileWorth?color=151013)](LICENSE)
@@ -10,9 +9,9 @@
 **ExileWorth is a free, open-source Path of Exile price checker and trade overlay for Mac and Windows, for Path of Exile 1 and Path of Exile 2.** Hover an item in game, press one shortcut, and see what it is worth from live listings on the official trade site.
 
 <p align="center">
-  <a href="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.22-macos/ExileWorth-0.1.22-macOS.zip"><b>⬇ Download for Mac</b></a>
+  <a href="https://wild-butterfly.github.io/ExileWorth/download/mac.html"><b>⬇ Download for Mac</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.35/ExileWorth-0.1.35-Windows-x64.zip"><b>⬇ Download for Windows</b></a>
+  <a href="https://wild-butterfly.github.io/ExileWorth/download/windows.html"><b>⬇ Download for Windows</b></a>
   &nbsp;·&nbsp;
   <a href="https://wild-butterfly.github.io/ExileWorth/">Website</a>
   &nbsp;·&nbsp;
@@ -35,10 +34,12 @@
 
 ## Download
 
-| Platform                            | Build                                                                                                                            | Default price check               | Setup                                                                        |
-| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
-| macOS 14+ · Apple silicon and Intel | [Download for Mac](https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.22-macos/ExileWorth-0.1.22-macOS.zip)     | <kbd>Control</kbd> + <kbd>D</kbd> | [Mac setup](https://wild-butterfly.github.io/ExileWorth/guides/install/)     |
-| Windows 11 x64 · Preview            | [Download for Windows](https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.35/ExileWorth-0.1.35-Windows-x64.zip) | <kbd>Alt</kbd> + <kbd>D</kbd>     | [Windows setup](https://wild-butterfly.github.io/ExileWorth/guides/windows/) |
+Use the links below for the latest release on each platform. If you have Windows before 0.1.29 or Mac before 0.1.16, download once manually to enable in-app updates.
+
+| Platform                            | Build                                                                                     | Default price check               | Setup                                                                        |
+| ----------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
+| macOS 14+ · Apple silicon and Intel | [Download for Mac](https://wild-butterfly.github.io/ExileWorth/download/mac.html)         | <kbd>Control</kbd> + <kbd>D</kbd> | [Mac setup](https://wild-butterfly.github.io/ExileWorth/guides/install/)     |
+| Windows 11 x64 · Preview            | [Download for Windows](https://wild-butterfly.github.io/ExileWorth/download/windows.html) | <kbd>Alt</kbd> + <kbd>D</kbd>     | [Windows setup](https://wild-butterfly.github.io/ExileWorth/guides/windows/) |
 
 Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](#how-do-i-update-exileworth)
 
@@ -94,7 +95,7 @@ You don't need to download it again. ExileWorth checks for a new version when it
 - **Windows (from 0.1.29):** the update is checked against the SHA-256 checksum GitHub publishes. If any file cannot be replaced, ExileWorth puts the old files back and keeps running.
 - **Mac (from 0.1.16):** updates use [Sparkle](https://sparkle-project.org), the standard Mac updater. Every update is notarized by Apple and signed with ExileWorth's update key, and scheduled checks never pop up over the game.
 
-**Settings → Updates** shows your version, has **Check now**, and can turn automatic checks off. Windows and Mac have separate version numbers (`v0.1.35` is Windows, `v0.1.22-macos` is Mac). Versions before Windows 0.1.29 and Mac 0.1.16 cannot update themselves: download the latest once from the table above.
+**Settings → Updates** shows your version, has **Check now**, and can turn automatic checks off. Windows and Mac have separate version numbers. Versions before Windows 0.1.29 and Mac 0.1.16 cannot update themselves: download the latest once from the table above.
 
 ### Is there a PoE price checker for Mac?
 
