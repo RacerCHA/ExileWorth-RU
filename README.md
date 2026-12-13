@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/price-check-detail.png" alt="ExileWorth price check overlay in Path of Exile, showing the typical price, modifier filters and the cheapest live listings" width="415">
+  <a href="website/assets/poe2-mac-3024.webp"><img src="website/assets/poe2-mac-1680.webp" alt="ExileWorth checking Maelström Shard in Path of Exile 2 on macOS with three modifiers selected and one matching listing" width="900"></a>
 </p>
 
 ## Why ExileWorth?

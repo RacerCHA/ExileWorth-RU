@@ -212,18 +212,14 @@ code {
 .hero-visual {
   position: relative;
 }
-.hero-visual img {
+.game-shot {
   display: block;
-  position: relative;
-  z-index: 1;
+  cursor: zoom-in;
+}
+.game-shot img {
+  display: block;
   width: 100%;
   height: auto;
-  aspect-ratio: 2 / 1;
-  object-fit: cover;
-  object-position: center;
-  border: 1px solid rgba(213, 173, 109, 0.42);
-  border-radius: 18px;
-  box-shadow: 0 35px 95px rgba(0, 0, 0, 0.55);
 }
 .screenshot-glow {
   position: absolute;
@@ -750,31 +746,6 @@ summary:focus-visible {
   border-radius: 16px;
   background: #120d10;
   box-shadow: 0 35px 95px rgba(0, 0, 0, 0.55);
-}
-.window-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  padding: 0.65rem 0.9rem;
-  border-bottom: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.035);
-}
-.window-bar span {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.14);
-}
-.window-bar p {
-  margin: 0 0 0 0.6rem;
-  color: var(--muted);
-  font-size: 0.74rem;
-  font-weight: 650;
-}
-.hero-visual .window-frame img {
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
 }
 .shortcut-chip {
   position: relative;
