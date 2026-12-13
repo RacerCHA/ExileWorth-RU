@@ -106,7 +106,12 @@ internal static class Program
                     await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 &&
                         FindButton(overlay, "Go to hideout") is not null, "launcher opens Trades");
                     Assert(!IsWindowVisible(launcher) && GetForegroundWindow() == game.Handle, "Launcher remained visible or stole focus.");
-                    InvokeButton(overlay, "Hide overlay");
+                    // UI Automation Invoke can activate the window. Exercise the player's actual mouse path.
+                    var closeBounds = FindButton(overlay, "Hide overlay")?.Current.BoundingRectangle
+                        ?? throw new InvalidOperationException("Missing close button.");
+                    Click(new Point((int)(closeBounds.Left + closeBounds.Width / 2), (int)(closeBounds.Top + closeBounds.Height / 2)));
+                    await Until(() => !IsWindowVisible(overlay), "click closes Trades");
+                    Assert(GetForegroundWindow() == game.Handle, "Closing Trades took focus from the game.");
                     await Until(() => IsWindowVisible(launcher), "launcher returns after closing Trades");
                     Foreground(desktop);
                     await Until(() => !IsWindowVisible(launcher), "launcher hides outside the game");
