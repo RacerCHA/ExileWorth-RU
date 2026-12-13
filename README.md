@@ -79,9 +79,9 @@ _The Trades screenshot shows a simulated whisper._
 
 ## Frequently asked questions
 
-### Which Path of Exile client does ExileWorth support?
+### Does ExileWorth support Path of Exile 2 on Mac and Windows?
 
-ExileWorth supports the English client for Path of Exile 1 and Path of Exile 2, on Windows (from 0.1.28) and Mac (from 0.1.19, preview). Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.35, Price Check, Currency, Trades and Settings all use the selected game and league. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
+Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.35, Price Check, Currency, Trades and Settings all use the selected game and league. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
 
 ### Where do ExileWorth's item prices come from?
 
