@@ -124,10 +124,10 @@ internal static class Program
                     Console.WriteLine("PASS: The in-game panel shows the waiting update with Update now.");
                     // One whisper: a short strip of buttons (plus the update bar), not a 430-pixel panel over the game.
                     int Px(int points) => (int)Math.Round(points * GetDpiForWindow(overlay) / 96.0);
-                    Assert(GetWindowRect(overlay, out var popup) && popup.Bottom - popup.Top < Px(230),
+                    Assert(GetWindowRect(overlay, out var popup) && popup.Bottom - popup.Top < Px(258),
                         $"The Trades popup is {popup.Bottom - popup.Top}px tall for one whisper; it should fit its rows.");
                     // Done on the last open request puts the popup away.
-                    var row = new WindowPoint { X = Px(8), Y = Px(38) + Px(30) + Px(30) + Px(4) };
+                    var row = new WindowPoint { X = Px(8), Y = Px(66) + Px(30) + Px(30) + Px(4) };
                     Assert(ClientToScreen(overlay, ref row), "Could not find the Trades list on screen.");
                     int doneChip = Math.Min(Px(72), (Px(430) - Px(12) - Px(8) - 2 * Px(10) - 5 * Px(4)) / 6);
                     Click(new Point(row.X + Px(10) + 5 * (doneChip + Px(4)) + doneChip / 2, row.Y + Px(50)));
@@ -186,6 +186,7 @@ internal static class Program
                 if (sellersCapture)
                 {
                     await Until(() => FindButton(overlay, "Trade site")?.Current.IsEnabled == true, $"{sellersGame} result");
+                    VerifyOverlayHeader(overlay, sellersGame);
                     InvokeSellers(overlay);
                     await Task.Delay(500);
                     CaptureOverlay(overlay, args[1]);
@@ -262,7 +263,7 @@ internal static class Program
                 await Task.Delay(350);
                 Assert(GetForegroundWindow() == game.Handle, "Trades took focus from the game.");
                 int Scale(int points) => (int)Math.Round(points * GetDpiForWindow(overlay) / 96.0);
-                var list = new WindowPoint { X = Scale(8), Y = Scale(38) + Scale(30) + Scale(4) };
+                var list = new WindowPoint { X = Scale(8), Y = Scale(66) + Scale(30) + Scale(4) };
                 Assert(ClientToScreen(overlay, ref list), "Could not find the Trades list on screen.");
                 int chip = Math.Min(Scale(72), (Scale(430) - Scale(12) - Scale(8) - 2 * Scale(10) - 5 * Scale(4)) / 6);
                 Click(new Point(list.X + Scale(10) + 4 * (chip + Scale(4)) + chip / 2, list.Y + Scale(50)));
@@ -529,6 +530,24 @@ internal static class Program
         AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
             new PropertyCondition(AutomationElement.NameProperty, name)));
+
+    private static void VerifyOverlayHeader(nint overlay, string game)
+    {
+        System.Windows.Rect BoundsOf(string name) =>
+            FindButton(overlay, name)?.Current.BoundingRectangle ?? throw new Exception($"Missing {name}");
+        var trades = BoundsOf("Trades");
+        var first = BoundsOf("Path of Exile 1");
+        var second = BoundsOf("Path of Exile 2");
+        var close = BoundsOf("Hide overlay");
+        var league = BoundsOf("Trade league");
+        double scale = GetDpiForWindow(overlay) / 96.0;
+        Assert(first.Width >= 40 * scale && second.Width >= 40 * scale &&
+            trades.Right <= first.Left && first.Right <= second.Left && second.Right <= close.Left,
+            "The overlay game selectors are clipped or overlap another control.");
+        Assert(league.Top >= Math.Max(first.Bottom, second.Bottom) &&
+            (game != "poe2" || league.Width >= 140 * scale),
+            "The league dropdown must have its own row and fit Conquerors of Wraeclast.");
+    }
 
     /// <summary>The sellers chip is named for its choice, e.g. "Sellers: Instant Buyout".</summary>
     private static void InvokeSellers(nint window)

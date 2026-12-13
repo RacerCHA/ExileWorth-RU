@@ -21,6 +21,7 @@ internal sealed class GamePriceOverlay : Form
         ("Exalted Orb", "exalted", "Exalted"), ("Divine Orb", "divine", "Divine"),
     ];
 
+    private const int StripHeight = 66;
     private const int MaxModifierRows = 4;
     public bool HasKeyboardFocus => IsHandleCreated && GetForegroundWindow() == Handle;
 
@@ -37,7 +38,7 @@ internal sealed class GamePriceOverlay : Form
     /// <summary>The league, as a dropdown: pick another without opening Settings.</summary>
     private readonly FlatButton league = new(ButtonKind.Chip, "League  ▾")
     {
-        TabStop = false, AccessibleName = "Trade league", Anchor = AnchorStyles.Right, Margin = new Padding(0, 0, 6, 0),
+        TabStop = false, AccessibleName = "Trade league", Anchor = AnchorStyles.None, Margin = Padding.Empty,
     };
 
     private readonly PriceHeader header = new(compact: true) { Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay };
@@ -216,12 +217,15 @@ internal sealed class GamePriceOverlay : Form
         Font = WindowTheme.Sans(9f);
         int S(int value) => value * DeviceDpi / 96;
 
-        // Tab strip: mark, tabs, league, close. Empty chrome drags the panel.
+        // The league gets a separate row so long names cannot squeeze either
+        // game selector behind the Trades tab. Empty chrome drags the panel.
         var strip = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 7, RowCount = 1, BackColor = WindowTheme.Raised,
+            Dock = DockStyle.Fill, ColumnCount = 7, RowCount = 2, BackColor = WindowTheme.Raised,
             Padding = new Padding(S(10), S(5), S(6), S(5)), Margin = Padding.Empty,
         };
+        strip.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
+        strip.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         strip.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         strip.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         strip.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -236,9 +240,9 @@ internal sealed class GamePriceOverlay : Form
         strip.Controls.Add(priceTab, 1, 0);
         strip.Controls.Add(tradeTab, 2, 0);
         // PoE 1 / PoE 2 switch, always in view.
-        var games = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.Right, Margin = new Padding(0, 0, S(6), 0), BackColor = WindowTheme.Raised };
-        foreach (var button in gameButtons)
+        for (int i = 0; i < gameButtons.Length; i++)
         {
+            var button = gameButtons[i];
             string id = (string)button.Tag!;
             button.Margin = new Padding(0, 0, S(3), 0);
             button.Click += (_, _) =>
@@ -246,11 +250,11 @@ internal sealed class GamePriceOverlay : Form
                 if (game != 0) SetForegroundWindow(game);
                 selectGame(id);
             };
-            games.Controls.Add(button);
+            strip.Controls.Add(button, 4 + i, 0);
         }
-        strip.Controls.Add(games, 4, 0);
-        strip.Controls.Add(league, 5, 0);
         strip.Controls.Add(close, 6, 0);
+        strip.Controls.Add(league, 0, 1);
+        strip.SetColumnSpan(league, strip.ColumnCount);
         strip.Paint += (_, e) =>
         {
             using var line = new Pen(WindowTheme.Hairline);
@@ -432,7 +436,7 @@ internal sealed class GamePriceOverlay : Form
 
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty };
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(38)));
+        root.RowStyles.Add(new RowStyle(SizeType.Absolute, S(StripHeight)));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var body = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -715,7 +719,7 @@ internal sealed class GamePriceOverlay : Form
             if (overlayRoot is not null && ClientSize != PriceSize) ClientSize = PriceSize;
             return;
         }
-        int chrome = this.Px(38) + UpdateBarHeight + this.Px(30) + this.Px(24) + this.Px(8);
+        int chrome = this.Px(StripHeight) + UpdateBarHeight + this.Px(30) + this.Px(24) + this.Px(8);
         int height = Math.Clamp(chrome + Math.Max(trades.ContentHeight, this.Px(40)), this.Px(160), FullSize.Height + UpdateBarHeight);
         if (ClientSize.Height != height) ClientSize = new Size(FullSize.Width, height);
     }

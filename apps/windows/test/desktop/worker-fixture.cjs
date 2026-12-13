@@ -5,7 +5,6 @@ const { join } = require('node:path');
 const { createInterface } = require('node:readline');
 const { setTimeout } = require('node:timers');
 
-const leagues = [{ id: 'Covens', text: 'Covens' }];
 const lines = createInterface({ input: process.stdin });
 let checks = 0;
 let copiedText = null;
@@ -13,6 +12,8 @@ let copiedText = null;
 const reply = (body) => setTimeout(() => console.log(body), checks === 2 ? 2500 : 0);
 lines.on('line', (line) => {
   const request = JSON.parse(line);
+  const selected = request.game === 'poe2' ? 'Conquerors of Wraeclast' : 'Covens';
+  const leagues = [{ id: selected, text: selected }];
   // The update check finds nothing new, so captures never show the update
   // banner, except in the update test (EXILEWORTH_TEST_UPDATE), which offers
   // a newer release to check the banner appears.
@@ -90,7 +91,7 @@ lines.on('line', (line) => {
     writeFileSync(process.env.EXILEWORTH_TEST_FILTERS, 'verified');
   }
   if (request.action === 'leagues') {
-    console.log(JSON.stringify({ result: { leagues, selected: 'Covens' } }));
+    console.log(JSON.stringify({ result: { leagues, selected } }));
   } else if (request.action === 'trades') {
     const expected = [
       'Hi, one moment please.',
@@ -124,7 +125,7 @@ lines.on('line', (line) => {
       JSON.stringify({
         result: {
           leagues,
-          selected: 'Covens',
+          selected,
           total: 3,
           itemName: 'Divine Orb',
           listings: [
