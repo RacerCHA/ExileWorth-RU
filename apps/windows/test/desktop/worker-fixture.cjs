@@ -104,18 +104,29 @@ lines.on('line', (line) => {
     ) {
       writeFileSync(process.env.EXILEWORTH_TEST_REPLIES, 'verified');
     }
+    // Return the latest matching fixture whisper so the popup must render its actual direction.
+    const match = request.lines
+      .map((entry) =>
+        /@(From|To) (\w+): Hi, I would like to buy your (.+) listed for (.+) in Covens/.exec(
+          entry,
+        ),
+      )
+      .filter(Boolean)
+      .at(-1);
+    if (!match) return console.log(JSON.stringify({ result: [] }));
+    const [, marker, character, item, price] = match;
     console.log(
       JSON.stringify({
         result: [
           {
-            character: 'FixtureBuyer',
-            summary: 'Goldrim — 1 chaos',
-            direction: 'incoming',
-            reply: '@FixtureBuyer Thanks!',
-            invite: '/invite FixtureBuyer',
-            trade: '/tradewith FixtureBuyer',
-            kick: '/kick FixtureBuyer',
-            replies: request.replies.map((message) => `@FixtureBuyer ${message}`),
+            character,
+            summary: `${item} — ${price}`,
+            direction: marker === 'To' ? 'outgoing' : 'incoming',
+            reply: `@${character} Thanks!`,
+            invite: `/invite ${character}`,
+            trade: `/tradewith ${character}`,
+            kick: `/kick ${character}`,
+            replies: request.replies.map((message) => `@${character} ${message}`),
           },
         ],
       }),

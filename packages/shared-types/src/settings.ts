@@ -63,7 +63,7 @@ export interface AppSettings {
    * contains private conversation, so reading it is the user's choice.
    */
   readonly tradeWhispersEnabled: boolean;
-  /** Raise the overlay automatically when a buy request arrives. */
+  /** Raise the overlay automatically when a trade request is sent or received. */
   readonly showOverlayOnTradeWhisper: boolean;
   /** Canned whispers offered on a trade request. Each send is one command. */
   readonly quickReplies: readonly string[];

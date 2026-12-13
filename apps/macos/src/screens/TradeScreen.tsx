@@ -61,7 +61,7 @@ export function TradeScreen({ onHistory }: { onHistory: () => void }) {
               ? watching
                 ? `Watching the ${gameLabel(game)} client log${league ? ' for ' + league : ''}.`
                 : 'Starting…'
-              : 'Turn on to see incoming trade whispers.'}
+              : 'Turn on to see sent and received trade whispers.'}
           </Text>
         </View>
         <Pressable style={styles.button} onPress={onHistory}>

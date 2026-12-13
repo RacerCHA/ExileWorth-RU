@@ -98,12 +98,15 @@ internal static class Program
                     // The whisper already in the log is old: it must not open anything.
                     await Task.Delay(2500);
                     Assert(FindAppWindow(app.Id, desktop) == 0, "An old whisper in the log opened the overlay.");
-                    // Your own whisper to a seller must not fill the in-game panel.
-                    File.AppendAllText(Path.Combine(logFolder, "Client.txt"),
-                        $"\r\n{DateTime.Now:yyyy/MM/dd HH:mm:ss} 123450 cffb0716 [INFO Client 1234] @To SomeSeller: Hi, I would like to buy your Tabula Rasa listed for 5 chaos in Covens");
-                    File.AppendAllText(Path.Combine(logFolder, "Client.txt"),
-                        $"\r\n{DateTime.Now:yyyy/MM/dd HH:mm:ss} 123457 cffb0716 [INFO Client 1234] @From FixtureBuyer: Hi, I would like to buy your Goldrim listed for 1 chaos in Covens (stash tab \"~price 1 chaos\"; position: left 1, top 1)\r\n");
-                    await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 && IsTopmost(overlay), "Trades panel opened by a buy whisper");
+                    string log = Path.Combine(logFolder, "Client.txt");
+                    void SendLogLine(string message) => File.AppendAllText(log,
+                        $"\r\n{DateTime.Now:yyyy/MM/dd HH:mm:ss} 123450 cffb0716 [INFO Client 1234] {message}\r\n");
+                    SendLogLine("@To SomeSeller: Would you like to buy your ring back?");
+                    SendLogLine("@To SomeSeller: Hi, I would like to buy your Tabula Rasa listed for 5 chaos in Standard");
+                    await Task.Delay(1600);
+                    Assert(FindAppWindow(app.Id, desktop) == 0, "Ordinary chat or a different league opened Trades.");
+                    SendLogLine("@To SomeSeller: Hi, I would like to buy your Tabula Rasa listed for 5 chaos in Covens");
+                    await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 && IsTopmost(overlay), "Trades panel opened by a sent whisper");
                     Assert(GetForegroundWindow() == game.Handle, "The Trades panel took focus from the game.");
                     await Until(() => FindButton(overlay, "Trades") is not null, "Trades tab");
                     await Task.Delay(1200); // Let the trade list load.
@@ -134,7 +137,7 @@ internal static class Program
                     await Until(() => !IsWindowVisible(overlay), "Done on the last buy request hides the Trades popup");
                     await Task.Delay(1500);
                     Assert(!IsWindowVisible(overlay), "The Trades popup came back after Done.");
-                    Console.WriteLine("PASS: The Trades popup fits one whisper and Done on the last request put it away.");
+                    Console.WriteLine("PASS: A sent trade whisper opened Trades and Done dismissed it.");
                     // The next buyer opens it again; the close button still works.
                     Foreground(game.Handle);
                     await Until(() => GetForegroundWindow() == game.Handle, "game focus");

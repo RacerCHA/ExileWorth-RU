@@ -18,7 +18,7 @@ internal sealed partial class TradeWatcher : IDisposable
     private long position;
     private int searchTicks;
 
-    /// <summary>Raised on the UI thread with the game window the whisper came to.</summary>
+    /// <summary>Raised on the UI thread with the game window associated with the whisper.</summary>
     public event Action<nint>? BuyRequest;
 
     /// <summary>Raised on every tick, for the pinned panel to follow the game's focus.</summary>
@@ -35,9 +35,9 @@ internal sealed partial class TradeWatcher : IDisposable
 
     /// <summary>The same buy request patterns the Mac app watches for.</summary>
     public static bool IsBuyRequest(string line) =>
-        line.Contains("@From", StringComparison.Ordinal) && BuyPattern().IsMatch(line);
+        line.Contains('@') && BuyPattern().IsMatch(line);
 
-    [GeneratedRegex(@"(would|want to) like to buy|'?d like to buy|like to buy your", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\[INFO Client \d+\] @(?:From|To) [^:]+: Hi, I(?: would like| want|'d like) to buy your .+ in [\w' ]+")]
     private static partial Regex BuyPattern();
 
     private void Poll()

@@ -80,6 +80,17 @@ async function ask(request: object): Promise<{ result: unknown; urls: string[] }
 }
 
 describe('Windows worker keeps each game apart', () => {
+  it('includes sent trade requests only for the selected league and ignores replies', async () => {
+    const preferred = 'Conquerors of Wraeclast';
+    const prefix = '2026/12/11 10:00:00 1 2 [INFO Client 3] @To Seller: ';
+    const buy = prefix + 'Hi, I would like to buy your Orb listed for 2 exalted in ';
+    const lines = [buy + preferred + '\r', buy + 'Standard', prefix + 'Thanks!'];
+    const { result } = await ask({ action: 'trades', game: 'poe2', preferred, lines });
+    expect(result).toEqual([
+      expect.objectContaining({ character: 'Seller', direction: 'outgoing' }),
+    ]);
+  });
+
   it('filters the selected league before limiting trade whispers', async () => {
     const preferred = 'Conquerors of Wraeclast';
     const lines = [preferred, 'HC ' + preferred, ...Array(31).fill('Standard')].map(

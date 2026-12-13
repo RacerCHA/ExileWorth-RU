@@ -48,7 +48,7 @@ export function useTradeRequests(enabled: boolean, game: Game, league?: string |
           // Derived from the whisper itself, so the same request arriving
           // twice — live and again from the retained buffer — collapses into
           // one entry instead of appearing duplicated.
-          id: `${request.character}:${request.receivedAt}:${describeRequest(request)}`,
+          id: `${request.direction}:${request.league}:${request.character}:${request.receivedAt}:${describeRequest(request)}`,
           request,
           done: false,
         });
@@ -81,7 +81,7 @@ export function useTradeRequests(enabled: boolean, game: Game, league?: string |
   }, [enabled, game]);
 
   /**
-   * Completing a request records it and takes it off the incoming list.
+   * Completing a request records it and takes it off the active list.
    * Leaving handled requests in place made the list grow without bound and
    * gave no signal about what still needed attention.
    */

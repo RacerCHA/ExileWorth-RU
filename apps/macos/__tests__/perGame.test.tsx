@@ -79,6 +79,29 @@ describe('trade requests per game', () => {
     expect(requests.requests).toHaveLength(1);
   });
 
+  it('keeps sent and received requests distinct for the same player', async () => {
+    const league = 'Conquerors of Wraeclast';
+    const received = whisper('Player', 'Orb', '2 exalted').replace('Standard', league);
+    const sent = received.replace('@From', '@To');
+    act(() => {
+      tree = renderer.create(<Probe game="poe2" league={league} />);
+    });
+    await flush();
+    act(() => mockLive.listener!([received], 'poe2'));
+    act(() =>
+      mockLive.listener!(
+        [sent, sent.replace(league, 'Standard'), sent.replace(/Hi,.*/, 'Thanks!')],
+        'poe2',
+      ),
+    );
+    expect(requests.requests.map((e) => e.request.direction)).toEqual([
+      'outgoing',
+      'incoming',
+    ]);
+    act(() => requests.markDone(requests.requests[0]!.id));
+    expect(requests.requests.map((e) => e.request.direction)).toEqual(['incoming']);
+  });
+
   it('switches between Conquerors and Standard without losing pending requests', async () => {
     const league = 'Conquerors of Wraeclast';
     mockPending.poe2.push(

@@ -995,17 +995,15 @@ internal sealed class TradeView : ScrollList
     public static readonly TimeSpan WaitingFor = TimeSpan.FromMinutes(30);
 
     /// <summary>
-    /// The buyers waiting now: incoming requests from the last half hour that are not marked Done, one per
-    /// buyer (the newest). The in-game panel shows only these, so old whispers, your own messages and
-    /// finished trades never fill the game screen; the desktop Trades page keeps the full history.
+    /// Keep the newest open request per player in each direction. The desktop keeps the full history.
     /// </summary>
     private List<TradeWhisper> Waiting(IReadOnlyList<TradeWhisper> list)
     {
         var cutoff = DateTimeOffset.UtcNow - WaitingFor;
         return list
-            .Where(trade => trade.Direction == "incoming" && !done.Contains(Key(trade)) &&
+            .Where(trade => !done.Contains(Key(trade)) &&
                 (!DateTimeOffset.TryParse(trade.ReceivedAt, out var at) || at >= cutoff))
-            .GroupBy(trade => trade.Character, StringComparer.OrdinalIgnoreCase)
+            .GroupBy(trade => $"{trade.Direction}|{trade.Character}", StringComparer.OrdinalIgnoreCase)
             .Select(group => group.First())
             .ToList();
     }
@@ -1028,7 +1026,7 @@ internal sealed class TradeView : ScrollList
         }
     }
 
-    private static string Key(TradeWhisper trade) => $"{trade.ReceivedAt}|{trade.Character}|{trade.Raw}";
+    private static string Key(TradeWhisper trade) => $"{trade.Direction}|{trade.ReceivedAt}|{trade.Character}|{trade.Raw}";
     private bool IsExpanded(TradeWhisper trade) => expanded == Key(trade);
 
     protected override int Count => trades.Count;
@@ -1073,7 +1071,7 @@ internal sealed class TradeView : ScrollList
                     if (!finishing) done.Remove(Key(trade));
                     // In game a finished trade leaves the panel; the desktop page greys it out.
                     if (compact) Show(all); else Invalidate();
-                    if (finishing && trade.Direction == "incoming" && !HasOpenRequests) AllDone?.Invoke();
+                    if (finishing && !HasOpenRequests) AllDone?.Invoke();
                     return;
             }
             Invalidate();

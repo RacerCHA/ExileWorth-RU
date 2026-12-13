@@ -73,7 +73,7 @@ internal sealed class GamePriceOverlay : Form
     private readonly TradeView trades = new(compact: true)
     {
         Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay,
-        Placeholder = "No buyers waiting. Buy requests from the last 30 minutes show here.",
+        Placeholder = "Sent and received trade requests from the last 30 minutes appear here.",
     };
     private readonly Label tradeStatus = new()
     {
@@ -89,7 +89,7 @@ internal sealed class GamePriceOverlay : Form
     /// <summary>The game the panel shows ("poe1" or "poe2"); its Trades tab lists that game's trades only.</summary>
     private string? shownGame;
     private Uri? tradeUrl;
-    private bool loadingTrades, sending, busy, hasItem;
+    private bool loadingTrades, reloadTrades, sending, busy, hasItem;
     private int cooldownSeconds;
     private Point? drag;
     /// <summary>
@@ -760,7 +760,13 @@ internal sealed class GamePriceOverlay : Form
 
     private async Task LoadTradesAsync()
     {
-        if (loadingTrades) return;
+        if (loadingTrades)
+        {
+            // A second whisper can arrive while the worker parses the previous snapshot.
+            reloadTrades = true;
+            return;
+        }
+        reloadTrades = false;
         loadingTrades = true;
         SetTradeStatus("Reading recent trade whispers…", WindowTheme.Dim);
         var settings = preferences();
@@ -774,9 +780,9 @@ internal sealed class GamePriceOverlay : Form
                 requested, leagueId);
             if (IsDisposed || Changed()) return;
             trades.Trades = result;
-            int incoming = trades.Trades.Count;
-            tradeTab.Badge = incoming > 0 ? (incoming > 9 ? "9+" : incoming.ToString()) : null;
-            SetTradeStatus(incoming == 0 ? "No buyers waiting." : "Close game chat first. Each button sends one command.",
+            int requestCount = trades.Trades.Count;
+            tradeTab.Badge = requestCount > 0 ? (requestCount > 9 ? "9+" : requestCount.ToString()) : null;
+            SetTradeStatus(requestCount == 0 ? "No open trade requests." : "Close game chat first. Each button sends one command.",
                 WindowTheme.Dim);
         }
         catch (Exception error)
@@ -786,7 +792,7 @@ internal sealed class GamePriceOverlay : Form
         finally
         {
             loadingTrades = false;
-            if (Changed() && !IsDisposed && tradePage.Visible) _ = LoadTradesAsync();
+            if ((reloadTrades || Changed()) && !IsDisposed && tradePage.Visible) _ = LoadTradesAsync();
         }
     }
 

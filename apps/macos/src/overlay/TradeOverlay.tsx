@@ -80,10 +80,7 @@ export function TradeOverlay({
           <View style={[styles.live, styles.liveOff]} />
           <Text style={styles.waitingLabel}>Not watching</Text>
         </View>
-        <Text style={styles.waitingText}>
-          Buy requests can be listed here, with one press to invite, trade and thank the
-          buyer.
-        </Text>
+        <Text style={styles.waitingText}>Track trade requests you send and receive.</Text>
         <Text style={styles.fineprint}>
           ExileWorth reads the game's chat log from the moment you switch this on, keeps
           only lines matching its trade-whisper wording, and discards the rest. Nothing is
@@ -147,8 +144,8 @@ export function TradeOverlay({
               <Text style={styles.waitingLabel}>Watching chat</Text>
             </View>
             <Text style={styles.waitingText}>
-              Buy requests appear here the moment someone messages you about a listing,
-              with one press to invite, trade and thank them.
+              Trade requests appear here when you message a seller or a buyer messages
+              you.
             </Text>
           </View>
         ) : (
@@ -203,7 +200,9 @@ function Row({
     <View style={[styles.row, done && styles.rowDone]}>
       <View style={styles.rowHead}>
         <Text style={styles.character} numberOfLines={1}>
-          {request.character}
+          {request.direction === 'outgoing'
+            ? `To ${request.character}`
+            : request.character}
         </Text>
         <Text style={styles.age}>{ageOf(request.receivedAt)}</Text>
       </View>
@@ -212,7 +211,9 @@ function Row({
       </Text>
       {/* The raw whisper, so the user can see exactly what was said. */}
       <View style={styles.whisperStrip}>
-        <Text style={styles.whisperLabel}>wtb</Text>
+        <Text style={styles.whisperLabel}>
+          {request.direction === 'outgoing' ? 'sent' : 'wtb'}
+        </Text>
         <Text style={styles.whisperText} numberOfLines={2}>
           {request.raw}
         </Text>

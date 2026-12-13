@@ -36,14 +36,14 @@ final class GameLogWatcher {
   /// Authoritative parsing stays in TypeScript; this must not be relied on
   /// for anything the user sees.
   static func looksLikeTradeWhisper(_ line: String, league: String?) -> Bool {
-    guard line.contains("@From") else { return false }
+    guard line.contains("@From ") || line.contains("@To ") else { return false }
     if let league {
       let escaped = NSRegularExpression.escapedPattern(for: league)
       guard line.range(of: " in " + escaped + #"(?:\s*\(|\.?\s*$)"#, options: .regularExpression) != nil else {
         return false
       }
     }
-    return line.range(of: #"(would|want to) like to buy|'?d like to buy|like to buy your"#,
+    return line.range(of: #"\[INFO Client \d+\] @(?:From|To) [^:]+: Hi, I(?: would like| want|'d like) to buy your .+ in [\w' ]+"#,
                       options: .regularExpression) != nil
   }
 

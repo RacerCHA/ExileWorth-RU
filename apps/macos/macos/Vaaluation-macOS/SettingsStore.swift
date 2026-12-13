@@ -103,7 +103,7 @@ final class SettingsStore {
     return value
   }
 
-  /// Whether an incoming buy request should raise the overlay. Defaults to
+  /// Whether a sent or received trade request should raise the overlay. Defaults to
   /// true when unset, since a trade panel nobody sees has no purpose.
   var showOverlayOnTradeWhisper: Bool {
     guard
