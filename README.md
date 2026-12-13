@@ -12,7 +12,7 @@
 <p align="center">
   <a href="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.22-macos/ExileWorth-0.1.22-macOS.zip"><b>⬇ Download for Mac</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.34/ExileWorth-0.1.34-Windows-x64.zip"><b>⬇ Download for Windows</b></a>
+  <a href="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.35/ExileWorth-0.1.35-Windows-x64.zip"><b>⬇ Download for Windows</b></a>
   &nbsp;·&nbsp;
   <a href="https://wild-butterfly.github.io/ExileWorth/">Website</a>
   &nbsp;·&nbsp;
@@ -38,7 +38,7 @@
 | Platform                            | Build                                                                                                                            | Default price check               | Setup                                                                        |
 | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
 | macOS 14+ · Apple silicon and Intel | [Download for Mac](https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.22-macos/ExileWorth-0.1.22-macOS.zip)     | <kbd>Control</kbd> + <kbd>D</kbd> | [Mac setup](https://wild-butterfly.github.io/ExileWorth/guides/install/)     |
-| Windows 11 x64 · Preview            | [Download for Windows](https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.34/ExileWorth-0.1.34-Windows-x64.zip) | <kbd>Alt</kbd> + <kbd>D</kbd>     | [Windows setup](https://wild-butterfly.github.io/ExileWorth/guides/windows/) |
+| Windows 11 x64 · Preview            | [Download for Windows](https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.35/ExileWorth-0.1.35-Windows-x64.zip) | <kbd>Alt</kbd> + <kbd>D</kbd>     | [Windows setup](https://wild-butterfly.github.io/ExileWorth/guides/windows/) |
 
 Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](#how-do-i-update-exileworth)
 
@@ -79,7 +79,7 @@ _The Trades screenshot shows a simulated whisper._
 
 ### Which Path of Exile client does ExileWorth support?
 
-ExileWorth supports the English client for Path of Exile 1 and Path of Exile 2, on Windows (from 0.1.28) and Mac (from 0.1.19, preview). Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
+ExileWorth supports the English client for Path of Exile 1 and Path of Exile 2, on Windows (from 0.1.28) and Mac (from 0.1.19, preview). Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.35, Price Check, Currency, Trades and Settings all use the selected game and league. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
 
 ### Where do ExileWorth's item prices come from?
 
@@ -92,7 +92,7 @@ You don't need to download it again. ExileWorth checks for a new version when it
 - **Windows (from 0.1.29):** the update is checked against the SHA-256 checksum GitHub publishes. If any file cannot be replaced, ExileWorth puts the old files back and keeps running.
 - **Mac (from 0.1.16):** updates use [Sparkle](https://sparkle-project.org), the standard Mac updater. Every update is notarized by Apple and signed with ExileWorth's update key, and scheduled checks never pop up over the game.
 
-**Settings → Updates** shows your version, has **Check now**, and can turn automatic checks off. Windows and Mac have separate version numbers (`v0.1.34` is Windows, `v0.1.22-macos` is Mac). Versions before Windows 0.1.29 and Mac 0.1.16 cannot update themselves: download the latest once from the table above.
+**Settings → Updates** shows your version, has **Check now**, and can turn automatic checks off. Windows and Mac have separate version numbers (`v0.1.35` is Windows, `v0.1.22-macos` is Mac). Versions before Windows 0.1.29 and Mac 0.1.16 cannot update themselves: download the latest once from the table above.
 
 ### Is there a PoE price checker for Mac?
 
