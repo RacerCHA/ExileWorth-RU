@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var statusItemController: StatusItemController?
   private var settingsWindowController: SettingsWindowController?
   private var overlayController: OverlayWindowController?
+  private var tradeLauncher: NSPanel?
   private var activationObserver: NSObjectProtocol?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -47,11 +48,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       queue: .main
     ) { [weak self] _ in
       self?.syncShortcutContext()
+      self?.syncTradeLauncher()
       if let game = GameLocator.runningGame(), game.isActive {
         AppDelegate.syncLogWatcher()
       }
     }
     syncShortcutContext()
+    syncTradeLauncher()
     let hotkeyErrors = HotkeyCenter.shared.applyFromSettings()
     for (action, error) in hotkeyErrors {
       LogStore.shared.append(
@@ -77,7 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       // Surfacing the overlay is what makes the feature visible at all: with
       // no window open there is no React root, so nothing would render and
       // the buffered line would sit unread.
-      self?.showTradeOverlay()
+      if SettingsStore.shared.showOverlayOnTradeWhisper { self?.showTradeOverlay() }
     }
     AppDelegate.syncLogWatcher()
 
@@ -193,6 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private func overlay() -> OverlayWindowController {
     if overlayController == nil, let host = reactHost {
       overlayController = OverlayWindowController(reactHost: host)
+      overlayController?.onVisibilityChange = { [weak self] in self?.syncTradeLauncher() }
     }
     return overlayController!
   }
@@ -201,11 +205,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     overlay().show(pinned: pinned)
   }
 
+  /// Keep a manual entry to Trades even when watching the chat log is disabled.
+  /// The React overlay is created only when the player actually opens it.
+  private func syncTradeLauncher() {
+    guard let app = NSWorkspace.shared.frontmostApplication, GameLocator.isGame(app),
+      overlayController?.isVisible != true,
+      let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) }) ?? NSScreen.main
+    else {
+      tradeLauncher?.orderOut(nil)
+      return
+    }
+    if tradeLauncher == nil {
+      let panel = NSPanel(
+        contentRect: NSRect(x: 0, y: 0, width: 96, height: 30),
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
+      )
+      panel.hidesOnDeactivate = false
+      panel.isOpaque = false
+      panel.backgroundColor = .clear
+      panel.level = .floating
+      panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
+      let button = NSButton(title: "⇄  Trades", target: self, action: #selector(showTradeOverlay))
+      button.setAccessibilityLabel("Open Trades")
+      button.isBordered = false
+      button.attributedTitle = NSAttributedString(string: button.title, attributes: [
+        .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+        .foregroundColor: NSColor(calibratedRed: 1, green: 0.87, blue: 0.87, alpha: 1),
+      ])
+      button.wantsLayer = true
+      button.layer?.cornerRadius = 8
+      button.layer?.backgroundColor = NSColor(calibratedRed: 0.23, green: 0.08, blue: 0.10, alpha: 0.96).cgColor
+      button.layer?.borderWidth = 1
+      button.layer?.borderColor = NSColor(calibratedRed: 0.57, green: 0.16, blue: 0.2, alpha: 1).cgColor
+      panel.contentView = button
+      tradeLauncher = panel
+    }
+    guard let panel = tradeLauncher else { return }
+    let area = screen.visibleFrame
+    panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - panel.frame.width - 20, y: area.maxY - 20))
+    panel.orderFrontRegardless()
+  }
+
   /// Raises the overlay on its Trades tab when a buy request arrives.
   /// Pinned, because a trade needs several deliberate clicks and a panel
   /// that vanished on the first stray click would be worse than useless.
-  private func showTradeOverlay() {
-    guard SettingsStore.shared.showOverlayOnTradeWhisper else { return }
+  @objc private func showTradeOverlay() {
     let controller = overlay()
     controller.show(pinned: true, anchor: .topRight)
     VLEventsModule.emitShowTrades()

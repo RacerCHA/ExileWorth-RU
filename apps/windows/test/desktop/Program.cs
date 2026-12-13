@@ -98,6 +98,21 @@ internal static class Program
                     // The whisper already in the log is old: it must not open anything.
                     await Task.Delay(2500);
                     Assert(FindAppWindow(app.Id, desktop) == 0, "An old whisper in the log opened the overlay.");
+                    nint launcher = FindAppWindow(app.Id, desktop, launcher: true);
+                    Assert(launcher != 0 && IsTopmost(launcher), "Missing Trades launcher before the first whisper.");
+                    Assert(FindButton(launcher, "Open Trades") is not null, "Missing Open Trades button.");
+                    Assert(GetWindowRect(launcher, out var launcherBounds), "Could not locate the Trades launcher.");
+                    Click(new Point((launcherBounds.Left + launcherBounds.Right) / 2, (launcherBounds.Top + launcherBounds.Bottom) / 2));
+                    await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 &&
+                        FindButton(overlay, "Go to hideout") is not null, "launcher opens Trades");
+                    Assert(!IsWindowVisible(launcher) && GetForegroundWindow() == game.Handle, "Launcher remained visible or stole focus.");
+                    InvokeButton(overlay, "Hide overlay");
+                    await Until(() => IsWindowVisible(launcher), "launcher returns after closing Trades");
+                    Foreground(desktop);
+                    await Until(() => !IsWindowVisible(launcher), "launcher hides outside the game");
+                    Foreground(game.Handle);
+                    await Until(() => IsWindowVisible(launcher), "launcher returns to the game");
+                    Console.WriteLine("PASS: Trades launcher opens before any whisper and follows game focus.");
                     string log = Path.Combine(logFolder, "Client.txt");
                     void SendLogLine(string message) => File.AppendAllText(log,
                         $"\r\n{DateTime.Now:yyyy/MM/dd HH:mm:ss} 123450 cffb0716 [INFO Client 1234] {message}\r\n");
@@ -610,13 +625,16 @@ internal static class Program
     [DllImport("user32.dll")] private static extern bool IsHungAppWindow(nint window);
     [DllImport("user32.dll")] private static extern nint SendMessageTimeoutW(nint window, uint message, nint wParam, nint lParam, uint flags, uint timeout, out nint result);
 
-    private static nint FindAppWindow(int pid, nint exclude = 0)
+    private static nint FindAppWindow(int pid, nint exclude = 0, bool launcher = false)
     {
         nint found = 0;
         EnumWindows((window, _) =>
         {
             GetWindowThreadProcessId(window, out uint owner);
             if (owner != pid || window == exclude || !IsWindowVisible(window)) return true;
+            var title = new System.Text.StringBuilder(128);
+            GetWindowTextW(window, title, title.Capacity);
+            if ((title.ToString() == "ExileWorth Trades Launcher") != launcher) return true;
             found = window;
             return false;
         }, 0);

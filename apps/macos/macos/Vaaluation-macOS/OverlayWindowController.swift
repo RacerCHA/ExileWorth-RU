@@ -22,6 +22,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
   private var clickOutsideMonitor: Any?
   private var escapeMonitor: Any?
   private var appSwitchObserver: NSObjectProtocol?
+  var onVisibilityChange: (() -> Void)?
   private(set) var isPinned = false
   /// True while a pinned panel is put away because another app is in front.
   /// It comes back, unchanged, when the game (or ExileWorth) is in front again.
@@ -127,6 +128,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
   /// Opens the overlay at the position for the requested tab.
   func show(pinned: Bool, anchor: Anchor = .cursor) {
     guard let panel = window as? OverlayPanel else { return }
+    defer { onVisibilityChange?() }
     isPinned = pinned
     position(for: anchor)
     installMonitors()
@@ -148,6 +150,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     guard let panel = window, panel.isVisible || wasAway else { return }
     panel.orderOut(nil)
     removeMonitors()
+    onVisibilityChange?()
     VLEventsModule.emitOverlayState(visible: false, pinned: isPinned)
   }
 

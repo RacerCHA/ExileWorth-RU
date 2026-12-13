@@ -113,6 +113,7 @@ internal sealed class GamePriceOverlay : Form
     private int UpdateBarHeight => updateVersion is not null && updateVersion != laterVersion ? this.Px(30) : 0;
     /// <summary>Where the player last dragged the pinned panel; it reopens there.</summary>
     private Point? pinnedSpot;
+    private readonly TradeLauncher launcher = new();
     private MouseHook? mouseCallback;
     private nint mouseHook;
     private MouseHook? keyboardCallback;
@@ -126,6 +127,7 @@ internal sealed class GamePriceOverlay : Form
             StopWatchingInput();
             return;
         }
+        launcher.Hide();
         mouseCallback ??= ObserveClick;
         keyboardCallback ??= ObserveEscape;
         nint module = GetModuleHandle(null);
@@ -206,6 +208,7 @@ internal sealed class GamePriceOverlay : Form
     {
         this.selectLeague = selectLeague;
         this.preferences = preferences;
+        launcher.OpenRequested += OpenTrades;
         Text = "ExileWorth Price Overlay";
         AccessibleName = Text;
         FormBorderStyle = FormBorderStyle.None;
@@ -506,6 +509,7 @@ internal sealed class GamePriceOverlay : Form
     {
         if (IsHandleCreated) WindowTheme.ApplyPopupFrame(Handle);
         WindowTheme.Repaint(this);
+        WindowTheme.Repaint(launcher);
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -574,8 +578,11 @@ internal sealed class GamePriceOverlay : Form
     /// </summary>
     public void FollowGame()
     {
-        if (!pinned || IsDisposed) return;
-        bool gameInFront = GameHotkey.ForegroundGame() != 0 || HasKeyboardFocus;
+        if (IsDisposed) return;
+        nint target = GameHotkey.ForegroundGame();
+        launcher.Follow(!Visible && !pinned ? target : 0);
+        if (!pinned) return;
+        bool gameInFront = target != 0 || HasKeyboardFocus;
         if (gameInFront && !Visible) Show();
         else if (!gameInFront && Visible) Hide();
     }
@@ -803,8 +810,70 @@ internal sealed class GamePriceOverlay : Form
             StopWatchingInput();
             CurrencyIcons.Changed -= ShowCurrency;
             WindowTheme.ThemeChanged -= OnThemeChanged;
+            launcher.Dispose();
             tradeWorker.Dispose();
         }
         base.Dispose(disposing);
+    }
+}
+
+/// <summary>A compact entry to Trades before the first whisper, without activating ExileWorth.</summary>
+internal sealed class TradeLauncher : Form
+{
+    public event Action<nint>? OpenRequested;
+
+    public TradeLauncher()
+    {
+        Text = "ExileWorth Trades Launcher";
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        ShowInTaskbar = false;
+        TopMost = true;
+        BackColor = WindowTheme.Overlay;
+        var button = new FlatButton(ButtonKind.Tab, "⇄  Trades")
+        {
+            Dock = DockStyle.Fill, AutoSize = false, Selected = true, TabStop = false,
+            AccessibleName = "Open Trades",
+        };
+        button.Click += (_, _) =>
+        {
+            nint target = GameHotkey.ForegroundGame();
+            if (target != 0) OpenRequested?.Invoke(target);
+        };
+        Controls.Add(button);
+    }
+
+    protected override bool ShowWithoutActivation => true;
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            parameters.ExStyle |= 0x08000000 | 0x00000080; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+            return parameters;
+        }
+    }
+
+    protected override void WndProc(ref Message message)
+    {
+        if (message.Msg == 0x0021) // WM_MOUSEACTIVATE
+        {
+            message.Result = 3; // MA_NOACTIVATE
+            return;
+        }
+        base.WndProc(ref message);
+    }
+
+    public void Follow(nint target)
+    {
+        if (target == 0)
+        {
+            if (Visible) Hide();
+            return;
+        }
+        var area = Screen.FromHandle(target).WorkingArea;
+        int margin = this.Px(12), width = this.Px(96);
+        Bounds = new Rectangle(area.Right - width - margin, area.Top + margin, width, this.Px(30));
+        if (!Visible) Show();
     }
 }
