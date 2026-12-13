@@ -822,6 +822,13 @@ internal sealed class TradeLauncher : Form
 {
     public event Action<nint>? OpenRequested;
     private readonly FlatButton button;
+    private static readonly string PositionFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Vaaluation", "trades-launcher.json");
+    private Point? saved, pressed;
+    private Point origin, start;
+    private bool dragging;
+    private Rectangle area;
 
     public TradeLauncher()
     {
@@ -838,11 +845,47 @@ internal sealed class TradeLauncher : Form
             Dock = DockStyle.Fill, AutoSize = false, Selected = true, TabStop = false,
             AccessibleName = "Open Trades", Icon = logo, IconOnRight = true,
         };
-        button.MouseEnter += (_, _) => SetExpanded(true);
-        button.MouseLeave += (_, _) => SetExpanded(false);
+        try { saved = System.Text.Json.JsonSerializer.Deserialize<Point>(File.ReadAllText(PositionFile)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
+        button.MouseEnter += (_, _) => { if (pressed is null) SetExpanded(true); };
+        button.MouseLeave += (_, _) => { if (pressed is null) SetExpanded(false); };
+        button.MouseDown += (_, e) =>
+        {
+            if (e.Button != MouseButtons.Left) return;
+            pressed = Cursor.Position;
+            start = origin;
+            dragging = false;
+        };
+        button.MouseMove += (_, e) =>
+        {
+            if (pressed is not { } pointer || e.Button != MouseButtons.Left) return;
+            Point cursor = Cursor.Position;
+            int dx = cursor.X - pointer.X, dy = cursor.Y - pointer.Y;
+            if (!dragging && Math.Max(Math.Abs(dx), Math.Abs(dy)) < this.Px(4)) return;
+            dragging = true;
+            Place(new Point(start.X + dx, start.Y + dy), Screen.FromPoint(cursor).WorkingArea);
+        };
+        button.MouseUp += (_, e) =>
+        {
+            if (pressed is null || e.Button != MouseButtons.Left) return;
+            pressed = null;
+            if (dragging)
+            {
+                saved = origin;
+                try
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(PositionFile)!);
+                    File.WriteAllText(PositionFile, System.Text.Json.JsonSerializer.Serialize(origin));
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+            }
+            dragging = false;
+            SetExpanded(Bounds.Contains(Cursor.Position));
+        };
         button.Disposed += (_, _) => logo?.Dispose();
         button.Click += (_, _) =>
         {
+            if (dragging) return;
             nint target = GameHotkey.ForegroundGame();
             if (target != 0) OpenRequested?.Invoke(target);
         };
@@ -870,11 +913,22 @@ internal sealed class TradeLauncher : Form
         base.WndProc(ref message);
     }
 
+    private void Place(Point point, Rectangle workingArea)
+    {
+        area = workingArea;
+        int size = this.Px(30);
+        origin = new Point(Math.Clamp(point.X, area.Left, area.Right - size),
+            Math.Clamp(point.Y, area.Top, area.Bottom - size));
+        SetExpanded(false);
+    }
+
     private void SetExpanded(bool expanded)
     {
         bool showLabel = expanded || button.Icon is null;
-        int width = this.Px(showLabel ? 88 : 30);
-        if (width != Width) SetBounds(Right - width, Top, width, Height);
+        int size = this.Px(30), width = showLabel ? this.Px(88) : size;
+        button.IconOnRight = origin.X - (width - size) >= area.Left;
+        int x = button.IconOnRight ? origin.X - (width - size) : origin.X;
+        Bounds = new Rectangle(x, origin.Y, width, size);
         button.Text = showLabel ? "Trades" : "";
     }
 
@@ -885,10 +939,14 @@ internal sealed class TradeLauncher : Form
             if (Visible) Hide();
             return;
         }
-        var area = Screen.FromHandle(target).WorkingArea;
-        if (!Visible) SetExpanded(false);
-        int margin = this.Px(12), width = Width;
-        Bounds = new Rectangle(area.Right - width - margin, area.Top + margin, width, this.Px(30));
+        if (Visible && (pressed is not null || Screen.FromPoint(origin).WorkingArea == area)) return;
+        pressed = null;
+        dragging = false;
+        var display = Screen.FromHandle(target).WorkingArea;
+        if (saved is { } point && Screen.FromPoint(point).Bounds.Contains(point))
+            Place(point, Screen.FromPoint(point).WorkingArea);
+        else
+            Place(new Point(display.Right - this.Px(42), display.Top + this.Px(12)), display);
         if (!Visible) Show();
     }
 }

@@ -62,7 +62,7 @@ internal sealed class FlatButton : Button
         set { selected = value; AccessibleDescription = value ? "Selected" : null; Invalidate(); }
     }
 
-    public bool IconOnRight { get; init; }
+    public bool IconOnRight { get; set; }
     public Image? Icon
     {
         get => image;

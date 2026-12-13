@@ -112,7 +112,24 @@ internal static class Program
                     Cursor.Position = GameBackground(game.Handle);
                     await Until(() => GetWindowRect(launcher, out var rect) && rect.Left == launcherBounds.Left,
                         "Trades collapses on mouse exit");
-                    Click(logo);
+                    Cursor.Position = logo;
+                    await Task.Delay(200);
+                    mouse_event(0x0002, 0, 0, 0, 0);
+                    await Task.Delay(150);
+                    var movedLogo = new Point(Screen.FromHandle(game.Handle).WorkingArea.Left + 24, logo.Y + 100);
+                    Cursor.Position = movedLogo;
+                    await Task.Delay(250);
+                    mouse_event(0x0004, 0, 0, 0, 0);
+                    await Task.Delay(900);
+                    Assert(FindAppWindow(app.Id, desktop) == 0, "Dragging the logo opened Trades.");
+                    Cursor.Position = GameBackground(game.Handle);
+                    await Until(() => GetWindowRect(launcher, out var rect) &&
+                        Math.Abs((rect.Left + rect.Right) / 2 - movedLogo.X) <= 1 &&
+                        Math.Abs((rect.Top + rect.Bottom) / 2 - movedLogo.Y) <= 1, "logo stays at the drop point");
+                    Cursor.Position = movedLogo;
+                    await Until(() => GetWindowRect(launcher, out var rect) && rect.Right - rect.Left > rect.Bottom - rect.Top &&
+                        rect.Left >= Screen.FromHandle(game.Handle).WorkingArea.Left, "hover expands inward at the left edge");
+                    Click(movedLogo);
                     await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 &&
                         FindButton(overlay, "Go to hideout") is not null, "launcher opens Trades");
                     Assert(!IsWindowVisible(launcher) && GetForegroundWindow() == game.Handle, "Launcher remained visible or stole focus.");
@@ -127,6 +144,9 @@ internal static class Program
                     await Until(() => !IsWindowVisible(launcher), "launcher hides outside the game");
                     Foreground(game.Handle);
                     await Until(() => IsWindowVisible(launcher), "launcher returns to the game");
+                    Assert(GetWindowRect(launcher, out var restored) && Math.Abs((restored.Left + restored.Right) / 2 - movedLogo.X) <= 1,
+                        "Switching away lost the Trades logo position.");
+                    Console.WriteLine("PASS: Trades logo drags without opening, expands inward and stays in place.");
                     Console.WriteLine("PASS: Trades launcher opens before any whisper and follows game focus.");
                     string log = Path.Combine(logFolder, "Client.txt");
                     void SendLogLine(string message) => File.AppendAllText(log,

@@ -247,9 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       tradeLauncher = panel
     }
     guard let panel = tradeLauncher else { return }
-    (panel.contentView as? TradeLauncherButton)?.setExpanded(false)
-    let area = screen.visibleFrame
-    panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - panel.frame.width - 20, y: area.maxY - 20))
+    (panel.contentView as? TradeLauncherButton)?.restore(on: screen)
     panel.orderFrontRegardless()
   }
 
@@ -310,27 +308,82 @@ extension AppDelegate: StatusItemActions {
   }
 }
 
-/// Grow left so the logo stays under the pointer and only the visible button takes clicks.
+/// Store the square logo's origin independently of the full Trades panel.
 private final class TradeLauncherButton: NSButton {
+  private let positionKey = "vaaluation.overlay.tradeLauncherPosition"
+  private var press: (pointer: NSPoint, origin: NSPoint)?
+  private var dragging = false
+  private var logoOrigin = NSPoint.zero
+  private var area = NSRect.zero
+
+  func restore(on screen: NSScreen) {
+    press = nil
+    dragging = false
+    if let saved = UserDefaults.standard.string(forKey: positionKey) {
+      let point = NSPointFromString(saved)
+      if let display = NSScreen.screens.first(where: { $0.frame.contains(point) }) {
+        place(point, on: display)
+        return
+      }
+    }
+    let frame = screen.visibleFrame
+    place(NSPoint(x: frame.maxX - 50, y: frame.maxY - 50), on: screen)
+  }
+
+  private func place(_ point: NSPoint, on screen: NSScreen) {
+    area = screen.visibleFrame
+    logoOrigin = NSPoint(x: min(max(point.x, area.minX), area.maxX - 30),
+                         y: min(max(point.y, area.minY), area.maxY - 30))
+    setExpanded(false)
+  }
+
+  override func mouseDown(with event: NSEvent) {
+    press = (NSEvent.mouseLocation, logoOrigin)
+    dragging = false
+  }
+
+  override func mouseDragged(with event: NSEvent) {
+    guard let press else { return }
+    let pointer = NSEvent.mouseLocation
+    let dx = pointer.x - press.pointer.x, dy = pointer.y - press.pointer.y
+    guard dragging || hypot(dx, dy) >= 4,
+      let screen = NSScreen.screens.first(where: { $0.frame.contains(pointer) }) else { return }
+    dragging = true
+    place(NSPoint(x: press.origin.x + dx, y: press.origin.y + dy), on: screen)
+  }
+
+  override func mouseUp(with event: NSEvent) {
+    guard press != nil else { return }
+    press = nil
+    let inside = bounds.contains(convert(event.locationInWindow, from: nil))
+    if dragging {
+      dragging = false
+      UserDefaults.standard.set(NSStringFromPoint(logoOrigin), forKey: positionKey)
+      setExpanded(inside)
+    } else if inside {
+      sendAction(action, to: target)
+    } else {
+      setExpanded(false)
+    }
+  }
+
   override func mouseEntered(with event: NSEvent) {
     super.mouseEntered(with: event)
-    setExpanded(true)
+    if press == nil { setExpanded(true) }
   }
 
   override func mouseExited(with event: NSEvent) {
     super.mouseExited(with: event)
-    setExpanded(false)
+    if press == nil { setExpanded(false) }
   }
 
-  func setExpanded(_ expanded: Bool) {
+  private func setExpanded(_ expanded: Bool) {
     guard let panel = window else { return }
     let showLabel = expanded || image == nil
-    imagePosition = showLabel ? .imageTrailing : .imageOnly
-    var frame = panel.frame
-    let width: CGFloat = showLabel ? 88 : 30
-    guard frame.width != width else { return }
-    frame.origin.x = frame.maxX - width
-    frame.size.width = width
-    panel.setFrame(frame, display: true)
+    let growLeft = logoOrigin.x - 58 >= area.minX
+    imagePosition = showLabel ? (growLeft ? .imageTrailing : .imageLeading) : .imageOnly
+    let frame = NSRect(x: logoOrigin.x - (showLabel && growLeft ? 58 : 0),
+                       y: logoOrigin.y, width: showLabel ? 88 : 30, height: 30)
+    if panel.frame != frame { panel.setFrame(frame, display: true) }
   }
 }
