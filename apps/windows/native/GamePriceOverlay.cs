@@ -821,6 +821,7 @@ internal sealed class GamePriceOverlay : Form
 internal sealed class TradeLauncher : Form
 {
     public event Action<nint>? OpenRequested;
+    private readonly FlatButton button;
 
     public TradeLauncher()
     {
@@ -830,11 +831,16 @@ internal sealed class TradeLauncher : Form
         ShowInTaskbar = false;
         TopMost = true;
         BackColor = WindowTheme.Overlay;
-        var button = new FlatButton(ButtonKind.Tab, "⇄  Trades")
+        using var icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        var logo = icon?.ToBitmap();
+        button = new FlatButton(ButtonKind.Tab)
         {
             Dock = DockStyle.Fill, AutoSize = false, Selected = true, TabStop = false,
-            AccessibleName = "Open Trades",
+            AccessibleName = "Open Trades", Icon = logo, IconOnRight = true,
         };
+        button.MouseEnter += (_, _) => SetExpanded(true);
+        button.MouseLeave += (_, _) => SetExpanded(false);
+        button.Disposed += (_, _) => logo?.Dispose();
         button.Click += (_, _) =>
         {
             nint target = GameHotkey.ForegroundGame();
@@ -864,6 +870,14 @@ internal sealed class TradeLauncher : Form
         base.WndProc(ref message);
     }
 
+    private void SetExpanded(bool expanded)
+    {
+        bool showLabel = expanded || button.Icon is null;
+        int width = this.Px(showLabel ? 88 : 30);
+        if (width != Width) SetBounds(Right - width, Top, width, Height);
+        button.Text = showLabel ? "Trades" : "";
+    }
+
     public void Follow(nint target)
     {
         if (target == 0)
@@ -872,7 +886,8 @@ internal sealed class TradeLauncher : Form
             return;
         }
         var area = Screen.FromHandle(target).WorkingArea;
-        int margin = this.Px(12), width = this.Px(96);
+        if (!Visible) SetExpanded(false);
+        int margin = this.Px(12), width = Width;
         Bounds = new Rectangle(area.Right - width - margin, area.Top + margin, width, this.Px(30));
         if (!Visible) Show();
     }

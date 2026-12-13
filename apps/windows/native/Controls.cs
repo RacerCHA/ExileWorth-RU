@@ -62,6 +62,7 @@ internal sealed class FlatButton : Button
         set { selected = value; AccessibleDescription = value ? "Selected" : null; Invalidate(); }
     }
 
+    public bool IconOnRight { get; init; }
     public Image? Icon
     {
         get => image;
@@ -188,10 +189,11 @@ internal sealed class FlatButton : Button
         if (image is not null)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            var target = new Rectangle(x, bounds.Top + (bounds.Height - iconSize) / 2, iconSize, iconSize);
+            int iconX = IconOnRight ? bounds.Right - (bounds.Height + iconSize) / 2 : x;
+            var target = new Rectangle(iconX, bounds.Top + (bounds.Height - iconSize) / 2, iconSize, iconSize);
             if (Enabled) g.DrawImage(image, target);
             else ControlPaint.DrawImageDisabled(g, image, target.X, target.Y, Parent?.BackColor ?? WindowTheme.Background);
-            x += iconSize + gap;
+            if (!IconOnRight) x += iconSize + gap;
         }
         if (measured.Width > 0)
         {

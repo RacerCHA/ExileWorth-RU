@@ -101,8 +101,18 @@ internal static class Program
                     nint launcher = FindAppWindow(app.Id, desktop, launcher: true);
                     Assert(launcher != 0 && IsTopmost(launcher), "Missing Trades launcher before the first whisper.");
                     Assert(FindButton(launcher, "Open Trades") is not null, "Missing Open Trades button.");
+                    Cursor.Position = GameBackground(game.Handle);
+                    await Until(() => GetWindowRect(launcher, out var rect) && rect.Right - rect.Left == rect.Bottom - rect.Top,
+                        "compact square Trades logo");
                     Assert(GetWindowRect(launcher, out var launcherBounds), "Could not locate the Trades launcher.");
-                    Click(new Point((launcherBounds.Left + launcherBounds.Right) / 2, (launcherBounds.Top + launcherBounds.Bottom) / 2));
+                    var logo = new Point((launcherBounds.Left + launcherBounds.Right) / 2, (launcherBounds.Top + launcherBounds.Bottom) / 2);
+                    Cursor.Position = logo;
+                    await Until(() => GetWindowRect(launcher, out var rect) && rect.Left < launcherBounds.Left &&
+                        rect.Right == launcherBounds.Right, "Trades expands left on hover");
+                    Cursor.Position = GameBackground(game.Handle);
+                    await Until(() => GetWindowRect(launcher, out var rect) && rect.Left == launcherBounds.Left,
+                        "Trades collapses on mouse exit");
+                    Click(logo);
                     await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 &&
                         FindButton(overlay, "Go to hideout") is not null, "launcher opens Trades");
                     Assert(!IsWindowVisible(launcher) && GetForegroundWindow() == game.Handle, "Launcher remained visible or stole focus.");

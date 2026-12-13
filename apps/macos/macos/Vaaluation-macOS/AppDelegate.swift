@@ -217,30 +217,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     if tradeLauncher == nil {
       let panel = NSPanel(
-        contentRect: NSRect(x: 0, y: 0, width: 96, height: 30),
+        contentRect: NSRect(x: 0, y: 0, width: 30, height: 30),
         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false
       )
+      panel.acceptsMouseMovedEvents = true
       panel.hidesOnDeactivate = false
       panel.isOpaque = false
       panel.backgroundColor = .clear
       panel.level = .floating
       panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-      let button = NSButton(title: "⇄  Trades", target: self, action: #selector(showTradeOverlay))
+      let button = TradeLauncherButton(title: "Trades", target: self, action: #selector(showTradeOverlay))
       button.setAccessibilityLabel("Open Trades")
       button.isBordered = false
-      button.attributedTitle = NSAttributedString(string: button.title, attributes: [
+      button.image = NSApp.applicationIconImage.copy() as? NSImage
+      button.image?.size = NSSize(width: 26, height: 26)
+      button.imageScaling = .scaleNone
+      button.attributedTitle = NSAttributedString(string: "Trades", attributes: [
         .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
         .foregroundColor: NSColor(calibratedRed: 1, green: 0.87, blue: 0.87, alpha: 1),
       ])
+      button.addTrackingArea(NSTrackingArea(rect: .zero,
+        options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: button))
       button.wantsLayer = true
       button.layer?.cornerRadius = 8
-      button.layer?.backgroundColor = NSColor(calibratedRed: 0.23, green: 0.08, blue: 0.10, alpha: 0.96).cgColor
+      button.layer?.backgroundColor = NSColor(calibratedRed: 0.12, green: 0.065, blue: 0.075, alpha: 0.96).cgColor
       button.layer?.borderWidth = 1
       button.layer?.borderColor = NSColor(calibratedRed: 0.57, green: 0.16, blue: 0.2, alpha: 1).cgColor
       panel.contentView = button
       tradeLauncher = panel
     }
     guard let panel = tradeLauncher else { return }
+    (panel.contentView as? TradeLauncherButton)?.setExpanded(false)
     let area = screen.visibleFrame
     panel.setFrameTopLeftPoint(NSPoint(x: area.maxX - panel.frame.width - 20, y: area.maxY - 20))
     panel.orderFrontRegardless()
@@ -300,5 +307,30 @@ extension AppDelegate: StatusItemActions {
 
   func quit() {
     NSApp.terminate(nil)
+  }
+}
+
+/// Grow left so the logo stays under the pointer and only the visible button takes clicks.
+private final class TradeLauncherButton: NSButton {
+  override func mouseEntered(with event: NSEvent) {
+    super.mouseEntered(with: event)
+    setExpanded(true)
+  }
+
+  override func mouseExited(with event: NSEvent) {
+    super.mouseExited(with: event)
+    setExpanded(false)
+  }
+
+  func setExpanded(_ expanded: Bool) {
+    guard let panel = window else { return }
+    let showLabel = expanded || image == nil
+    imagePosition = showLabel ? .imageTrailing : .imageOnly
+    var frame = panel.frame
+    let width: CGFloat = showLabel ? 88 : 30
+    guard frame.width != width else { return }
+    frame.origin.x = frame.maxX - width
+    frame.size.width = width
+    panel.setFrame(frame, display: true)
   }
 }
