@@ -280,7 +280,7 @@ internal sealed class GamePriceOverlay : Form
             pinned = false;
             Hide();
         };
-        priceTab.Click += (_, _) => ShowTrades(false);
+        priceTab.Click += (_, _) => Open(game, preferences().NearCursor);
         tradeTab.Click += async (_, _) =>
         {
             ShowTrades(true);
@@ -523,17 +523,19 @@ internal sealed class GamePriceOverlay : Form
         handle.MouseUp += (_, _) =>
         {
             drag = null;
-            if (pinned && tradePage.Visible) launcher.SavePosition(Location);
+            if (tradePage.Visible) launcher.SavePosition(Location);
         };
     }
 
     public void Open(nint target, bool nearCursor)
     {
         game = target;
+        bool leavingTrades = tradeTab.Selected;
+        pinned = false;
         ShowTrades(false);
         picker.Visible = false;
         presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
-        if (Visible) return;
+        if (Visible && !leavingTrades) return;
         Point cursor = Cursor.Position;
         Rectangle area = Screen.FromHandle(target).WorkingArea;
         int right = cursor.X + 22;
@@ -720,7 +722,7 @@ internal sealed class GamePriceOverlay : Form
         int chrome = this.Px(StripHeight) + UpdateBarHeight + this.Px(30) + this.Px(24) + this.Px(8);
         int height = Math.Clamp(chrome + Math.Max(trades.ContentHeight, this.Px(40)), this.Px(160), FullSize.Height + UpdateBarHeight);
         if (ClientSize.Height != height) ClientSize = new Size(FullSize.Width, height);
-        if (pinned && drag is null) Location = launcher.PanelLocation(game, Size);
+        if (drag is null) Location = launcher.PanelLocation(game, Size);
     }
 
     private void ShowTrades(bool show)

@@ -203,6 +203,17 @@ internal static class Program
                     File.AppendAllText(Path.Combine(logFolder, "Client.txt"),
                         $"{DateTime.Now:yyyy/MM/dd HH:mm:ss} 123458 cffb0716 [INFO Client 1234] @From SecondBuyer: Hi, I would like to buy your Tabula Rasa listed for 5 chaos in Covens\r\n");
                     await Until(() => IsWindowVisible(overlay), "Trades popup reopened by the next buy whisper");
+                    AssertAnchored();
+                    var workArea = Screen.FromHandle(game.Handle).WorkingArea;
+                    Cursor.Position = new Point(workArea.Right - 60, workArea.Top + 90);
+                    SendChord(Keys.D);
+                    await Until(() => copies > 0 && GetWindowRect(overlay, out var priceBounds) &&
+                        priceBounds.Left > movedLogo.X, "price check leaves Trades for the inventory");
+                    var tradeBounds = FindButton(overlay, "Trades")!.Current.BoundingRectangle;
+                    Click(new Point((int)(tradeBounds.Left + tradeBounds.Width / 2), (int)(tradeBounds.Top + tradeBounds.Height / 2)));
+                    await Until(() => FindButton(overlay, "Go to hideout") is not null, "Trades after a price check");
+                    AssertAnchored();
+                    Console.WriteLine("PASS: Price shortcut uses the inventory and Trades returns to the logo.");
                     InvokeButton(overlay, "Hide overlay");
                     await Until(() => !IsWindowVisible(overlay), "close button hides the Trades panel");
                     // Once closed it is an ordinary overlay again: it stays hidden.
