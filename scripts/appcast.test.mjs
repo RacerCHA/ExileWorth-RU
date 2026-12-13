@@ -52,24 +52,13 @@ describe('Sparkle appcast', () => {
     ).toThrow('ExileWorth-0.1.16-macOS.zip');
   });
 
-  it('lists the newest first, replaces a re-signed version, and keeps ten', () => {
+  it('publishes only the latest signed installer, including after re-signing', () => {
     let appcast = emptyAppcast();
     for (let build = 16; build <= 28; build++)
       appcast = addToAppcast(appcast, item(`0.1.${build}`, build), `0.1.${build}`);
     appcast = addToAppcast(appcast, item('0.1.28', 28), '0.1.28');
     const versions = [...appcast.matchAll(/<sparkle:version>(\d+)</g)].map((m) => m[1]);
-    expect(versions).toEqual([
-      '28',
-      '27',
-      '26',
-      '25',
-      '24',
-      '23',
-      '22',
-      '21',
-      '20',
-      '19',
-    ]);
+    expect(versions).toEqual(['28']);
     expect(appcast).toMatch(/^<\?xml/);
     expect(appcast.trimEnd().endsWith('</rss>')).toBe(true);
   });

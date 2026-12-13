@@ -7,8 +7,6 @@
 Yes. ExileWorth supports Path of Exile 2 (PoE 2) and Path of Exile 1 on Windows 11 x64 and macOS 14 or later. The Mac app offers PoE 2 as a preview. Both games share one app with a game selector and separate leagues.
 
 - [PoE 2 setup for both platforms](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/)
-- [Windows PoE 1 and PoE 2 switch release notes](https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.28)
-- [Mac PoE 2 preview release notes](https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.19-macos)
 
 ## Key facts
 
@@ -16,14 +14,16 @@ Yes. ExileWorth supports Path of Exile 2 (PoE 2) and Path of Exile 1 on Windows 
 - Windows: Windows 11 x64 (preview), portable ZIP with no installer. Path of Exile 1 and Path of Exile 2, with separate leagues per game.
 - Features: in-game item price checks with editable modifier filters, Currency Exchange prices with 24-hour, 7-day and 30-day history, and a trade whisper overlay on Mac and Windows.
 - Prices are asking prices from the official trade site, not completed sales. Currency history uses Grinding Gear Games' completed-trade data.
-- Updates: the apps tell users about new versions and update themselves. Windows (from 0.1.29) checks GitHub releases, shows a notification and banner, and Update now downloads the ZIP, verifies its SHA-256 checksum and restarts; it rolls back if files cannot be replaced. Mac (from 0.1.16) uses Sparkle with signed, notarized updates installed in place. Settings → Updates can check now or turn automatic checks off. Older copies need one manual download. Windows and Mac have separate version numbers and release tags (v0.1.35 for Windows, v0.1.22-macos for Mac).
+- Updates: the apps tell users about new versions and update themselves. Windows (from 0.1.29) checks GitHub releases, shows a notification and banner, and Update now downloads the ZIP, verifies its SHA-256 checksum and restarts; it rolls back if files cannot be replaced. Mac (from 0.1.16) uses Sparkle with signed, notarized updates installed in place. Settings → Updates can check now or turn automatic checks off. Older copies need one manual download. Windows and Mac have separate version numbers and release tags.
 - Free, open source, no account required. Not affiliated with Grinding Gear Games.
 
 ## Download
 
-- [Download for Mac (latest)](https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.22-macos/ExileWorth-0.1.22-macOS.zip)
-- [Download for Windows (latest)](https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.35/ExileWorth-0.1.35-Windows-x64.zip)
-- [All releases and release notes](https://github.com/wild-butterfly/ExileWorth/releases)
+Use these permanent links for the latest stable downloads. Older version numbers in guides describe when features appeared.
+
+- [Download for Mac (latest)](https://wild-butterfly.github.io/ExileWorth/download/mac.html)
+- [Download for Windows (latest)](https://wild-butterfly.github.io/ExileWorth/download/windows.html)
+- [Check current platform versions and installation requirements](https://wild-butterfly.github.io/ExileWorth/#install)
 
 ## Price checks and trade overlays
 

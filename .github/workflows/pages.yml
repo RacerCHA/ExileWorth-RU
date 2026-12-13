@@ -6,11 +6,14 @@ on:
     paths:
       - website/**
       - scripts/check-website.py
+      - scripts/prepare-downloads.py
       - assets/app-icon.svg
       - apps/macos/macos/Vaaluation-macOS/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png
       - docs/screenshots/**
       - docs/social-preview.jpg
       - .github/workflows/pages.yml
+  release:
+    types: [published]
   workflow_dispatch:
 
 permissions:
@@ -31,6 +34,8 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v6
+        with:
+          ref: main
       - name: Configure Pages
         uses: actions/configure-pages@v5
       - name: Assemble site
@@ -42,6 +47,13 @@ jobs:
           cp docs/screenshots/price-check.png _site/assets/price-check.png
           cp docs/screenshots/trades.png _site/assets/trades.png
           cp docs/social-preview.jpg _site/assets/social-preview.jpg
+      - name: Resolve the latest public download for each platform
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          gh api --paginate --slurp 'repos/wild-butterfly/ExileWorth/releases?per_page=100' | jq 'add' |
+            python3 scripts/prepare-downloads.py _site
       - name: Validate website SEO and internal links
         run: python3 scripts/check-website.py _site
       - name: Upload Pages artifact

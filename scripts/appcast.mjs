@@ -18,7 +18,6 @@ import { fileURLToPath } from 'node:url';
 
 export const REPOSITORY = 'wild-butterfly/ExileWorth';
 export const FEED_URL = 'https://wild-butterfly.github.io/ExileWorth/appcast.xml';
-const MAX_ITEMS = 10;
 const MINIMUM_SYSTEM = '14.0';
 
 const escape = (text) =>
@@ -98,20 +97,10 @@ export function emptyAppcast() {
 `;
 }
 
-/** Puts the item first, replaces an older entry for the same version, and keeps the newest ten. */
-export function addToAppcast(appcast, item, version) {
-  const items = [...appcast.matchAll(/ {4}<item>[\s\S]*?<\/item>\n/g)].map(
-    (match) => match[0],
-  );
-  const others = items.filter(
-    (existing) =>
-      !existing.includes(
-        `<sparkle:shortVersionString>${version}</sparkle:shortVersionString>`,
-      ),
-  );
-  const kept = [`${item}\n`, ...others].slice(0, MAX_ITEMS);
+/** Keep only the current signed full installer in the public feed. */
+export function addToAppcast(appcast, item) {
   const head = appcast.replace(/ {4}<item>[\s\S]*?<\/item>\n/g, '');
-  return head.replace('  </channel>', `${kept.join('')}  </channel>`);
+  return head.replace('  </channel>', `${item}\n  </channel>`);
 }
 
 function argument(args, name) {
@@ -148,7 +137,7 @@ function main(args) {
     notes: notesPath ? notesToHtml(readFileSync(notesPath, 'utf8')) : '',
     date: new Date(),
   });
-  writeFileSync(appcastPath, addToAppcast(current, item, version));
+  writeFileSync(appcastPath, addToAppcast(current, item));
   console.log(`Added ExileWorth ${version} (build ${build}) to ${appcastPath}`);
 }
 

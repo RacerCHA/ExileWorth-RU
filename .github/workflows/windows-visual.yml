@@ -1,9 +1,6 @@
 name: Windows visual check
 
-# Screenshots the packaged Windows sidebar for review: the two previous
-# releases next to this branch, plus the sidebar painter at emulated
-# 100/125/150 % scale. Emulated scaling draws on a 96-DPI bitmap; it does not
-# change the runner's Windows display setting.
+# Capture the branch at multiple scales without downloading archived builds.
 on:
   pull_request:
     paths:
@@ -29,29 +26,19 @@ jobs:
           dotnet-version: 10.0.x
       - run: npm ci
       - run: npm run package:windows
-      - name: Capture released and branch builds
+      - name: Capture the packaged branch build
         shell: pwsh
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           $out = New-Item -ItemType Directory -Force dist/visual
           dotnet build apps/windows/test/desktop/DesktopTest.csproj -c Release
-          $builds = @{ 'branch' = 'dist/ExileWorth-Windows-x64.zip' }
-          foreach ($tag in 'v0.1.12', 'v0.1.13') {
-            gh release download $tag --repo $env:GITHUB_REPOSITORY --pattern '*Windows-x64.zip' --dir "dist/$tag"
-            $builds[$tag] = (Get-ChildItem "dist/$tag/*.zip").FullName
-          }
-          foreach ($name in $builds.Keys) {
-            Expand-Archive -Path $builds[$name] -DestinationPath "dist/run-$name" -Force
-            $app = (Get-ChildItem "dist/run-$name" -Recurse -Filter ExileWorth.exe).DirectoryName
-            # Deterministic league and results; no network calls from the app.
-            Copy-Item apps/windows/test/desktop/worker-fixture.cjs "$app/worker.cjs"
-            Copy-Item apps/windows/test/desktop/market-fixture.json "$app/market-fixture.json"
-            dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -c Release --no-build -- `
-              --capture "$app/ExileWorth.exe" "$($out.FullName)/desktop-$name.png" `
-              $(if ($name -eq 'branch') { "$($out.FullName)/currency-branch.png"; "$($out.FullName)/currency-detail-branch.png" })
-            if ($LASTEXITCODE -ne 0) { throw "Capture failed for $name" }
-          }
+          Expand-Archive -Path dist/ExileWorth-Windows-x64.zip -DestinationPath dist/run-branch -Force
+          $app = (Get-ChildItem dist/run-branch -Recurse -Filter ExileWorth.exe).DirectoryName
+          Copy-Item apps/windows/test/desktop/worker-fixture.cjs "$app/worker.cjs"
+          Copy-Item apps/windows/test/desktop/market-fixture.json "$app/market-fixture.json"
+          dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -c Release --no-build -- `
+            --capture "$app/ExileWorth.exe" "$($out.FullName)/desktop-branch.png" `
+            "$($out.FullName)/currency-branch.png" "$($out.FullName)/currency-detail-branch.png"
+          if ($LASTEXITCODE -ne 0) { throw "Capture failed" }
           $branch = (Get-ChildItem dist/run-branch -Recurse -Filter ExileWorth.exe).FullName
           $render = Start-Process $branch -ArgumentList '--render-sidebar', "$($out.FullName)/render" -Wait -PassThru
           Get-Content "$($out.FullName)/render/sidebar-fit.csv"
