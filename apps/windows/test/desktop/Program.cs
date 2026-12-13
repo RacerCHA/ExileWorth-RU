@@ -132,6 +132,14 @@ internal static class Program
                     Click(movedLogo);
                     await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 &&
                         FindButton(overlay, "Go to hideout") is not null, "launcher opens Trades");
+                    void AssertAnchored()
+                    {
+                        Assert(GetWindowRect(overlay, out var panel) &&
+                            Math.Abs(panel.Left - (movedLogo.X - (logo.X - launcherBounds.Left))) <= 1 &&
+                            Math.Abs(panel.Top - (movedLogo.Y - (logo.Y - launcherBounds.Top))) <= 1,
+                            "Trades did not open at the dragged logo.");
+                    }
+                    AssertAnchored();
                     Assert(!IsWindowVisible(launcher) && GetForegroundWindow() == game.Handle, "Launcher remained visible or stole focus.");
                     // UI Automation Invoke can activate the window. Exercise the player's actual mouse path.
                     var closeBounds = FindButton(overlay, "Hide overlay")?.Current.BoundingRectangle
@@ -160,6 +168,7 @@ internal static class Program
                     Assert(GetForegroundWindow() == game.Handle, "The Trades panel took focus from the game.");
                     await Until(() => FindButton(overlay, "Trades") is not null, "Trades tab");
                     await Task.Delay(1200); // Let the trade list load.
+                    AssertAnchored();
                     // A click in the game and Escape (closing game panels) must not put it away.
                     Click(GameBackground(game.Handle));
                     await Task.Delay(800);

@@ -256,7 +256,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   /// that vanished on the first stray click would be worse than useless.
   @objc private func showTradeOverlay() {
     let controller = overlay()
-    controller.show(pinned: true, anchor: .topRight)
+    controller.show(pinned: true, anchor: .trades)
     VLEventsModule.emitShowTrades()
   }
 
@@ -308,9 +308,8 @@ extension AppDelegate: StatusItemActions {
   }
 }
 
-/// Store the square logo's origin independently of the full Trades panel.
+/// The compact logo shares its position with the expanded Trades panel.
 private final class TradeLauncherButton: NSButton {
-  private let positionKey = "vaaluation.overlay.tradeLauncherPosition"
   private var press: (pointer: NSPoint, origin: NSPoint)?
   private var dragging = false
   private var logoOrigin = NSPoint.zero
@@ -319,15 +318,8 @@ private final class TradeLauncherButton: NSButton {
   func restore(on screen: NSScreen) {
     press = nil
     dragging = false
-    if let saved = UserDefaults.standard.string(forKey: positionKey) {
-      let point = NSPointFromString(saved)
-      if let display = NSScreen.screens.first(where: { $0.frame.contains(point) }) {
-        place(point, on: display)
-        return
-      }
-    }
-    let frame = screen.visibleFrame
-    place(NSPoint(x: frame.maxX - 50, y: frame.maxY - 50), on: screen)
+    let location = TradePosition.resolve(fallback: screen)
+    place(location.origin, on: location.screen)
   }
 
   private func place(_ point: NSPoint, on screen: NSScreen) {
@@ -358,7 +350,7 @@ private final class TradeLauncherButton: NSButton {
     let inside = bounds.contains(convert(event.locationInWindow, from: nil))
     if dragging {
       dragging = false
-      UserDefaults.standard.set(NSStringFromPoint(logoOrigin), forKey: positionKey)
+      TradePosition.save(logoOrigin)
       setExpanded(inside)
     } else if inside {
       sendAction(action, to: target)

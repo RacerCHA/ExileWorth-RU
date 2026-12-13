@@ -10,13 +10,10 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     /// Beside the pointer — right for a price check, where the user is
     /// already looking at the item they hovered.
     case cursor
-    /// Docked to the top-right of the screen, clear of the play area. Trade
-    /// requests arrive unprompted, so the panel must not land wherever the
-    /// mouse happens to be sitting.
-    case topRight
+    /// Expand from the saved launcher position, including for automatic whispers.
+    case trades
   }
 
-  private let tradesPositionKey = "vaaluation.overlay.tradesPosition"
   private var anchor: Anchor = .cursor
 
   private var clickOutsideMonitor: Any?
@@ -201,50 +198,26 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     guard let panel = window else { return }
     switch anchor {
     case .cursor: positionNearCursor(panel)
-    case .topRight: positionTrades(panel)
+    case .trades: positionTrades(panel)
     }
   }
 
   func beginDrag(with event: NSEvent) {
     guard let panel = window else { return }
     let start = panel.frame.origin
-    let wasTrades = anchor == .topRight
+    let wasTrades = anchor == .trades
     panel.performDrag(with: event)
     let frame = panel.frame
-    guard wasTrades, anchor == .topRight, frame.origin != start else { return }
-    let topLeft = NSPoint(x: frame.minX, y: frame.maxY)
-    UserDefaults.standard.set(NSStringFromPoint(topLeft), forKey: tradesPositionKey)
+    guard wasTrades, anchor == .trades, frame.origin != start else { return }
+    TradePosition.save(NSPoint(x: frame.minX, y: frame.maxY - TradePosition.side))
   }
 
-  /// Restores the dragged position, or opens near the upper-right corner.
   private func positionTrades(_ panel: NSWindow) {
-    if let saved = UserDefaults.standard.string(forKey: tradesPositionKey) {
-      let topLeft = NSPointFromString(saved)
-      let pointInsidePanel = NSPoint(x: topLeft.x, y: topLeft.y - 1)
-      if let screen = NSScreen.screens.first(where: { $0.frame.contains(pointInsidePanel) }) {
-        let visible = screen.visibleFrame
-        let x = max(visible.minX, min(topLeft.x, visible.maxX - panel.frame.width))
-        let y = max(visible.minY + panel.minSize.height, min(topLeft.y, visible.maxY))
-        panel.setFrameTopLeftPoint(NSPoint(x: x, y: y))
-        return
-      }
-    }
-    let mouse = NSEvent.mouseLocation
-    guard
-      let screen = NSScreen.screens.first(where: { NSMouseInRect(mouse, $0.frame, false) })
-        ?? NSScreen.main
-    else {
-      return
-    }
-    let visible = screen.visibleFrame
-    let size = panel.frame.size
-    let margin: CGFloat = 20
-    panel.setFrameOrigin(
-      NSPoint(
-        x: visible.maxX - size.width - margin,
-        y: visible.maxY - size.height - margin
-      )
-    )
+    guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSEvent.mouseLocation) })
+      ?? NSScreen.main else { return }
+    let location = TradePosition.resolve(fallback: screen)
+    panel.setFrameOrigin(TradePosition.panelOrigin(logo: location.origin, size: panel.frame.size,
+                                                    area: location.screen.visibleFrame))
   }
 
   /// Grows or shrinks to fit the content, anchored at the top edge so the
@@ -256,6 +229,11 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     guard abs(frame.height - clamped) > 1 else { return }
     frame.origin.y += frame.height - clamped
     frame.size.height = clamped
+    if anchor == .trades, let screen = panel.screen {
+      let location = TradePosition.resolve(fallback: screen)
+      frame.origin = TradePosition.panelOrigin(logo: location.origin, size: frame.size,
+                                               area: location.screen.visibleFrame)
+    }
     panel.setFrame(frame, display: true, animate: false)
   }
 
@@ -294,5 +272,34 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     if let appSwitchObserver {
       NSWorkspace.shared.notificationCenter.removeObserver(appSwitchObserver)
     }
+  }
+}
+
+/// Persist the compact square's lower-left corner. Fitting a larger window
+/// against a screen edge must never overwrite the player's chosen spot.
+enum TradePosition {
+  static let side: CGFloat = 30
+  private static let key = "vaaluation.overlay.tradeLauncherPosition"
+
+  static func save(_ point: NSPoint) {
+    UserDefaults.standard.set(NSStringFromPoint(point), forKey: key)
+  }
+
+  static func resolve(fallback: NSScreen) -> (origin: NSPoint, screen: NSScreen) {
+    if let saved = UserDefaults.standard.string(forKey: key) {
+      let point = NSPointFromString(saved)
+      if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) {
+        return (point, screen)
+      }
+    }
+    let area = fallback.visibleFrame
+    return (NSPoint(x: area.maxX - side - 20, y: area.maxY - side - 20), fallback)
+  }
+
+  static func panelOrigin(logo: NSPoint, size: NSSize, area: NSRect) -> NSPoint {
+    let x = logo.x + size.width <= area.maxX ? logo.x : logo.x + side - size.width
+    let y = logo.y + side - size.height
+    return NSPoint(x: max(area.minX, min(x, area.maxX - size.width)),
+                   y: max(area.minY, min(y, area.maxY - size.height)))
   }
 }

@@ -43,7 +43,7 @@ final class VLOverlayModule: NSObject {
   @objc(positionForTrades:)
   func positionForTrades(_ trades: NSNumber) {
     DispatchQueue.main.async {
-      VLOverlayModule.controller?.position(for: trades.boolValue ? .topRight : .cursor)
+      VLOverlayModule.controller?.position(for: trades.boolValue ? .trades : .cursor)
     }
   }
 

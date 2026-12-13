@@ -111,8 +111,6 @@ internal sealed class GamePriceOverlay : Form
     public event Action? UpdateRequested;
 
     private int UpdateBarHeight => updateVersion is not null && updateVersion != laterVersion ? this.Px(30) : 0;
-    /// <summary>Where the player last dragged the pinned panel; it reopens there.</summary>
-    private Point? pinnedSpot;
     private readonly TradeLauncher launcher = new();
     private MouseHook? mouseCallback;
     private nint mouseHook;
@@ -525,7 +523,7 @@ internal sealed class GamePriceOverlay : Form
         handle.MouseUp += (_, _) =>
         {
             drag = null;
-            if (pinned) pinnedSpot = Location;
+            if (pinned && tradePage.Visible) launcher.SavePosition(Location);
         };
     }
 
@@ -558,16 +556,9 @@ internal sealed class GamePriceOverlay : Form
         if (target != 0) game = target;
         picker.Visible = false;
         presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
-        ShowTrades(true);
-        if (!Visible)
-        {
-            Rectangle area = (game != 0 ? Screen.FromHandle(game) : Screen.PrimaryScreen!).WorkingArea;
-            Point spot = pinnedSpot ?? new Point(area.Right - Width - 12, area.Top + 12);
-            Location = new Point(
-                Math.Clamp(spot.X, area.Left, Math.Max(area.Left, area.Right - Width)),
-                Math.Clamp(spot.Y, area.Top, Math.Max(area.Top, area.Bottom - Height)));
-        }
         pinned = true;
+        ShowTrades(true);
+        Location = launcher.PanelLocation(game, Size);
         if (GameHotkey.ForegroundGame() != 0 || HasKeyboardFocus) Show();
         _ = LoadTradesAsync();
     }
@@ -729,6 +720,7 @@ internal sealed class GamePriceOverlay : Form
         int chrome = this.Px(StripHeight) + UpdateBarHeight + this.Px(30) + this.Px(24) + this.Px(8);
         int height = Math.Clamp(chrome + Math.Max(trades.ContentHeight, this.Px(40)), this.Px(160), FullSize.Height + UpdateBarHeight);
         if (ClientSize.Height != height) ClientSize = new Size(FullSize.Width, height);
+        if (pinned && drag is null) Location = launcher.PanelLocation(game, Size);
     }
 
     private void ShowTrades(bool show)
@@ -869,16 +861,7 @@ internal sealed class TradeLauncher : Form
         {
             if (pressed is null || e.Button != MouseButtons.Left) return;
             pressed = null;
-            if (dragging)
-            {
-                saved = origin;
-                try
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(PositionFile)!);
-                    File.WriteAllText(PositionFile, System.Text.Json.JsonSerializer.Serialize(origin));
-                }
-                catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
-            }
+            if (dragging) SavePosition(origin);
             dragging = false;
             SetExpanded(Bounds.Contains(Cursor.Position));
         };
@@ -932,6 +915,33 @@ internal sealed class TradeLauncher : Form
         button.Text = showLabel ? "Trades" : "";
     }
 
+    public void SavePosition(Point point)
+    {
+        saved = point;
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(PositionFile)!);
+            File.WriteAllText(PositionFile, System.Text.Json.JsonSerializer.Serialize(point));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
+    }
+
+    private (Point Logo, Rectangle Area) ResolveAnchor(nint target)
+    {
+        if (saved is { } point && Screen.FromPoint(point).Bounds.Contains(point))
+            return (point, Screen.FromPoint(point).WorkingArea);
+        var display = Screen.FromHandle(target).WorkingArea;
+        return (new Point(display.Right - this.Px(42), display.Top + this.Px(12)), display);
+    }
+
+    public Point PanelLocation(nint target, Size size)
+    {
+        var (logo, display) = ResolveAnchor(target);
+        int x = logo.X + size.Width <= display.Right ? logo.X : logo.X + this.Px(30) - size.Width;
+        return new Point(Math.Clamp(x, display.Left, Math.Max(display.Left, display.Right - size.Width)),
+            Math.Clamp(logo.Y, display.Top, Math.Max(display.Top, display.Bottom - size.Height)));
+    }
+
     public void Follow(nint target)
     {
         if (target == 0)
@@ -942,11 +952,8 @@ internal sealed class TradeLauncher : Form
         if (Visible && (pressed is not null || Screen.FromPoint(origin).WorkingArea == area)) return;
         pressed = null;
         dragging = false;
-        var display = Screen.FromHandle(target).WorkingArea;
-        if (saved is { } point && Screen.FromPoint(point).Bounds.Contains(point))
-            Place(point, Screen.FromPoint(point).WorkingArea);
-        else
-            Place(new Point(display.Right - this.Px(42), display.Top + this.Px(12)), display);
+        var (logo, display) = ResolveAnchor(target);
+        Place(logo, display);
         if (!Visible) Show();
     }
 }
