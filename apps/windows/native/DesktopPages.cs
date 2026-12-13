@@ -12,6 +12,7 @@ internal sealed class DesktopPages : IDisposable
     private readonly Func<DesktopPreferences> settings;
     private readonly Func<League, Task> selectLeague;
     private readonly Func<string, Task> selectGame;
+    private readonly Func<string, Task> selectStatus;
     private readonly Action<DesktopPreferences> save;
     private DesktopPreferences current;
 
@@ -26,21 +27,57 @@ internal sealed class DesktopPages : IDisposable
     // Settings.
     private readonly FlowLayoutPanel leagueChips = Ui.Row();
     private readonly FlowLayoutPanel gameChips = Ui.Row();
+    private readonly FlowLayoutPanel statusChips = Ui.Row();
     private readonly Label feedback = Ui.Label("", WindowTheme.Sans(9f), WindowTheme.UpText);
+    private readonly Label tradesTitle = Ui.Label("", WindowTheme.Display(18f), WindowTheme.Foreground);
+    private Label? leagueTitle;
+    private Label? statusTitle;
     private string? selectedLeague;
-    /// <summary>The PoE 1 league the Currency page shows; its trade history is PoE 1 data.</summary>
-    private string? poe1League;
+    public string? SelectedLeague => selectedLeague;
+    /// <summary>
+    /// The game every page shows. Currency, Trades and the per-game settings follow it, so the two games'
+    /// leagues, prices and trades never mix.
+    /// </summary>
+    private string game;
 
     private readonly Toggle startup = new() { AccessibleName = "Start with Windows" };
     private bool syncingStartup;
 
-    /// <summary>Reflects a change made elsewhere (the first-run banner) without re-saving.</summary>
-    /// <summary>Marks the chosen game after a switch from the Price Check page or the overlay.</summary>
+    /// <summary>
+    /// Follows a game switch made anywhere (the Price Check header, the overlay strip or Settings): every
+    /// page shows the new game right away, with nothing of the other game left on screen.
+    /// </summary>
     public void SyncGame(string gameId)
     {
         foreach (var chip in gameChips.Controls.OfType<FlatButton>()) chip.Selected = Equals(chip.Tag, gameId);
+        if (game == gameId) return;
+        game = gameId;
+        selectedLeague = null;
+        ShowGameLabels();
+        SyncStatus(gameId, settings().StatusFor(gameId));
+        market.GameChanged();
+        trades.Trades = [];
+        SetTradeStatus($"Reading {DesktopPreferences.GameName(game)} trade whispers…", WindowTheme.Dim);
+        if (Trades.Parent is not null) _ = LoadTradesAsync();
     }
 
+    /// <summary>Marks the chosen seller filter after a change on the Price Check page or the overlay.</summary>
+    public void SyncStatus(string gameId, string status)
+    {
+        if (gameId != game) return;
+        foreach (var chip in statusChips.Controls.OfType<FlatButton>()) chip.Selected = Equals(chip.Tag, status);
+    }
+
+    private void ShowGameLabels()
+    {
+        string name = DesktopPreferences.GameName(game);
+        tradesTitle.Text = $"Trades · {name}" + (selectedLeague is null ? "" : $" · {selectedLeague}");
+        if (leagueTitle is not null) leagueTitle.Text = $"Trade league · {name}";
+        if (statusTitle is not null) statusTitle.Text = $"Sellers · {name}";
+        trades.Placeholder = $"No recent {name} trade whispers. Start {name} and refresh.";
+    }
+
+    /// <summary>Reflects a change made elsewhere (the first-run banner, the game or sellers) without re-saving.</summary>
     public void SyncStartup(DesktopPreferences updated)
     {
         current = updated;
@@ -60,25 +97,31 @@ internal sealed class DesktopPages : IDisposable
 
     public DesktopPages(DesktopPreferences preferences, Action<DesktopPreferences> save,
         Func<string?> preferred, Func<League, Task> selectLeague, Func<DesktopPreferences> settings,
-        Func<string, Task> selectGame)
+        Func<string, Task> selectGame, Func<string, Task> selectStatus)
     {
         current = preferences;
+        game = preferences.GameId;
         this.save = save;
         this.preferred = preferred;
         this.selectLeague = selectLeague;
         this.selectGame = selectGame;
+        this.selectStatus = selectStatus;
         this.settings = settings;
-        // The completed-trade history behind the Currency page is published for
-        // PoE 1 only, so it follows the PoE 1 league whichever game is checked.
-        Currency = market = new MarketPage(() => poe1League ?? preferred());
+        // The Currency page shows the chosen game's market: GGG publishes completed-trade history for each
+        // game separately, so PoE 2 shows PoE 2 prices in Exalted Orbs and PoE 1 its own in Chaos Orbs.
+        Currency = market = new MarketPage(() => game, () => selectedLeague ?? preferred());
         Trades = BuildTrades();
         Updates = new UpdateService(Worker, () => current.ChecksForUpdates);
         Settings = BuildSettings();
+        ShowGameLabels();
     }
 
     // ── Shared page frame ────────────────────────────────────────────────
 
-    private static TableLayoutPanel Page(string title, string subtitle, out Label subtitleLabel, params Control[] actions)
+    private static TableLayoutPanel Page(string title, string subtitle, out Label subtitleLabel, params Control[] actions) =>
+        Page(Ui.Label(title, WindowTheme.Display(18f), WindowTheme.Foreground), subtitle, out subtitleLabel, actions);
+
+    private static TableLayoutPanel Page(Label titleLabel, string subtitle, out Label subtitleLabel, params Control[] actions)
     {
         var page = new TableLayoutPanel
         {
@@ -90,7 +133,7 @@ internal sealed class DesktopPages : IDisposable
         top.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var titles = Ui.Stack();
-        titles.Add(Ui.Label(title, WindowTheme.Display(18f), WindowTheme.Foreground)).Margin = Padding.Empty;
+        titles.Add(titleLabel).Margin = Padding.Empty;
         subtitleLabel = titles.Add(Ui.Label(subtitle, WindowTheme.Sans(9f), WindowTheme.Muted));
         top.Controls.Add(titles, 0, 0);
         var row = Ui.Row(actions);
@@ -116,7 +159,7 @@ internal sealed class DesktopPages : IDisposable
     private Control BuildTrades()
     {
         var reload = new FlatButton(ButtonKind.Primary, "Refresh");
-        var page = Page("Trades", "Recent trade whispers from Path of Exile's chat log.", out _, reload);
+        var page = Page(tradesTitle, "Recent trade whispers from the chosen game's chat log. Each game shows only its own.", out _, reload);
         page.Add(Fill(trades, new Padding(10, 6, 6, 6)), SizeType.Percent, 100);
         tradeStatus.Text = "Buttons here copy the chat command. The in-game overlay's Trades tab types it for you.";
         page.Add(tradeStatus);
@@ -149,19 +192,28 @@ internal sealed class DesktopPages : IDisposable
     {
         if (loadingTrades) return;
         loadingTrades = true;
+        // Only the chosen game's log: PoE 1 and PoE 2 trades never share the list.
+        string requested = game;
+        string? leagueId = selectedLeague;
+        bool Changed() => requested != game || leagueId != selectedLeague;
         try
         {
-            var result = await TradeLog.ReadAsync(tradeWorker, GameHotkey.FindClientLog(), settings().Thanks, settings().Replies);
-            if (Trades.IsDisposed) return;
+            var result = await TradeLog.ReadAsync(tradeWorker, GameHotkey.FindClientLog(requested), settings().Thanks,
+                settings().Replies, requested, leagueId);
+            if (Trades.IsDisposed || Changed()) return;
             trades.Trades = result;
             SetTradeStatus(result.Length == 0 ? "No recent trade whispers."
                 : "Buttons here copy the chat command. The in-game overlay's Trades tab types it for you.", WindowTheme.Dim);
         }
         catch (Exception error)
         {
-            if (!Trades.IsDisposed) SetTradeStatus(error.Message, WindowTheme.Muted);
+            if (!Trades.IsDisposed && !Changed()) SetTradeStatus(error.Message, WindowTheme.Muted);
         }
-        finally { loadingTrades = false; }
+        finally
+        {
+            loadingTrades = false;
+            if (Changed() && !Trades.IsDisposed && Trades.Parent is not null) _ = LoadTradesAsync();
+        }
     }
 
     // ── Settings ─────────────────────────────────────────────────────────
@@ -330,13 +382,35 @@ internal sealed class DesktopPages : IDisposable
             gameChips.Controls.Add(chip);
         }
         stack.Add(Ui.Section("Game",
-            "Price checks use this game's trade site and leagues. Each game remembers its own league. The Currency page shows Path of Exile 1 market history.",
+            "Every page follows this choice: price checks, the trade site, Currency and Trades. The two games never share data, and each remembers its own league and sellers below.",
             gameChips));
 
-        // League.
-        stack.Add(Ui.Section("Trade league",
+        // Sellers, for the chosen game.
+        foreach (var (label, id, _) in DesktopPreferences.ListingStatuses)
+        {
+            var chip = new FlatButton(ButtonKind.Chip, label)
+            {
+                Tag = id, Selected = id == current.StatusFor(game), Margin = new Padding(0, 0, 6, 6), AccessibleName = label,
+            };
+            chip.Click += async (_, _) =>
+            {
+                await selectStatus(id);
+                SyncStatus(game, settings().StatusFor(game));
+            };
+            statusChips.Controls.Add(chip);
+        }
+        var sellers = Ui.Section("Sellers",
+            "Which listings price checks count. In Person prices can be bait from sellers who never answer; Instant Buyout listings can be bought at the price shown.",
+            statusChips);
+        statusTitle = SectionTitle(sellers);
+        stack.Add(sellers);
+
+        // League, for the chosen game.
+        var leagues = Ui.Section("Trade league",
             "Prices come from this league's public trade listings. Leagues load from the trade site, so a new league appears here as soon as it opens, with no update needed. Private leagues need a sign-in, which ExileWorth deliberately does not ask for.",
-            leagueChips));
+            leagueChips);
+        leagueTitle = SectionTitle(leagues);
+        stack.Add(leagues);
         leagueChips.WrapContents = true;
         leagueChips.MaximumSize = new Size(700, 0);
 
@@ -462,6 +536,10 @@ internal sealed class DesktopPages : IDisposable
         return page;
     }
 
+    /// <summary>The bold title a <see cref="Ui.Section"/> starts with, so it can follow the game.</summary>
+    private static Label? SectionTitle(Control section) =>
+        section.Controls.OfType<Control>().SelectMany(child => child.Controls.OfType<Label>()).FirstOrDefault();
+
     private static Control SwitchRow(Toggle toggle, string title, string detail)
     {
         var row = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 0, 0, 6), Dock = DockStyle.Top };
@@ -534,9 +612,11 @@ internal sealed class DesktopPages : IDisposable
 
         if (selectedLeague == selected) return;
         selectedLeague = selected;
-        // PoE 2 leagues never reach the PoE 1 Currency page.
-        if (settings().GameId != "poe1") return;
-        poe1League = selected;
+        ShowGameLabels();
+        trades.Trades = [];
+        if (Trades.Parent is not null) _ = LoadTradesAsync();
+        // An empty list while the other game's leagues load is not a choice.
+        if (selected is null) return;
         market.LeagueChanged();
     }
 

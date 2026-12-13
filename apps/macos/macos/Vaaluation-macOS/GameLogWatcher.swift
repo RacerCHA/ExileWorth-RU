@@ -35,8 +35,14 @@ final class GameLogWatcher {
   /// Cheap shape test used only to decide whether to surface the overlay.
   /// Authoritative parsing stays in TypeScript; this must not be relied on
   /// for anything the user sees.
-  static func looksLikeTradeWhisper(_ line: String) -> Bool {
+  static func looksLikeTradeWhisper(_ line: String, league: String?) -> Bool {
     guard line.contains("@From") else { return false }
+    if let league {
+      let escaped = NSRegularExpression.escapedPattern(for: league)
+      guard line.range(of: " in " + escaped + #"(?:\s*\(|\.?\s*$)"#, options: .regularExpression) != nil else {
+        return false
+      }
+    }
     return line.range(of: #"(would|want to) like to buy|'?d like to buy|like to buy your"#,
                       options: .regularExpression) != nil
   }

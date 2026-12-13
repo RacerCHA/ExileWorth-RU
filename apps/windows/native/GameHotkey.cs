@@ -89,8 +89,16 @@ internal sealed class GameHotkey : IDisposable
         return LogBeside(process);
     }
 
-    /// <summary>Finds Client.txt from any running game process, for the desktop window.</summary>
-    public static string? FindClientLog()
+    /// <summary>
+    /// "poe2" when a log sits in a Path of Exile 2 install (the "Path of Exile 2" folder that Steam and the
+    /// standalone client both use), else "poe1". The two games ship the same executable names, so the folder
+    /// tells them apart.
+    /// </summary>
+    public static string GameOfLog(string path) =>
+        path.Replace('/', '\\').Contains("\\Path of Exile 2\\", StringComparison.OrdinalIgnoreCase) ? "poe2" : "poe1";
+
+    /// <summary>Finds Client.txt of a running game process, for the desktop window; with a game, only that game's.</summary>
+    public static string? FindClientLog(string? game = null)
     {
         foreach (string name in GameProcesses)
         {
@@ -100,7 +108,8 @@ internal sealed class GameHotkey : IDisposable
                 {
                     try
                     {
-                        if (LogBeside(process) is { } path && File.Exists(path)) return path;
+                        if (LogBeside(process) is { } path && File.Exists(path) && (game is null || GameOfLog(path) == game))
+                            return path;
                     }
                     catch (Exception error) when (error is InvalidOperationException
                         or System.ComponentModel.Win32Exception) { }
@@ -111,17 +120,22 @@ internal sealed class GameHotkey : IDisposable
     }
 
     /// <summary>The main window of a running game, or 0, for sending trade commands to it.</summary>
-    public static nint FindGameWindow()
+    public static nint FindGameWindow(string? logPath = null)
     {
         nint front = ForegroundGame();
-        if (front != 0) return front;
+        if (front != 0 && logPath is null) return front;
         foreach (string name in GameProcesses)
         {
             foreach (var process in Process.GetProcessesByName(name))
             {
                 using (process)
                 {
-                    if (process.MainWindowHandle != 0) return process.MainWindowHandle;
+                    try
+                    {
+                        if (process.MainWindowHandle != 0 && (logPath is null || LogBeside(process) == logPath))
+                            return process.MainWindowHandle;
+                    }
+                    catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception) { }
                 }
             }
         }

@@ -85,6 +85,8 @@ internal sealed class GamePriceOverlay : Form
     private IReadOnlyList<Modifier>? shownFilters;
     private string? selectedCurrency;
     private nint game;
+    /// <summary>The game the panel shows ("poe1" or "poe2"); its Trades tab lists that game's trades only.</summary>
+    private string? shownGame;
     private Uri? tradeUrl;
     private bool loadingTrades, sending, busy, hasItem;
     private int cooldownSeconds;
@@ -599,7 +601,13 @@ internal sealed class GamePriceOverlay : Form
     public void SetLeagues(League[] available, string? selected)
     {
         availableLeagues = available;
-        selectedLeague = selected;
+        if (selectedLeague != selected)
+        {
+            selectedLeague = selected;
+            trades.Trades = [];
+            tradeTab.Badge = null;
+            if (tradePage.Visible && selected is not null) _ = LoadTradesAsync();
+        }
         leaguePicker.Options = available.Select(entry => (entry.Text, entry.Id)).ToArray();
         if (available.Length == 0) leaguePicker.Visible = false;
         var current = available.FirstOrDefault(entry => entry.Id == selected);
@@ -647,6 +655,18 @@ internal sealed class GamePriceOverlay : Form
         {
             button.Selected = Equals(button.Tag, view.Game);
             button.Enabled = !view.Busy;
+        }
+        if (shownGame != view.Game)
+        {
+            // A game switch empties the other game's trades and, if they are in view, reads the new game's.
+            bool switched = shownGame is not null;
+            shownGame = view.Game;
+            if (switched)
+            {
+                trades.Trades = [];
+                tradeTab.Badge = null;
+                if (tradePage.Visible) _ = LoadTradesAsync();
+            }
         }
         var sellerOption = DesktopPreferences.ListingStatuses.First(entry => entry.Id == selectedStatus);
         sellers.Text = $"{sellerOption.Short}  ▾";
@@ -738,11 +758,16 @@ internal sealed class GamePriceOverlay : Form
         if (loadingTrades) return;
         loadingTrades = true;
         SetTradeStatus("Reading recent trade whispers…", WindowTheme.Dim);
+        var settings = preferences();
+        string requested = preferences().GameId;
+        string? leagueId = selectedLeague;
+        bool Changed() => requested != preferences().GameId || leagueId != selectedLeague;
         try
         {
-            var settings = preferences();
-            var result = await TradeLog.ReadAsync(tradeWorker, GameHotkey.ClientLog(game), settings.Thanks, settings.Replies);
-            if (IsDisposed) return;
+            // The chosen game's trades only; the log of the other game is refused.
+            var result = await TradeLog.ReadAsync(tradeWorker, GameHotkey.ClientLog(game), settings.Thanks, settings.Replies,
+                requested, leagueId);
+            if (IsDisposed || Changed()) return;
             trades.Trades = result;
             int incoming = trades.Trades.Count;
             tradeTab.Badge = incoming > 0 ? (incoming > 9 ? "9+" : incoming.ToString()) : null;
@@ -751,9 +776,13 @@ internal sealed class GamePriceOverlay : Form
         }
         catch (Exception error)
         {
-            if (!IsDisposed) SetTradeStatus(error.Message, WindowTheme.Down);
+            if (!IsDisposed && !Changed()) SetTradeStatus(error.Message, WindowTheme.Down);
         }
-        finally { loadingTrades = false; }
+        finally
+        {
+            loadingTrades = false;
+            if (Changed() && !IsDisposed && tradePage.Visible) _ = LoadTradesAsync();
+        }
     }
 
     protected override void Dispose(bool disposing)

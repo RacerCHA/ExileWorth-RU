@@ -1,12 +1,19 @@
 namespace ExileWorth.Windows;
 
-/// <summary>Reads recent trade whispers from the end of the game's Client.txt.</summary>
+/// <summary>Reads recent trade whispers from the end of one game's Client.txt.</summary>
 internal static class TradeLog
 {
-    public static async Task<TradeWhisper[]> ReadAsync(Worker worker, string? path, string thanks, string[] replies)
+    /// <summary>
+    /// Reads the log of <paramref name="game"/> only. A log of the other game is refused, so Path of Exile 1
+    /// and Path of Exile 2 trades never appear in each other's list.
+    /// </summary>
+    public static async Task<TradeWhisper[]> ReadAsync(Worker worker, string? path, string thanks, string[] replies, string game, string? preferred)
     {
+        string name = DesktopPreferences.GameName(game);
+        if (path is not null && GameHotkey.GameOfLog(path) != game)
+            throw new IOException($"The running game is not {name}. Switch games to see its trades.");
         if (path is null || !File.Exists(path))
-            throw new IOException("Start Path of Exile to read trade whispers from its chat log.");
+            throw new IOException($"Start {name} to read trade whispers from its chat log.");
         string[] lines;
         await using (var file = new FileStream(path, FileMode.Open, FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete, 4096, useAsync: true))
@@ -17,6 +24,6 @@ internal static class TradeLog
             if (start > 0) await reader.ReadLineAsync();
             lines = (await reader.ReadToEndAsync()).Split('\n');
         }
-        return await worker.SendAsync<TradeWhisper[]>(new { action = "trades", lines, thanks, replies });
+        return await worker.SendAsync<TradeWhisper[]>(new { action = "trades", lines, thanks, replies, preferred });
     }
 }

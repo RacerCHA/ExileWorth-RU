@@ -55,7 +55,12 @@ function Shell() {
    */
   const [pinned, setPinned] = useState(false);
 
-  const trades = useTradeRequests(settings.tradeWhispersEnabled, settings.game);
+  const trades = useTradeRequests(
+    settings.tradeWhispersEnabled,
+    settings.game,
+    league ?? selectedLeagueId(settings),
+  );
+  useEffect(() => setSeenCount(0), [settings.game, league]);
 
   // A price check always brings the price tab forward — that is what the
   // shortcut was pressed for. An item copied from the other game's client

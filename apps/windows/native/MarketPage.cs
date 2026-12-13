@@ -4,8 +4,22 @@ namespace ExileWorth.Windows;
 
 internal record MarketRowData(string Id, string Name, string Category, string? Icon, double Chaos,
     double Volume, double?[] Series, double? Change);
+internal record MarketCategory(string Id, string Label);
+/// <summary>
+/// One game's market. Values (<see cref="MarketRowData.Chaos"/>, a historical name) are in the base unit:
+/// Chaos in PoE 1, Exalted in PoE 2.
+/// </summary>
 internal record MarketResult(string League, string Period, long LatestHour, int FailedHours,
-    string? ChaosIcon, MarketRowData[] Rows);
+    string? BaseIcon, MarketRowData[] Rows, string? Game = null, string? BaseId = null, string? BaseName = null,
+    string? BaseShort = null, MarketCategory[]? Categories = null)
+{
+    public string GameId => Game == "poe2" ? "poe2" : "poe1";
+    public string Base => BaseId ?? MarketPage.ChaosId;
+    public string BaseLabel => BaseName ?? "Chaos Orb";
+    public string BaseSuffix => BaseShort ?? "c";
+    public (string Id, string Label)[] CategoryList =>
+        Categories is { Length: > 0 } list ? [("All", "All items"), .. list.Select(entry => (entry.Id, entry.Label))] : MarketPage.Categories;
+}
 internal record ItemPoint(long At, double? Value, double? Volume);
 internal record ItemHistoryResult(ItemPoint[] Points, int FailedHours);
 
@@ -17,9 +31,10 @@ internal sealed class MarketPage : UserControl
 {
     public const string ChaosId = "Metadata/Items/Currency/CurrencyRerollRare";
     public const string DivineId = "Metadata/Items/Currency/CurrencyModValues";
-    private const string ExaltedId = "Metadata/Items/Currency/CurrencyAddModToRare";
+    public const string ExaltedId = "Metadata/Items/Currency/CurrencyAddModToRare";
     private const string MirrorId = "Metadata/Items/Currency/CurrencyDuplicate";
 
+    /// <summary>PoE 1's categories; a market result carries its own game's.</summary>
     public static readonly (string Id, string Label)[] Categories =
     [
         ("All", "All items"), ("Currency", "Currency"), ("Fragments", "Fragments"), ("Essences", "Essences"),
@@ -32,6 +47,9 @@ internal sealed class MarketPage : UserControl
 
     private readonly Worker worker = new();
     private readonly Func<string?> preferred;
+    private readonly Func<string> game;
+    private readonly Label title = Ui.Label("Currency", WindowTheme.Display(18f), WindowTheme.Foreground);
+    private readonly Label note = Ui.Label("", WindowTheme.Sans(8f), WindowTheme.Faint, wrap: true);
     private readonly Label meta = Ui.Label("Loading completed trades…", WindowTheme.Sans(9f), WindowTheme.Muted);
     private readonly FlatButton unitButton = new(ButtonKind.Secondary, "Auto  ▾") { AccessibleName = "Show prices in" };
     private readonly ContextMenuStrip unitMenu = WindowTheme.Menu();
@@ -48,17 +66,23 @@ internal sealed class MarketPage : UserControl
     private string unit = "auto";
     private string category = "All";
     private string? loadedLeague;
+    private string? loadedGame;
+    private (string Game, string? League)? pending;
     private int revision;
-    private bool loading;
 
-    public MarketPage(Func<string?> preferred)
+    /// <summary>The unit values are measured in: the loaded result's, else the chosen game's.</summary>
+    private string Base => data?.Base ?? (game() == "poe2" ? ExaltedId : ChaosId);
+
+    public MarketPage(Func<string> game, Func<string?> preferred)
     {
+        this.game = game;
         this.preferred = preferred;
         Dock = DockStyle.Fill;
         BackColor = WindowTheme.Background;
         Padding = new Padding(this.Px(24), this.Px(20), this.Px(24), this.Px(20));
         int S(int value) => this.Px(value);
-        detail = new MarketDetail(worker, preferred) { Dock = DockStyle.Fill };
+        detail = new MarketDetail(worker) { Dock = DockStyle.Fill };
+        ShowGame();
         detail.Back += () => ShowList();
 
         // Header: title and freshness on the left, unit, period and refresh on the right.
@@ -66,7 +90,7 @@ internal sealed class MarketPage : UserControl
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var titles = Ui.Stack();
-        titles.Add(Ui.Label("Currency", WindowTheme.Display(18f), WindowTheme.Foreground)).Margin = Padding.Empty;
+        titles.Add(title).Margin = Padding.Empty;
         meta.AutoEllipsis = true;
         titles.Add(meta);
         header.Controls.Add(titles, 0, 0);
@@ -111,8 +135,6 @@ internal sealed class MarketPage : UserControl
         listView = list;
 
         body.Controls.Add(list);
-        var note = Ui.Label("Prices are GGG's completed Currency Exchange trades over the last 24 hours, volume-weighted. " +
-            "Item names: RePoE game data. Thinly traded items move more.", WindowTheme.Sans(8f), WindowTheme.Faint, wrap: true);
         note.Dock = DockStyle.Bottom;
         note.MaximumSize = new Size(S(900), 0);
         note.Margin = new Padding(0, S(8), 0, 0);
@@ -133,40 +155,77 @@ internal sealed class MarketPage : UserControl
         BuildUnitMenu();
     }
 
-    /// <summary>Loads the first time the page is shown, and again when the league changes.</summary>
+    /// <summary>Loads the first time the page is shown, and again when the game or league changes.</summary>
     public void Shown()
     {
         string? league = preferred();
-        if (data is null || league != loadedLeague) _ = LoadAsync();
+        if (data is null || league != loadedLeague || game() != loadedGame) _ = LoadAsync();
     }
 
     public void LeagueChanged()
     {
+        // Already showing, or already loading, this game's league.
+        if (data is not null && loadedGame == game() && loadedLeague == preferred()) return;
+        if (pending == (game(), preferred())) return;
+        GameChanged();
+    }
+
+    /// <summary>
+    /// Starts the page over for the other game: its items, units, categories and history are its own, and
+    /// nothing of the previous game stays on screen while the new one loads.
+    /// </summary>
+    public void GameChanged()
+    {
+        revision++;
         data = null;
+        loadedGame = null;
+        loadedLeague = null;
+        category = "All";
+        search.Input.Text = "";
+        ShowList();
+        SetUnit("auto", "Auto");
+        table.Show([], unit, UnitRates(), UnitIcon, period, Base, game() == "poe2" ? "ex" : "c");
+        categories.SetCounts([("All", "All items", 0)], "All");
+        BuildUnitMenu();
+        ShowGame();
+        meta.Text = "Loading completed trades from GGG…";
         if (Parent is not null) _ = LoadAsync();
+    }
+
+    private void ShowGame()
+    {
+        string name = DesktopPreferences.GameName(game());
+        title.Text = $"Currency · {name}";
+        string unitName = game() == "poe2" ? "Exalted Orbs" : "Chaos Orbs";
+        note.Text = $"Prices are GGG's completed {name} Currency Exchange trades over the last 24 hours, volume-weighted, " +
+            $"in {unitName} unless you choose another unit. Item names: RePoE game data. Thinly traded items move more.";
     }
 
     private async Task LoadAsync()
     {
-        if (loading) return;
-        loading = true;
+        // A newer request (another game, league or period) always wins; older answers are dropped.
         int requested = ++revision;
+        string requestedGame = game();
+        string? requestedLeague = preferred();
+        pending = (requestedGame, requestedLeague);
         refresh.Enabled = false;
         refresh.Text = "Loading…";
-        meta.Text = "Loading completed trades from GGG…";
+        meta.Text = $"Loading {DesktopPreferences.GameName(requestedGame)} completed trades from GGG…";
         table.Placeholder = "Loading the last 24 hours of trades…";
         try
         {
-            var result = await worker.SendAsync<MarketResult>(new { action = "market", preferred = preferred(), period },
+            var result = await worker.SendAsync<MarketResult>(
+                new { action = "market", preferred = requestedLeague, period, game = requestedGame },
                 TimeSpan.FromMinutes(3));
-            if (IsDisposed || requested != revision) return;
+            if (IsDisposed || requested != revision || result.GameId != game()) return;
             data = result;
-            loadedLeague = preferred();
+            loadedLeague = result.League;
+            loadedGame = requestedGame;
             var updated = DateTimeOffset.FromUnixTimeMilliseconds(result.LatestHour + 3_600_000).ToLocalTime();
             meta.Text = $"{result.League} · {result.Rows.Length:N0} items · completed trades to {updated:t}" +
                 (result.FailedHours > 0 ? $" · {result.FailedHours} hour(s) unavailable" : "");
             BuildUnitMenu();
-            categories.SetCounts(Categories.Select(entry => (entry.Id, entry.Label,
+            categories.SetCounts(result.CategoryList.Select(entry => (entry.Id, entry.Label,
                 entry.Id == "All" ? result.Rows.Length : result.Rows.Count(row => row.Category == entry.Id)))
                 .Where(entry => entry.Item1 == "All" || entry.Item3 > 0).ToArray(), category);
             ApplyFilter();
@@ -182,8 +241,8 @@ internal sealed class MarketPage : UserControl
         }
         finally
         {
-            loading = false;
-            if (!IsDisposed)
+            if (requested == revision) pending = null;
+            if (!IsDisposed && requested == revision)
             {
                 refresh.Enabled = true;
                 refresh.Text = "Refresh";
@@ -193,7 +252,7 @@ internal sealed class MarketPage : UserControl
 
     private Dictionary<string, double> UnitRates()
     {
-        var rates = new Dictionary<string, double> { [ChaosId] = 1 };
+        var rates = new Dictionary<string, double> { [Base] = 1 };
         foreach (var row in data?.Rows ?? []) rates[row.Id] = row.Chaos;
         return rates;
     }
@@ -205,13 +264,13 @@ internal sealed class MarketPage : UserControl
         var rows = data.Rows.Where(row =>
             (category == "All" || row.Category == category) &&
             (query.Length == 0 || row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)));
-        table.Show(rows.ToArray(), unit, UnitRates(), UnitIcon, period);
+        table.Show(rows.ToArray(), unit, UnitRates(), UnitIcon, period, data.Base, data.BaseSuffix);
         table.Placeholder = query.Length > 0 ? $"Nothing traded matches “{query}”." : "Nothing traded in this category in the last 24 hours.";
     }
 
     /// <summary>The icon of a unit, so prices read "214 [divine icon]".</summary>
     private Image? UnitIcon(string id) =>
-        id == ChaosId ? CurrencyIcons.GetUrl(data?.ChaosIcon) : CurrencyIcons.GetUrl(data?.Rows.FirstOrDefault(row => row.Id == id)?.Icon);
+        id == Base ? CurrencyIcons.GetUrl(data?.BaseIcon) : CurrencyIcons.GetUrl(data?.Rows.FirstOrDefault(row => row.Id == id)?.Icon);
 
     private void BuildUnitMenu()
     {
@@ -223,14 +282,19 @@ internal sealed class MarketPage : UserControl
             option.Click += (_, _) => SetUnit(id, label);
             items.Add(option);
         }
-        Add(unitMenu.Items, "auto", "Auto (Chaos or Divine)");
+        // Each game's everyday unit first: Chaos in PoE 1, Exalted in PoE 2.
+        bool poe2 = (data?.GameId ?? game()) == "poe2";
+        Add(unitMenu.Items, "auto", poe2 ? "Auto (Exalted or Divine)" : "Auto (Chaos or Divine)");
         unitMenu.Items.Add(new ToolStripSeparator());
-        Add(unitMenu.Items, ChaosId, "Chaos Orb");
-        foreach (var (id, label) in new[] { (DivineId, "Divine Orb"), (ExaltedId, "Exalted Orb"), (MirrorId, "Mirror of Kalandra") })
+        Add(unitMenu.Items, Base, poe2 ? "Exalted Orb" : "Chaos Orb");
+        var favourites = poe2
+            ? new[] { (DivineId, "Divine Orb"), (ChaosId, "Chaos Orb"), (MirrorId, "Mirror of Kalandra") }
+            : new[] { (DivineId, "Divine Orb"), (ExaltedId, "Exalted Orb"), (MirrorId, "Mirror of Kalandra") };
+        foreach (var (id, label) in favourites)
             if (data is null || data.Rows.Any(row => row.Id == id)) Add(unitMenu.Items, id, label);
         // Any other traded currency can be the unit as well.
         var others = data?.Rows.Where(row => row.Category == "Currency" &&
-            row.Id is not DivineId and not ExaltedId and not MirrorId).OrderBy(row => row.Name).ToArray() ?? [];
+            row.Id is not DivineId and not ExaltedId and not ChaosId and not MirrorId).OrderBy(row => row.Name).ToArray() ?? [];
         if (others.Length > 0)
         {
             unitMenu.Items.Add(new ToolStripSeparator());
@@ -288,11 +352,16 @@ internal sealed class MarketPage : UserControl
         : value >= 0.01 ? value.ToString("0.###")
         : value.ToString("G2");
 
-    /// <summary>Converts a Chaos value for display; Auto uses Divines once worth one.</summary>
-    public static (double Amount, string Unit)? InUnit(double chaos, string unit, IReadOnlyDictionary<string, double> rates)
+    /// <summary>
+    /// Converts a base-unit value (Chaos in PoE 1, Exalted in PoE 2) for display; Auto uses Divines once
+    /// worth one, else the base unit.
+    /// </summary>
+    public static (double Amount, string Unit)? InUnit(double chaos, string unit, IReadOnlyDictionary<string, double> rates,
+        string baseId = ChaosId)
     {
         if (unit == "auto")
-            return rates.TryGetValue(DivineId, out double divine) && chaos >= divine ? (chaos / divine, DivineId) : (chaos, ChaosId);
+            return rates.TryGetValue(DivineId, out double divine) && chaos >= divine ? (chaos / divine, DivineId) : (chaos, baseId);
+        if (unit == baseId) return (chaos, baseId);
         return rates.TryGetValue(unit, out double rate) && rate > 0 ? (chaos / rate, unit) : null;
     }
 
@@ -367,6 +436,8 @@ internal sealed class MarketTable : ScrollList
     private IReadOnlyDictionary<string, double> rates = new Dictionary<string, double>();
     private Func<string, Image?> unitIcon = _ => null;
     private string period = "24h";
+    private string baseId = MarketPage.ChaosId;
+    private string baseShort = "c";
     private Sort sort = Sort.Price;
     private bool descending = true;
 
@@ -381,9 +452,11 @@ internal sealed class MarketTable : ScrollList
     public event Action? SortChanged;
 
     public void Show(MarketRowData[] value, string unit, IReadOnlyDictionary<string, double> rates,
-        Func<string, Image?> unitIcon, string period)
+        Func<string, Image?> unitIcon, string period, string baseId, string baseShort)
     {
         rows = value;
+        this.baseId = baseId;
+        this.baseShort = baseShort;
         this.unit = unit;
         this.rates = rates;
         this.unitIcon = unitIcon;
@@ -489,10 +562,12 @@ internal sealed class MarketTable : ScrollList
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(image, Rectangle.Inflate(tile, -this.Px(2), -this.Px(2)));
         }
+        else WindowTheme.Text(g, row.Name[..Math.Min(2, row.Name.Length)].ToUpperInvariant(), WindowTheme.Mono(9f),
+            tile, WindowTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         WindowTheme.Text(g, row.Name, WindowTheme.Sans(10f, FontStyle.Bold), name, WindowTheme.Foreground);
 
         // Price: amount followed by the unit's own icon (or its name when no icon).
-        if (MarketPage.InUnit(row.Chaos, unit, rates) is var (amount, unitId))
+        if (MarketPage.InUnit(row.Chaos, unit, rates, baseId) is var (amount, unitId))
         {
             int unitSize = this.Px(18);
             var unitImage = unitIcon(unitId);
@@ -503,7 +578,7 @@ internal sealed class MarketTable : ScrollList
             {
                 g.DrawImage(unitImage, new Rectangle(price.Right - unitSize, price.Top + (price.Height - unitSize) / 2, unitSize, unitSize));
             }
-            else text += unitId == MarketPage.ChaosId ? " c" : unitId == MarketPage.DivineId ? " div" : "";
+            else text += unitId == baseId ? " " + baseShort : unitId == MarketPage.DivineId ? " div" : "";
             WindowTheme.Text(g, text, WindowTheme.Mono(10f, FontStyle.Bold), amountBox, WindowTheme.Foreground,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
@@ -562,7 +637,6 @@ internal static class Sparkline
 internal sealed class MarketDetail : UserControl
 {
     private readonly Worker worker;
-    private readonly Func<string?> preferred;
     private readonly FlatButton back = new(ButtonKind.Ghost, "←  All items");
     private readonly ItemHeader header = new() { Dock = DockStyle.Fill };
     private readonly Label stats = Ui.Label("", WindowTheme.Sans(9f), WindowTheme.Secondary);
@@ -578,10 +652,9 @@ internal sealed class MarketDetail : UserControl
 
     public event Action? Back;
 
-    public MarketDetail(Worker worker, Func<string?> preferred)
+    public MarketDetail(Worker worker)
     {
         this.worker = worker;
-        this.preferred = preferred;
         BackColor = WindowTheme.Background;
         int S(int value) => this.Px(value);
         var card = new Card { Dock = DockStyle.Fill, Padding = new Padding(S(18), S(14), S(18), S(12)), Margin = new Padding(0, S(14), 0, 0) };
@@ -629,6 +702,7 @@ internal sealed class MarketDetail : UserControl
         rates = unitRates;
         unit = unitId;
         header.Unit = unitIcon;
+        header.Categories = snapshot.CategoryList;
         Render();
         _ = LoadAsync();
     }
@@ -651,32 +725,35 @@ internal sealed class MarketDetail : UserControl
         if (Parent is not null) Render();
     }
 
-    /// <summary>The chart needs a fixed unit: Auto resolves to Divine or Chaos for this item.</summary>
+    private string Base => data?.Base ?? MarketPage.ChaosId;
+
+    /// <summary>The chart needs a fixed unit: Auto resolves to Divine or the base unit for this item.</summary>
     private string ChartUnit()
     {
-        if (row is null) return MarketPage.ChaosId;
-        string resolved = MarketPage.InUnit(row.Chaos, unit, rates)?.Unit ?? MarketPage.ChaosId;
-        return resolved == row.Id ? MarketPage.ChaosId : resolved;
+        if (row is null) return Base;
+        string resolved = MarketPage.InUnit(row.Chaos, unit, rates, Base)?.Unit ?? Base;
+        return resolved == row.Id ? Base : resolved;
     }
 
     private void Render()
     {
         if (row is null) return;
         string chart = ChartUnit();
-        header.Show(row, MarketPage.InUnit(row.Chaos, chart, rates), UnitName(chart));
+        header.Show(row, MarketPage.InUnit(row.Chaos, chart, rates, Base), UnitName(chart));
         string divine = rates.TryGetValue(MarketPage.DivineId, out double div) && div > 0
             ? $" · {MarketPage.Amount(row.Chaos / div)} Divine" : "";
         string change = row.Change is { } pct ? $"{(pct >= 0 ? "+" : "")}{pct:0.#}% over the table period" : "change unavailable";
-        stats.Text = $"{MarketPage.Amount(row.Chaos)} Chaos{divine} · {row.Volume:N0} traded in 24h · {change}";
+        string baseWord = (data?.BaseLabel ?? "Chaos Orb").Replace(" Orb", "");
+        stats.Text = $"{MarketPage.Amount(row.Chaos)} {baseWord}{divine} · {row.Volume:N0} traded in 24h · {change}";
         plot.Unit = UnitName(chart);
     }
 
     private string UnitName(string id) =>
-        id == MarketPage.ChaosId ? "Chaos Orb" : data?.Rows.FirstOrDefault(entry => entry.Id == id)?.Name ?? "Chaos Orb";
+        id == Base ? data?.BaseLabel ?? "Chaos Orb" : data?.Rows.FirstOrDefault(entry => entry.Id == id)?.Name ?? data?.BaseLabel ?? "Chaos Orb";
 
     private async Task LoadAsync()
     {
-        if (row is null) return;
+        if (row is null || data is null) return;
         int requested = ++revision;
         string chart = ChartUnit();
         plot.Points = [];
@@ -690,7 +767,8 @@ internal sealed class MarketDetail : UserControl
         try
         {
             var result = await worker.SendAsync<ItemHistoryResult>(
-                new { action = "itemHistory", preferred = preferred(), item = row.Id, unit = chart, period },
+                // Always the history of the game this item was listed for.
+                new { action = "itemHistory", preferred = data.League, item = row.Id, unit = chart, period, game = data.GameId },
                 TimeSpan.FromMinutes(3));
             if (IsDisposed || requested != revision) return;
             plot.Points = result.Points.Select(point => new HistoryPoint(point.At, point.Value, point.Volume, null)).ToArray();
@@ -711,6 +789,8 @@ internal sealed class ItemHeader : Control
     private (double Amount, string Unit)? price;
     private string unitName = "";
     public Func<string, Image?> Unit { get; set; } = _ => null;
+    /// <summary>The shown game's categories, for the label under the name.</summary>
+    public (string Id, string Label)[] Categories { get; set; } = MarketPage.Categories;
 
     public ItemHeader()
     {
@@ -742,7 +822,9 @@ internal sealed class ItemHeader : Control
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(image, Rectangle.Inflate(tile, -this.Px(6), -this.Px(6)));
         }
-        string category = MarketPage.Categories.FirstOrDefault(entry => entry.Id == row.Category).Label ?? row.Category;
+        else WindowTheme.Text(g, row.Name[..Math.Min(2, row.Name.Length)].ToUpperInvariant(), WindowTheme.Mono(12f),
+            tile, WindowTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        string category = Categories.FirstOrDefault(entry => entry.Id == row.Category).Label ?? row.Category;
         int priceWidth = 0;
         if (price is var (amount, unitId))
         {

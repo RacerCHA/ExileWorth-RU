@@ -48,8 +48,8 @@ const flush = () => act(async () => Promise.resolve());
 describe('trade requests per game', () => {
   let requests: ReturnType<typeof useTradeRequests>;
   let tree: ReactTestRenderer;
-  function Probe({ game }: { game: Game }) {
-    requests = useTradeRequests(true, game);
+  function Probe({ game, league }: { game: Game; league?: string }) {
+    requests = useTradeRequests(true, game, league);
     return null;
   }
 
@@ -77,6 +77,20 @@ describe('trade requests per game', () => {
 
     act(() => mockLive.listener!([whisper('Late', 'Tabula Rasa', '1 chaos')], 'poe1'));
     expect(requests.requests).toHaveLength(1);
+  });
+
+  it('switches between Conquerors and Standard without losing pending requests', async () => {
+    const league = 'Conquerors of Wraeclast';
+    mockPending.poe2.push(
+      whisper('Buyer', 'Orb', '2 exalted').replace('Standard', league),
+    );
+    act(() => {
+      tree = renderer.create(<Probe game="poe2" league={league} />);
+    });
+    await flush();
+    expect(requests.requests.map((e) => e.request.character)).toEqual(['Buyer']);
+    act(() => tree.update(<Probe game="poe2" league="Standard" />));
+    expect(requests.requests.map((e) => e.request.character)).toEqual(['Exile2']);
   });
 
   it('records a handled request in its own game history', async () => {

@@ -31,9 +31,13 @@ preferably with neither running as administrator. Closing the window hides it
 to the notification area; use the tray menu to reopen it or quit.
 
 **Trades** shows recent whispers and copies chat commands to the clipboard.
-**Currency** loads median bulk asking prices, with icons, in Chaos, Divine or
-Exalted Orbs. **Currency** shows Path of Exile 1 market data.
-**Settings** changes the game, shortcut, trade league, overlay
+**Currency** prices every Currency Exchange item from GGG's completed trades,
+with icons, in Chaos Orbs for Path of Exile 1 and Exalted Orbs for Path of
+Exile 2, or in Divine or any other currency.
+Every page follows the PoE 1 / PoE 2 switch (Price Check header, overlay or
+Settings): the two games keep separate leagues, seller filters, Currency
+history and trades, and never mix.
+**Settings** changes the game, the chosen game's trade league and sellers, the shortcut, overlay
 placement, accent colour, the Thanks message and prepared replies, and whether
 ExileWorth starts with Windows.
 Changes apply immediately. Use **Ctrl + 1** through **Ctrl + 5** to switch pages.

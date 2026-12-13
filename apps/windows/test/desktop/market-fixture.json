@@ -1,10 +1,14 @@
 {
   "market": {
+    "game": "poe1",
     "league": "Covens",
     "period": "24h",
     "latestHour": 1795320000000,
     "failedHours": 0,
-    "chaosIcon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjF9XQ/46a2347805/CurrencyRerollRare.png",
+    "baseId": "Metadata/Items/Currency/CurrencyRerollRare",
+    "baseName": "Chaos Orb",
+    "baseShort": "c",
+    "baseIcon": "https://web.poecdn.com/gen/image/WzI1LDE0LHsiZiI6IjJESXRlbXMvQ3VycmVuY3kvQ3VycmVuY3lSZXJvbGxSYXJlIiwic2NhbGUiOjF9XQ/46a2347805/CurrencyRerollRare.png",
     "rows": [
       {
         "id": "Metadata/Items/DivinationCards/DivinationCardDamnation",

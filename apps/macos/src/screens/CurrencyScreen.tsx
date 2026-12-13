@@ -87,6 +87,22 @@ const formatVolume = (value: number) =>
 const formatChange = (value: number | null) =>
   value === null ? '—' : `${value >= 0 ? '+' : ''}${trim(value.toFixed(1))}%`;
 
+function MarketIcon({ item, size }: { item: MarketRow['item']; size: number }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const uri = item.icon;
+  if (!uri || failed === uri)
+    return (
+      <Text style={{ color: palette.muted }}>{item.name.slice(0, 2).toUpperCase()}</Text>
+    );
+  return (
+    <Image
+      source={{ uri }}
+      style={{ width: size, height: size }}
+      onError={() => setFailed(uri)}
+    />
+  );
+}
+
 export function CurrencyScreen() {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -97,7 +113,7 @@ export function CurrencyScreen() {
   const profile = marketProfile(game);
   const base = profile.baseId;
   const favourites = FAVOURITE_UNITS[game];
-  const { leagues } = useLeagues(game);
+  const { leagues, error: leagueError } = useLeagues(game);
   const league = resolveLeagueId(leagues, selectedLeagueId(settings));
 
   const [period, setPeriod] = useState<MarketPeriod>('24h');
@@ -114,7 +130,7 @@ export function CurrencyScreen() {
   const [open, setOpen] = useState<MarketRow | null>(null);
   const revision = useRef(0);
   // A snapshot of the other game is never shown, not even for one frame.
-  const snapshot = loaded?.game === game ? loaded : null;
+  const snapshot = loaded?.game === game && loaded.league === league ? loaded : null;
 
   // Switching games starts the page over: units, categories and the open item
   // belong to the game they were chosen in.
@@ -129,7 +145,7 @@ export function CurrencyScreen() {
     setQuery('');
     setError(null);
     setLoading(false);
-  }, [game]);
+  }, [game, league]);
 
   const refresh = useCallback(async () => {
     if (league === null) return;
@@ -244,7 +260,8 @@ export function CurrencyScreen() {
         <View style={styles.headerText}>
           <Text style={styles.heading}>Currency · {gameLabel(game)}</Text>
           <Text style={styles.meta} numberOfLines={1}>
-            {error ??
+            {leagueError ??
+              error ??
               (snapshot === null
                 ? `Loading ${gameLabel(game)} completed trades from GGG…`
                 : `${snapshot.league} · ${snapshot.rows.length.toLocaleString()} items · completed trades to ${updated}${snapshot.failedHours > 0 ? ` · ${snapshot.failedHours} hour(s) unavailable` : ''}`)}
@@ -534,9 +551,7 @@ function MarketRowView({
       accessibilityLabel={`${row.item.name}, ${price ? formatAmount(price.amount) : 'no price'}, ${formatChange(row.change)}`}
     >
       <View style={[styles.colIcon, styles.iconTile]}>
-        {row.item.icon ? (
-          <Image source={{ uri: row.item.icon }} style={styles.icon} />
-        ) : null}
+        <MarketIcon item={row.item} size={28} />
       </View>
       <Text style={[styles.name, styles.colName]} numberOfLines={1}>
         {row.item.name}
@@ -698,9 +713,7 @@ function MarketDetail({
       </Pressable>
       <View style={styles.detailHeader}>
         <View style={styles.detailTile}>
-          {row.item.icon ? (
-            <Image source={{ uri: row.item.icon }} style={styles.detailIcon} />
-          ) : null}
+          <MarketIcon item={row.item} size={48} />
         </View>
         <View style={styles.detailTitle}>
           <Text style={styles.detailName} numberOfLines={1}>
@@ -965,7 +978,6 @@ function makeStyles(theme: Theme) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    icon: { width: 28, height: 28 },
     name: {
       fontFamily: fonts.sans,
       fontSize: scale.body,
@@ -1047,7 +1059,6 @@ function makeStyles(theme: Theme) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    detailIcon: { width: 48, height: 48 },
     detailTitle: { flex: 1 },
     detailName: {
       fontFamily: fonts.sans,

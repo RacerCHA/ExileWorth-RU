@@ -22,7 +22,7 @@ const MAX_REQUESTS = 40;
  * and never stored or logged. Lines from the other game's log are ignored,
  * and switching games starts the list over from that game's recent lines.
  */
-export function useTradeRequests(enabled: boolean, game: Game) {
+export function useTradeRequests(enabled: boolean, game: Game, league?: string | null) {
   const [requests, setRequests] = useState<TrackedRequest[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [watching, setWatching] = useState(false);
@@ -107,7 +107,19 @@ export function useTradeRequests(enabled: boolean, game: Game) {
     setRequests((current) => current.filter((entry) => entry.id !== id));
   }, []);
 
-  const clear = useCallback(() => setRequests([]), []);
+  const clear = useCallback(
+    () =>
+      setRequests((current) =>
+        league === undefined
+          ? []
+          : current.filter((entry) => entry.request.league !== league),
+      ),
+    [league],
+  );
 
-  return { requests, error, watching, markDone, dismiss, clear };
+  const visible =
+    league === undefined
+      ? requests
+      : requests.filter((entry) => entry.request.league === league);
+  return { requests: visible, error, watching, markDone, dismiss, clear };
 }

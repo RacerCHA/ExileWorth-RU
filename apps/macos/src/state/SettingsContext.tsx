@@ -53,7 +53,12 @@ export function SettingsProvider({ children }: { children: React.ReactNode }) {
   useEffect(
     () =>
       onSettingsChanged((json) => {
-        if (sent.current.includes(json)) return;
+        // Consume each save echo once. Another window can later select the same league again.
+        const index = sent.current.indexOf(json);
+        if (index !== -1) {
+          sent.current.splice(index, 1);
+          return;
+        }
         setSettings(settingsFromJSON(json));
         setLoaded(true);
       }),

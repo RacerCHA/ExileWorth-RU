@@ -12,6 +12,8 @@ internal sealed partial class TradeWatcher : IDisposable
 {
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 700 };
     private readonly Func<bool> enabled;
+    private readonly Func<string> game;
+    private readonly Func<string?> league;
     private string? path;
     private long position;
     private int searchTicks;
@@ -22,9 +24,11 @@ internal sealed partial class TradeWatcher : IDisposable
     /// <summary>Raised on every tick, for the pinned panel to follow the game's focus.</summary>
     public event Action? Tick;
 
-    public TradeWatcher(Func<bool> enabled)
+    public TradeWatcher(Func<bool> enabled, Func<string> game, Func<string?> league)
     {
         this.enabled = enabled;
+        this.game = game;
+        this.league = league;
         timer.Tick += (_, _) => Poll();
         timer.Start();
     }
@@ -46,11 +50,12 @@ internal sealed partial class TradeWatcher : IDisposable
         }
         try
         {
+            if (path is not null && GameHotkey.GameOfLog(path) != game()) path = null;
             if (path is null)
             {
                 // Looking for the game costs a process scan; do it every few seconds.
                 if (searchTicks++ % 5 != 0) return;
-                path = GameHotkey.FindClientLog();
+                path = GameHotkey.FindClientLog(game());
                 if (path is not null) position = new FileInfo(path).Length;
                 return;
             }
@@ -80,8 +85,10 @@ internal sealed partial class TradeWatcher : IDisposable
                 text = Encoding.UTF8.GetString(bytes, 0, read);
                 position = start + read;
             }
-            if (text.Split('\n').Any(IsBuyRequest))
-                BuyRequest?.Invoke(GameHotkey.FindGameWindow());
+            string? selected = league();
+            if (text.Split('\n').Any(line => IsBuyRequest(line) &&
+                (selected is null || Regex.IsMatch(line, $@" in {Regex.Escape(selected)}(?:\s*\(|\.?\s*$)"))))
+                BuyRequest?.Invoke(GameHotkey.FindGameWindow(path));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

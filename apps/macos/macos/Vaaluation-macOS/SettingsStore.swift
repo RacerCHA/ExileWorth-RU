@@ -47,6 +47,10 @@ final class SettingsStore {
     stringField("game") == "poe2" ? "poe2" : "poe1"
   }
 
+  var tradeLeague: String? {
+    stringField(game == "poe2" ? "poe2LeagueId" : "leagueId")
+  }
+
   /// Records which game price checks are for, keeping every other setting.
   /// Returns the saved JSON so the React windows can be told, or nil when
   /// nothing changed (or there is no settings object to change yet: the

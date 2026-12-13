@@ -205,16 +205,23 @@ export class MarketCatalog {
     const official = this.byName.get(normal(name));
     const category =
       official?.category ??
-      (named?.itemClass === 'DivinationCard' || id.includes('/DivinationCards/')
-        ? 'Cards'
-        : id.includes('/MapFragments/')
-          ? 'Fragments'
-          : 'Other');
+      (named?.itemClass === 'Support Skill Gem' && id.includes('/SupportGem')
+        ? 'LineageSupportGems'
+        : named?.itemClass === 'DivinationCard' || id.includes('/DivinationCards/')
+          ? 'Cards'
+          : id.includes('/MapFragments/')
+            ? 'Fragments'
+            : 'Other');
     const item: MarketItem = {
       id,
       name,
       category,
-      icon: official?.icon ?? null,
+      // GGG omits images for Cards. They share one inventory icon in the game.
+      icon:
+        official?.icon ??
+        (category === 'Cards'
+          ? absoluteIconUrl('/image/Art/2DItems/Divination/InventoryIcon.png')
+          : null),
       tradeId: official?.tradeId ?? null,
     };
     this.items.set(id, item);

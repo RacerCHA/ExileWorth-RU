@@ -10,7 +10,8 @@ import {
   tradeCommand,
   whisperCommand,
 } from '@vaaluation/trade-whispers';
-import { gameLabel } from '@vaaluation/shared-types';
+import { useLeagues } from '../hooks/useLeagues';
+import { gameLabel, resolveLeagueId, selectedLeagueId } from '@vaaluation/shared-types';
 import { colors, radii, spacing, typography } from '@vaaluation/ui';
 import { useSettings } from '../state/SettingsContext';
 import { useTradeRequests } from '../hooks/useTradeRequests';
@@ -29,7 +30,14 @@ export function TradeScreen({ onHistory }: { onHistory: () => void }) {
   const { settings, update } = useSettings();
   const enabled = settings.tradeWhispersEnabled;
   const game = settings.game;
-  const { requests, error, watching, markDone, clear } = useTradeRequests(enabled, game);
+  const { leagues } = useLeagues(game);
+  const league =
+    resolveLeagueId(leagues, selectedLeagueId(settings)) ?? selectedLeagueId(settings);
+  const { requests, error, watching, markDone, clear } = useTradeRequests(
+    enabled,
+    game,
+    league,
+  );
   const [lastError, setLastError] = useState<string | null>(null);
   const [replyFor, setReplyFor] = useState<string | null>(null);
 
@@ -51,7 +59,7 @@ export function TradeScreen({ onHistory }: { onHistory: () => void }) {
           <Text style={styles.hint}>
             {enabled
               ? watching
-                ? `Watching the ${gameLabel(game)} client log for trade whispers.`
+                ? `Watching the ${gameLabel(game)} client log${league ? ' for ' + league : ''}.`
                 : 'Starting…'
               : 'Turn on to see incoming trade whispers.'}
           </Text>

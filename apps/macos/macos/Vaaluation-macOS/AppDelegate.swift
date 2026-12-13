@@ -66,7 +66,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // both, so whispers silently went unwatched.
     GameLogWatcher.shared.onLines = { [weak self] lines, game in
       VLEventsModule.emitLogLines(lines, game: game)
-      guard lines.contains(where: GameLogWatcher.looksLikeTradeWhisper) else { return }
+      guard game == SettingsStore.shared.game else { return }
+      let league = SettingsStore.shared.tradeLeague
+      guard lines.contains(where: { GameLogWatcher.looksLikeTradeWhisper($0, league: league) }) else { return }
       LogStore.shared.append(
         level: "info",
         scope: "trade",

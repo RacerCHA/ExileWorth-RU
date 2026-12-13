@@ -50,7 +50,7 @@ enum ChatSender {
     guard PermissionService.accessibilityStatus() == .granted else {
       return .failure(.permissionDenied)
     }
-    guard let game = GameLocator.runningGame() else {
+    guard let game = GameLocator.runningGame(for: SettingsStore.shared.game) else {
       return .failure(.gameNotRunning)
     }
 

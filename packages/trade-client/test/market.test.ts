@@ -98,7 +98,10 @@ describe('market pricing from completed exchange trades', () => {
       tradeId: 'divine',
       icon: 'https://web.poecdn.com/gen/image/divine.png',
     });
-    expect(catalog.item(CARD).category).toBe('Cards');
+    expect(catalog.item(CARD)).toMatchObject({
+      category: 'Cards',
+      icon: 'https://web.poecdn.com/image/Art/2DItems/Divination/InventoryIcon.png',
+    });
     expect(catalog.item('Metadata/Items/Currency/CurrencyNewLeagueThing2')).toMatchObject(
       {
         name: 'Currency New League Thing 2',

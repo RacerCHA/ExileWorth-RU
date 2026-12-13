@@ -102,7 +102,8 @@ internal sealed class PriceWindow : Form
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
 
         pricePage = BuildPricePage();
-        pages = new DesktopPages(preferences, SavePreferences, () => ReadLeague("poe1"), SelectLeague, () => preferences, SelectGame);
+        pages = new DesktopPages(preferences, SavePreferences, () => ReadLeague(game), SelectLeague, () => preferences, SelectGame,
+            id => SelectStatusAsync(id));
         overlay = new GamePriceOverlay((id, selected, minimums) => _ = SelectCurrencyAsync(id, selected, minimums),
             (selected, minimums) => _ = RunAsync(() => CheckAsync(null, currentFilters.Length == 0 ? null : selected, minimums)), () => preferences,
             (id, selected, minimums) => _ = SelectStatusAsync(id, selected, minimums),
@@ -155,7 +156,7 @@ internal sealed class PriceWindow : Form
             }
         };
         // A buy request opens the Trades panel in game, as on Mac.
-        tradeWatcher = new TradeWatcher(() => preferences.OpensTradesOnWhisper);
+        tradeWatcher = new TradeWatcher(() => preferences.OpensTradesOnWhisper, () => game, () => pages.SelectedLeague);
         tradeWatcher.BuyRequest += target => { if (!IsDisposed) overlay.OpenTrades(target); };
         tradeWatcher.Tick += () => overlay.FollowGame();
         usageCounter = new UsageCounter(() => preferences);
@@ -383,8 +384,11 @@ internal sealed class PriceWindow : Form
     private async Task SelectStatusAsync(string id, string[]? selected = null, Dictionary<string, double>? minimums = null)
     {
         if (busy || ListingStatus == id) return;
-        try { SavePreferences(preferences with { ListingStatus = id }); }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { preferences = preferences with { ListingStatus = id }; }
+        // Each game keeps its own seller filter.
+        try { SavePreferences(preferences.WithStatus(game, id)); }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException) { preferences = preferences.WithStatus(game, id); }
+        pages.SyncStartup(preferences);
+        pages.SyncStatus(game, ListingStatus);
         RefreshSellersFilter();
         if (hasItem && exchange is null) await RunAsync(() => CheckAsync(null, selected ?? filters.Selected, minimums ?? filters.Minimums));
         else Render();
@@ -623,7 +627,7 @@ internal sealed class PriceWindow : Form
         base.OnHandleCreated(e);
         BeginInvoke(async () =>
         {
-            _ = CurrencyIcons.LoadAsync(pages.Worker, ["chaos", "divine", "alch", "exalted"]);
+            _ = CurrencyIcons.LoadAsync(pages.Worker, game, ["chaos", "divine", "alch", "exalted"]);
             await RunAsync(LoadLeaguesAsync);
         });
         pages.Updates.Start();
@@ -796,7 +800,7 @@ internal sealed class PriceWindow : Form
         exchange = result.Exchange;
         total = result.Total;
         currentListings = result.Listings;
-        _ = CurrencyIcons.LoadAsync(pages.Worker, currentListings.Select(listing => listing.Currency).Distinct());
+        _ = CurrencyIcons.LoadAsync(pages.Worker, game, currentListings.Select(listing => listing.Currency).Distinct());
         if (Uri.TryCreate(result.TradeUrl, UriKind.Absolute, out var url) &&
             url.Scheme == Uri.UriSchemeHttps && url.Host == "www.pathofexile.com")
             tradeUrl = url;
@@ -888,6 +892,7 @@ internal sealed class PriceWindow : Form
         // so a later change there does not switch the game back.
         pages.SyncStartup(preferences);
         game = next;
+        _ = CurrencyIcons.LoadAsync(pages.Worker, game);
         RefreshGameButtons();
         pages.SyncGame(game);
         RefreshSellersFilter();

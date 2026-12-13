@@ -345,6 +345,9 @@ export function SettingsScreen() {
               return (
                 <Pressable
                   key={entry.id}
+                  accessibilityRole="radio"
+                  accessibilityLabel={entry.text}
+                  accessibilityState={{ selected: active }}
                   style={[styles.smallButton, active && styles.smallButtonActive]}
                   onPress={() => update(leagueChange(settings.game, entry.id))}
                 >
