@@ -4,10 +4,10 @@
     <meta charset="UTF-8" />
     <script defer src="../../analytics.js?v=2"></script>
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Free PoE 2 Price Checker for Windows and Mac: Overlay | ExileWorth</title>
+    <title>PoE 2 Price Checker for Mac and Windows | ExileWorth</title>
     <meta
       name="description"
-      content="Free Path of Exile 2 price checker for Mac and Windows. Hover an item, press Alt + D (Control + D on Mac) and compare live PoE 2 trade listings in Exalted Orbs, with Instant Buyout filtering and new leagues loaded automatically."
+      content="Check Path of Exile 2 prices with Control + D on Mac or Alt + D on Windows. Choose a league, compare Instant Buyout listings and filter item modifiers."
     />
     <meta name="author" content="wild-butterfly" />
     <meta
@@ -27,11 +27,11 @@
     <meta property="og:site_name" content="ExileWorth" />
     <meta
       property="og:title"
-      content="Free PoE 2 Price Checker for Windows and Mac: Overlay | ExileWorth"
+      content="PoE 2 Price Checker for Mac and Windows | ExileWorth"
     />
     <meta
       property="og:description"
-      content="Free Path of Exile 2 price checker for Mac and Windows. Hover an item, press Alt + D (Control + D on Mac) and compare live PoE 2 trade listings in Exalted Orbs, with Instant Buyout filtering and new leagues loaded automatically."
+      content="Check Path of Exile 2 prices with Control + D on Mac or Alt + D on Windows. Choose a league, compare Instant Buyout listings and filter item modifiers."
     />
     <meta
       property="og:url"
@@ -50,11 +50,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="Free PoE 2 Price Checker for Windows and Mac: Overlay | ExileWorth"
+      content="PoE 2 Price Checker for Mac and Windows | ExileWorth"
     />
     <meta
       name="twitter:description"
-      content="Free Path of Exile 2 price checker for Mac and Windows. Hover an item, press Alt + D (Control + D on Mac) and compare live PoE 2 trade listings in Exalted Orbs, with Instant Buyout filtering and new leagues loaded automatically."
+      content="Check Path of Exile 2 prices with Control + D on Mac or Alt + D on Windows. Choose a league, compare Instant Buyout listings and filter item modifiers."
     />
     <meta
       name="twitter:image"
@@ -136,6 +136,28 @@
         ]
       }
     </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#article",
+        "mainEntityOfPage": "https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/",
+        "headline": "PoE 2 price checker for Mac and Windows",
+        "description": "Check Path of Exile 2 prices with Control + D on Mac or Alt + D on Windows. Choose a league, compare Instant Buyout listings and filter item modifiers.",
+        "inLanguage": "en",
+        "about": {
+          "@type": "SoftwareApplication",
+          "@id": "https://wild-butterfly.github.io/ExileWorth/#app",
+          "name": "ExileWorth",
+          "url": "https://wild-butterfly.github.io/ExileWorth/"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "wild-butterfly",
+          "url": "https://github.com/wild-butterfly"
+        }
+      }
+    </script>
   </head>
   <body>
     <a class="skip-link" href="#main">Skip to content</a>
@@ -173,8 +195,10 @@
           <p class="eyebrow">ExileWorth guide · Path of Exile 2</p>
           <h1>PoE 2 price checker for Mac and Windows</h1>
           <p class="lede">
-            Price Path of Exile 2 items in game: hover, press one shortcut, and compare
-            live listings from the official PoE 2 trade site. Free and open source.
+            ExileWorth is a free Path of Exile 2 (PoE2) price checker. Hover an item and
+            press <a href="#mac">Control + D on Mac</a> or
+            <a href="#windows">Alt + D on Windows</a> to compare asking prices from the
+            official PoE 2 trade site.
           </p>
         </header>
         <nav class="guide-toc" aria-label="On this page">
@@ -185,6 +209,7 @@
             <li><a href="#leagues">New leagues and seasons</a></li>
             <li><a href="#sellers">Instant Buyout and In Person</a></li>
             <li><a href="#mac">PoE 2 on Mac</a></li>
+            <li><a href="#windows">PoE 2 on Windows</a></li>
             <li><a href="#faq">Questions</a></li>
           </ul>
         </nav>
@@ -257,7 +282,7 @@
           </p>
         </section>
         <section id="mac">
-          <h2>PoE 2 on Mac</h2>
+          <h2>PoE 2 price check for Mac</h2>
           <p>
             The ExileWorth Mac app prices Path of Exile 2 items as a preview from version
             0.1.19. Bring the PoE 2 client to the front, hover an item and press
@@ -265,6 +290,23 @@
             prices the item on the PoE 2 trade site in Exalted Orbs. For other options on
             macOS, see
             <a href="../mac-price-checker/">PoE price checkers for Mac compared</a>.
+          </p>
+        </section>
+        <section id="windows">
+          <h2>PoE 2 price checker for Windows</h2>
+          <p>
+            After <a href="../windows/">installing the Windows preview</a>, select PoE 2
+            and your character’s league in Price Check. For example, if you play
+            Conquerors of Wraeclast, choose that league before pressing <kbd>Alt</kbd> +
+            <kbd>D</kbd>. Check that the same league appears above the Currency table.
+          </p>
+          <p>
+            If Currency still shows a PoE 1 league such as Covens, open
+            <strong>Settings → Updates → Check now</strong>. Windows 0.1.35 fixes this
+            mismatch. For buyer messages, see
+            <a href="../trade-overlay/#poe2"
+              >how the PoE 2 trade overlay handles Instant Buyout</a
+            >.
           </p>
         </section>
         <section id="faq">
@@ -319,6 +361,7 @@
       <aside class="related-guides" aria-label="Related guides">
         <h2>More guides</h2>
         <ul>
+          <li><a href="../trade-overlay/">PoE and PoE 2 trade overlay setup</a></li>
           <li><a href="../windows/">Install ExileWorth on Windows</a></li>
           <li><a href="../install/">Install ExileWorth on Mac</a></li>
           <li>

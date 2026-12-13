@@ -17,6 +17,14 @@ Key facts:
 - [Download for Windows (latest)](https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.35/ExileWorth-0.1.35-Windows-x64.zip)
 - [All releases and release notes](https://github.com/wild-butterfly/ExileWorth/releases)
 
+## Price checks and trade overlays
+
+- [PoE price check for Mac](https://wild-butterfly.github.io/ExileWorth/guides/install/#first-check) — grant Accessibility permission and press Control + D over an item.
+- [PoE 2 price check for Mac](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#mac) — the Mac preview detects the PoE 2 client when copying an item.
+- [PoE price checker for Windows](https://wild-butterfly.github.io/ExileWorth/guides/windows/#price-check) — press Alt + D in the English game client on Windows 11 x64.
+- [PoE 2 price checker for Windows](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#windows) — check the league and compare Instant Buyout listings.
+- [PoE and PoE 2 trade overlay](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/) — ExileWorth reads trade whispers from the local game log. Each chat action sends one command.
+
 ## Guides
 
 - [PoE 2 price checker for Mac and Windows](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/): price Path of Exile 2 items with Alt + D (Control + D on Mac), Instant Buyout filtering and automatic new leagues

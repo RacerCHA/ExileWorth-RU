@@ -18,6 +18,9 @@ class Page(HTMLParser):
         self.images = []
         self.title = ""
         self.h1s = 0
+        self.in_h1 = False
+        self.heading = ""
+        self.articles = []
         self.canonicals = []
         self.description = ""
         self.noindex = False
@@ -35,6 +38,7 @@ class Page(HTMLParser):
             self.in_title = True
         if tag == "h1":
             self.h1s += 1
+            self.in_h1 = True
         if tag == "meta" and attrs.get("name") == "description":
             self.description = attrs.get("content", "")
         if tag == "meta" and attrs.get("name") == "robots":
@@ -58,6 +62,8 @@ class Page(HTMLParser):
                     self.links.append(item.strip().split()[0])
 
     def handle_data(self, data):
+        if self.in_h1:
+            self.heading += data
         if self.in_title:
             self.title += data
         if self.in_json:
@@ -66,8 +72,12 @@ class Page(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "title":
             self.in_title = False
+        if tag == "h1":
+            self.in_h1 = False
         if tag == "script" and self.in_json:
-            json.loads(self.json_text)
+            data = json.loads(self.json_text)
+            if isinstance(data, dict) and data.get("@type") == "TechArticle":
+                self.articles.append(data)
             self.in_json = False
 
 
@@ -80,8 +90,13 @@ def check(root):
         assert page.canonicals == [url], f"{file}: canonical mismatch: {page.canonicals}"
         assert page.title.strip() and page.description.strip(), f"{file}: title/description missing"
         assert page.h1s == 1 and not page.noindex, f"{file}: H1/indexability issue"
+        for article in page.articles:
+            assert article.get("mainEntityOfPage") == url, f"{file}: article URL mismatch"
+            assert article.get("headline") == " ".join(page.heading.split()), f"{file}: article headline differs from H1"
+            assert article.get("description") == page.description, f"{file}: article description mismatch"
         pages[url] = page
     assert len({p.title for p in pages.values()}) == len(pages), "Duplicate titles"
+    assert len({p.description for p in pages.values()}) == len(pages), "Duplicate descriptions"
     listed = [node.text for node in ET.parse(root / "sitemap.xml").findall("{*}url/{*}loc")]
     assert len(listed) == len(set(listed)), "Duplicate sitemap URLs"
     assert set(listed) == set(pages), "Sitemap must contain every canonical HTML page"

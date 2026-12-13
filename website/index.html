@@ -7,7 +7,7 @@
     <title>ExileWorth: Free PoE &amp; PoE 2 Price Checker for Mac and Windows</title>
     <meta
       name="description"
-      content="ExileWorth is a free PoE price checker and trade overlay for Mac and Windows, for Path of Exile 1 and Path of Exile 2. Compare item modifiers, live trade listings and currency exchange prices in game."
+      content="Check PoE and PoE 2 prices on Mac or Windows with ExileWorth. Compare live listings, filter item stats and reply to buyers from the free in-game trade overlay."
     />
     <meta name="author" content="wild-butterfly" />
     <meta
@@ -28,7 +28,7 @@
     />
     <meta
       property="og:description"
-      content="ExileWorth is a free PoE price checker and trade overlay for Mac and Windows, for Path of Exile 1 and Path of Exile 2. Compare item modifiers, live trade listings and currency exchange prices in game."
+      content="Check PoE and PoE 2 prices on Mac or Windows with ExileWorth. Compare live listings, filter item stats and reply to buyers from the free in-game trade overlay."
     />
     <meta property="og:url" content="https://wild-butterfly.github.io/ExileWorth/" />
     <meta
@@ -48,7 +48,7 @@
     />
     <meta
       name="twitter:description"
-      content="ExileWorth is a free PoE price checker and trade overlay for Mac and Windows, for Path of Exile 1 and Path of Exile 2. Compare item modifiers, live trade listings and currency exchange prices in game."
+      content="Check PoE and PoE 2 prices on Mac or Windows with ExileWorth. Compare live listings, filter item stats and reply to buyers from the free in-game trade overlay."
     />
     <meta
       name="twitter:image"
@@ -70,7 +70,7 @@
             "@id": "https://wild-butterfly.github.io/ExileWorth/#webpage",
             "url": "https://wild-butterfly.github.io/ExileWorth/",
             "name": "ExileWorth: Free PoE & PoE 2 Price Checker for Mac and Windows",
-            "description": "ExileWorth is a free PoE price checker and trade overlay for Mac and Windows, for Path of Exile 1 and Path of Exile 2. Compare item modifiers, live trade listings and currency exchange prices in game.",
+            "description": "Check PoE and PoE 2 prices on Mac or Windows with ExileWorth. Compare live listings, filter item stats and reply to buyers from the free in-game trade overlay.",
             "isPartOf": {
               "@id": "https://wild-butterfly.github.io/ExileWorth/#website"
             },
@@ -86,7 +86,7 @@
             "@id": "https://wild-butterfly.github.io/ExileWorth/#app",
             "name": "ExileWorth",
             "url": "https://wild-butterfly.github.io/ExileWorth/",
-            "description": "ExileWorth is a free PoE price checker and trade overlay for Mac and Windows, for Path of Exile 1 and Path of Exile 2. Compare item modifiers, live trade listings and currency exchange prices in game.",
+            "description": "Check PoE and PoE 2 prices on Mac or Windows with ExileWorth. Compare live listings, filter item stats and reply to buyers from the free in-game trade overlay.",
             "applicationCategory": "GameApplication",
             "isAccessibleForFree": true,
             "sameAs": "https://github.com/wild-butterfly/ExileWorth",
@@ -102,16 +102,24 @@
               "priceCurrency": "USD"
             },
             "installUrl": "https://wild-butterfly.github.io/ExileWorth/#install",
-            "softwareHelp": {
-              "@type": "CreativeWork",
-              "url": "https://wild-butterfly.github.io/ExileWorth/guides/price-check/"
-            },
+            "softwareHelp": [
+              {
+                "@type": "TechArticle",
+                "@id": "https://wild-butterfly.github.io/ExileWorth/guides/price-check/#article",
+                "url": "https://wild-butterfly.github.io/ExileWorth/guides/price-check/"
+              },
+              {
+                "@type": "TechArticle",
+                "@id": "https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/#article",
+                "url": "https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/"
+              }
+            ],
             "license": "https://github.com/wild-butterfly/ExileWorth/blob/main/LICENSE",
             "featureList": [
               "In-game PoE 1 and PoE 2 item price checks on Mac and Windows",
               "Editable item modifier filters",
               "Currency Exchange prices and history",
-              "Trade whisper overlay"
+              "PoE and PoE 2 trade overlay with buyer whispers and quick replies"
             ]
           },
           {
@@ -229,7 +237,7 @@
         <div class="hero-copy">
           <p class="pill">
             <span class="pill-dot" aria-hidden="true"></span>
-            Free &amp; open source · Path of Exile 1 &amp; 2 · Covens of Umbra
+            Free &amp; open source · Path of Exile 1 &amp; 2
           </p>
           <h1>
             ExileWorth
@@ -453,16 +461,16 @@
         <div class="shell split">
           <div class="section-heading align-left">
             <p class="eyebrow">Trade requests, under control</p>
-            <h2>Answer buyers without typing chat commands</h2>
+            <h2>PoE and PoE 2 trade overlay</h2>
             <ol class="steps">
               <li>
                 <span>1</span>
                 <div>
                   <strong>See who wants what</strong>
                   <p>
-                    On Mac, turn on trade watching in ExileWorth’s Trades tab. Incoming
-                    trade whispers then open the in-game Trades panel with the buyer,
-                    item, price and league.
+                    On Mac, turn on trade watching in Trades. On Windows, enable Open
+                    Trades when a buyer whispers in Settings. A buyer’s message opens the
+                    panel in game.
                   </p>
                 </div>
               </li>
@@ -507,8 +515,10 @@
               />
             </div>
             <figcaption>
-              A simulated trade whisper in the Mac overlay. On Windows, open the overlay’s
-              Trades tab to see recent whispers.
+              A simulated trade whisper on Mac.
+              <a href="./guides/trade-overlay/"
+                >Set up the trade overlay on Mac or Windows</a
+              >.
             </figcaption>
           </figure>
         </div>
@@ -594,7 +604,7 @@
         </div>
         <div class="guide-grid">
           <article class="card">
-            <h3><a href="./guides/install/">Install ExileWorth on Mac</a></h3>
+            <h3><a href="./guides/install/">PoE price check for Mac</a></h3>
             <p>
               Set up the app, grant its one permission, and check your first item. Enable
               open at login in Settings to have ExileWorth ready when you sign in.
@@ -602,7 +612,7 @@
           </article>
           <article class="card">
             <h3>
-              <a href="./guides/windows/">Install ExileWorth on Windows</a>
+              <a href="./guides/windows/">PoE price checker for Windows</a>
             </h3>
             <p>
               Run the portable preview, set your shortcut and league, and use the overlay.
@@ -622,7 +632,11 @@
             <h3>
               <a href="./guides/poe2-price-checker/">PoE 2 price checker</a>
             </h3>
-            <p>Price Path of Exile 2 items on Windows with one shortcut.</p>
+            <p>
+              Check prices on
+              <a href="./guides/poe2-price-checker/#mac">Mac with Control + D</a> or
+              <a href="./guides/poe2-price-checker/#windows">Windows with Alt + D</a>.
+            </p>
           </article>
           <article class="card">
             <h3>

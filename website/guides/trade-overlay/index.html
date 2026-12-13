@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script defer src="../../analytics.js?v=2"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PoE &amp; PoE 2 Trade Overlay for Mac and Windows | ExileWorth</title>
+    <meta
+      name="description"
+      content="Set up ExileWorth to see trade whispers, invite buyers and send quick replies in Path of Exile 1 and 2. Includes Mac and Windows steps and missing request fixes."
+    />
+    <meta name="author" content="wild-butterfly" />
+    <meta
+      name="google-site-verification"
+      content="2EwRL0ML-hXd7nE0qeoocyJdXS6FfZHdXkP7_79-Cck"
+    />
+    <meta name="theme-color" content="#110d10" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link
+      rel="canonical"
+      href="https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/"
+    />
+    <link rel="icon" href="../../assets/app-icon.png" type="image/png" />
+    <link rel="stylesheet" href="../../styles.css" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ExileWorth" />
+    <meta
+      property="og:title"
+      content="PoE &amp; PoE 2 Trade Overlay for Mac and Windows | ExileWorth"
+    />
+    <meta
+      property="og:description"
+      content="Set up ExileWorth to see trade whispers, invite buyers and send quick replies in Path of Exile 1 and 2. Includes Mac and Windows steps and missing request fixes."
+    />
+    <meta
+      property="og:url"
+      content="https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/"
+    />
+    <meta
+      property="og:image"
+      content="https://wild-butterfly.github.io/ExileWorth/assets/social-preview.jpg"
+    />
+    <meta property="og:image:width" content="1280" />
+    <meta property="og:image:height" content="640" />
+    <meta
+      property="og:image:alt"
+      content="ExileWorth Path of Exile price checker running on macOS"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="PoE &amp; PoE 2 Trade Overlay for Mac and Windows | ExileWorth"
+    />
+    <meta
+      name="twitter:description"
+      content="Set up ExileWorth to see trade whispers, invite buyers and send quick replies in Path of Exile 1 and 2. Includes Mac and Windows steps and missing request fixes."
+    />
+    <meta
+      name="twitter:image"
+      content="https://wild-butterfly.github.io/ExileWorth/assets/social-preview.jpg"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "BreadcrumbList",
+        "itemListElement": [
+          {
+            "@type": "ListItem",
+            "position": 1,
+            "name": "Home",
+            "item": "https://wild-butterfly.github.io/ExileWorth/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 2,
+            "name": "Guides",
+            "item": "https://wild-butterfly.github.io/ExileWorth/guides/"
+          },
+          {
+            "@type": "ListItem",
+            "position": 3,
+            "name": "PoE and PoE 2 trade overlay",
+            "item": "https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/"
+          }
+        ]
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "TechArticle",
+        "@id": "https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/#article",
+        "mainEntityOfPage": "https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/",
+        "headline": "PoE and PoE 2 trade overlay for Mac and Windows",
+        "description": "Set up ExileWorth to see trade whispers, invite buyers and send quick replies in Path of Exile 1 and 2. Includes Mac and Windows steps and missing request fixes.",
+        "inLanguage": "en",
+        "about": {
+          "@type": "SoftwareApplication",
+          "@id": "https://wild-butterfly.github.io/ExileWorth/#app",
+          "name": "ExileWorth",
+          "url": "https://wild-butterfly.github.io/ExileWorth/"
+        },
+        "author": {
+          "@type": "Person",
+          "name": "wild-butterfly",
+          "url": "https://github.com/wild-butterfly"
+        },
+        "image": "https://wild-butterfly.github.io/ExileWorth/assets/trades-1600.webp"
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <nav class="nav shell" aria-label="Main navigation">
+        <a class="brand" href="../../" aria-label="ExileWorth home">
+          <img src="../../assets/app-icon.png" alt="" width="42" height="42" />
+          <span>ExileWorth</span>
+        </a>
+        <button
+          class="menu-button"
+          type="button"
+          aria-expanded="false"
+          aria-controls="nav-links"
+        >
+          Menu
+        </button>
+        <div class="nav-links" id="nav-links">
+          <a href="../../#features">Features</a>
+          <a href="../../#how-it-works">How it works</a>
+          <a href="../../#install">Install</a>
+          <a href="../">Guides</a>
+          <a href="https://github.com/wild-butterfly/ExileWorth">GitHub</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="main" class="shell guide">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../../">Home</a> / <a href="../">Guides</a> /
+        <span>PoE and PoE 2 trade overlay</span>
+      </nav>
+      <article>
+        <header class="guide-heading">
+          <p class="eyebrow">ExileWorth guide · Trade whispers</p>
+          <h1>PoE and PoE 2 trade overlay for Mac and Windows</h1>
+          <p class="lede">
+            ExileWorth shows buyer whispers over Path of Exile so you can invite a player,
+            send a quick reply and start a trade without typing commands. It works with
+            the English PoE 1 and PoE 2 clients on macOS 14+ and Windows 11 x64.
+          </p>
+        </header>
+        <nav class="guide-toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <ul>
+            <li><a href="#mac">Set up on Mac</a></li>
+            <li><a href="#windows">Set up on Windows</a></li>
+            <li><a href="#whisper">Handle a buyer whisper</a></li>
+            <li><a href="#poe2">PoE 2 Instant Buyout</a></li>
+            <li><a href="#missing">Missing requests</a></li>
+          </ul>
+        </nav>
+        <section id="mac">
+          <h2>Set up the PoE trade overlay on Mac</h2>
+          <p>
+            <a href="../install/">Install ExileWorth for Mac</a> and allow Accessibility
+            so ExileWorth can send the command you select. Open <strong>Trades</strong> in
+            the desktop app and turn on trade watching. Select the game and league that
+            match your character.
+          </p>
+          <p>
+            Keep the game in Windowed or Windowed Fullscreen mode. To check an item before
+            listing it, hover it and press <kbd>Control</kbd> + <kbd>D</kbd>. The Trades
+            tab handles incoming requests separately.
+          </p>
+        </section>
+        <section id="windows">
+          <h2>Set up the trade overlay on Windows 11</h2>
+          <p>
+            <a href="../windows/">Extract the Windows ZIP</a> and run
+            <code>ExileWorth.exe</code>. In Settings, choose the game and league, then
+            enable <strong>Open Trades when a buyer whispers</strong>. A new buyer request
+            opens the panel in the top-right corner. Drag it to move it.
+          </p>
+          <p>
+            In the Windows desktop app, the trade buttons copy commands to the clipboard.
+            Use the in-game panel to send them directly. Close game chat before clicking
+            an action. To compare asking prices, hover the item and press <kbd>Alt</kbd> +
+            <kbd>D</kbd>.
+          </p>
+        </section>
+        <section id="whisper">
+          <h2>How to handle a buyer whisper</h2>
+          <figure class="guide-shot">
+            <img
+              src="../../assets/trades-1600.webp"
+              srcset="
+                ../../assets/trades-800.webp   800w,
+                ../../assets/trades-1600.webp 1600w
+              "
+              sizes="(max-width: 900px) 92vw, 800px"
+              width="1804"
+              height="1020"
+              loading="lazy"
+              alt="ExileWorth Trades panel showing a sample Goldrim request and buyer actions on Mac"
+            />
+            <figcaption>A simulated Goldrim request in the Mac overlay.</figcaption>
+          </figure>
+          <ol>
+            <li>
+              Check the buyer, item, league and offered price. If you need time to finish
+              a map, use <strong>Reply</strong> to send a message you prepared in
+              Settings.
+            </li>
+            <li>
+              Choose <strong>Invite</strong>. When the buyer joins you, choose
+              <strong>Trade</strong> to request the exchange.
+            </li>
+            <li>
+              Check the item and currency in the game’s trade window and complete the
+              exchange yourself. Use <strong>Thanks</strong> to message the buyer and
+              <strong>Done</strong> to remove the request from your list.
+            </li>
+          </ol>
+          <p>
+            Each chat action sends one command. Marking a request Done only updates your
+            list. The overlay cannot confirm a sale.
+          </p>
+        </section>
+        <section id="poe2">
+          <h2>Why the PoE 2 trade overlay can be empty after a sale</h2>
+          <p>
+            ExileWorth reads trade whispers from the game’s local
+            <code>Client.txt</code> log. An Instant Buyout can happen without a buyer
+            sending a whisper, so it may never appear in Trades. An In Person buyer who
+            sends the standard trade message can appear there.
+          </p>
+          <p>
+            Looking for a price instead? The
+            <a href="../poe2-price-checker/#sellers">PoE 2 price checker</a> defaults to
+            Instant Buyout listings. Switch the seller filter to compare In Person offers.
+            For completed Currency Exchange trades, open <strong>Currency</strong>.
+          </p>
+        </section>
+        <section id="missing">
+          <h2>Why is a trade request missing?</h2>
+          <ul>
+            <li>
+              Check the game and league first. Standard, Hardcore and the current
+              challenge league have separate markets.
+            </li>
+            <li>
+              Look for a new incoming trade whisper in game. An ordinary private message
+              or an outgoing enquiry will not open a buyer popup.
+            </li>
+            <li>
+              On Mac, confirm trade watching is on. On Windows, check the popup setting
+              and open Trades manually to review recent whispers.
+            </li>
+          </ul>
+          <p>
+            For more help, see <a href="../troubleshooting/">Mac troubleshooting</a> or
+            <a href="../windows/#troubleshooting">Windows troubleshooting</a>.
+          </p>
+        </section>
+      </article>
+      <aside class="related-guides" aria-label="Related guides">
+        <h2>More guides</h2>
+        <ul>
+          <li>
+            <a href="../poe2-price-checker/">PoE 2 price checker for Mac and Windows</a>
+          </li>
+          <li>
+            <a href="../price-check/">How to compare PoE 1 item prices</a>
+          </li>
+          <li><a href="../install/">Install ExileWorth on Mac</a></li>
+          <li><a href="../">All ExileWorth guides</a></li>
+        </ul>
+      </aside>
+    </main>
+    <footer>
+      <div class="shell footer-inner">
+        <div>
+          <a class="brand" href="../../">
+            <img src="../../assets/app-icon.png" alt="" width="34" height="34" />
+            <span>ExileWorth</span>
+          </a>
+          <p>Path of Exile price checking for Mac and Windows.</p>
+        </div>
+        <div class="footer-links">
+          <a href="../../privacy/">Website privacy</a>
+          <button type="button" class="analytics-settings">Analytics choices</button>
+          <a href="../../#install">Download</a>
+          <a href="../">Guides</a>
+          <a href="https://github.com/wild-butterfly/ExileWorth/issues">Support</a>
+          <a href="https://github.com/wild-butterfly/ExileWorth">Source</a>
+        </div>
+      </div>
+      <p class="disclaimer shell">
+        ExileWorth is not affiliated with or endorsed by Grinding Gear Games. Path of
+        Exile is a trademark of Grinding Gear Games.
+      </p>
+    </footer>
+    <script src="../../script.js"></script>
+  </body>
+</html>

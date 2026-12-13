@@ -50,7 +50,9 @@ Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](
 
 Guides: [PoE price checking](https://wild-butterfly.github.io/ExileWorth/guides/price-check/) · [PoE 2 price checker](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) · [Price checkers for Mac compared](https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/) · [Troubleshooting](https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/)
 
-## Trades overlay
+## PoE and PoE 2 trade overlay
+
+[Set up buyer alerts on Mac and Windows](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/) to invite buyers, trade and send prepared replies from the game. An Instant Buyout can happen without a whisper, so it may leave the Trades panel empty.
 
 ![ExileWorth's Trades overlay over Path of Exile, showing a sample Goldrim trade whisper and its available actions](docs/screenshots/trades.png)
 
