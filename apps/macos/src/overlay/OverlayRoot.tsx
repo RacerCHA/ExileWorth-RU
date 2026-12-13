@@ -135,75 +135,78 @@ function Shell() {
         onStartShouldSetResponder={() => true}
         onResponderGrant={beginOverlayDrag}
       >
-        <Mark size={19} on="#120c0e" />
-        <Pressable
-          style={[styles.pill, tab === 'price' && styles.pillActive]}
-          onPress={() => {
-            if (tab !== 'price') positionOverlayForTrades(false);
-            setTab('price');
-          }}
-        >
-          <Text style={[styles.pillText, tab === 'price' && styles.pillTextActive]}>
-            Price
-          </Text>
-        </Pressable>
-        <Pressable
-          style={[styles.pill, tab === 'trades' && styles.pillActive]}
-          onPress={() => {
-            if (tab !== 'trades') positionOverlayForTrades(true);
-            setTab('trades');
-          }}
-        >
-          <Text style={[styles.pillText, tab === 'trades' && styles.pillTextActive]}>
-            Trades
-          </Text>
-          {unread > 0 ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{unread > 9 ? '9+' : unread}</Text>
-            </View>
-          ) : null}
-        </Pressable>
-        {/* Which game is priced, always in view: a copy from the other
+        <View style={styles.controls}>
+          <Mark size={19} on="#120c0e" />
+          <Pressable
+            style={[styles.pill, tab === 'price' && styles.pillActive]}
+            onPress={() => {
+              if (tab !== 'price') positionOverlayForTrades(false);
+              setTab('price');
+            }}
+          >
+            <Text style={[styles.pillText, tab === 'price' && styles.pillTextActive]}>
+              Price
+            </Text>
+          </Pressable>
+          <Pressable
+            style={[styles.pill, tab === 'trades' && styles.pillActive]}
+            onPress={() => {
+              if (tab !== 'trades') positionOverlayForTrades(true);
+              setTab('trades');
+            }}
+          >
+            <Text style={[styles.pillText, tab === 'trades' && styles.pillTextActive]}>
+              Trades
+            </Text>
+            {unread > 0 ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{unread > 9 ? '9+' : unread}</Text>
+              </View>
+            ) : null}
+          </Pressable>
+          {/* Which game is priced, always in view: a copy from the other
             game's client switches it too. */}
-        <View style={styles.games}>
-          {GAMES.map((entry) => {
-            const selected = entry === settings.game;
-            return (
-              <Pressable
-                key={entry}
-                style={[styles.game, selected && styles.gameOn]}
-                accessibilityRole="radio"
-                accessibilityState={{ selected }}
-                accessibilityLabel={gameLabel(entry)}
-                onPress={() => {
-                  if (!selected) update({ game: entry });
-                }}
-              >
-                <Text style={[styles.gameText, selected && styles.gameTextOn]}>
-                  {entry === 'poe2' ? 'PoE 2' : 'PoE 1'}
-                </Text>
-              </Pressable>
-            );
-          })}
+          <View style={styles.games}>
+            {GAMES.map((entry) => {
+              const selected = entry === settings.game;
+              return (
+                <Pressable
+                  key={entry}
+                  style={[styles.game, selected && styles.gameOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected }}
+                  accessibilityLabel={gameLabel(entry)}
+                  onPress={() => {
+                    if (!selected) update({ game: entry });
+                  }}
+                >
+                  <Text style={[styles.gameText, selected && styles.gameTextOn]}>
+                    {entry === 'poe2' ? 'PoE 2' : 'PoE 1'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          <Pressable
+            style={[styles.close, pinned && styles.pinOn]}
+            onPress={() => {
+              const next = !pinned;
+              setPinned(next);
+              setOverlayPinned(next);
+            }}
+          >
+            <Text style={[styles.closeText, pinned && styles.pinOnText]}>
+              {pinned ? '●' : '○'}
+            </Text>
+          </Pressable>
+          <Pressable style={styles.close} onPress={hideOverlay}>
+            <Text style={styles.closeText}>✕</Text>
+          </Pressable>
         </View>
-        <Text style={styles.league} numberOfLines={1}>
+        {/* Keep the league inside the measured strip, clear of the controls. */}
+        <Text testID="overlay-league" style={styles.league}>
           {league ?? '—'}
         </Text>
-        <Pressable
-          style={[styles.close, pinned && styles.pinOn]}
-          onPress={() => {
-            const next = !pinned;
-            setPinned(next);
-            setOverlayPinned(next);
-          }}
-        >
-          <Text style={[styles.closeText, pinned && styles.pinOnText]}>
-            {pinned ? '●' : '○'}
-          </Text>
-        </Pressable>
-        <Pressable style={styles.close} onPress={hideOverlay}>
-          <Text style={styles.closeText}>✕</Text>
-        </Pressable>
       </View>
 
       {showUpdate && updates.status ? (
@@ -288,10 +291,13 @@ function makeStyles(theme: Theme) {
   return StyleSheet.create({
     // Tint over the native blur; the window itself supplies the blur.
     root: { flex: 1, backgroundColor: surfaces.glassOverlay },
-    tabStrip: {
+    controls: {
       flexDirection: 'row',
       alignItems: 'center',
       gap: spacing.sm,
+    },
+    tabStrip: {
+      gap: 4,
       paddingHorizontal: spacing.xl,
       paddingVertical: 6,
       borderBottomWidth: 1,
@@ -306,7 +312,7 @@ function makeStyles(theme: Theme) {
       alignItems: 'center',
       gap: spacing.sm,
       borderRadius: radii.keycap,
-      paddingHorizontal: spacing.xl,
+      paddingHorizontal: spacing.md,
       paddingVertical: 3,
     },
     pillActive: {
@@ -371,12 +377,10 @@ function makeStyles(theme: Theme) {
     },
     gameTextOn: { color: '#ffdde1' },
     league: {
-      marginRight: spacing.md,
       fontFamily: fonts.mono,
-      fontSize: scale.tiny,
-      color: palette.dim,
-      maxWidth: 150,
-      textAlign: 'right',
+      fontSize: scale.caption,
+      color: palette.muted,
+      textAlign: 'center',
     },
     body: { flex: 1 },
     update: {

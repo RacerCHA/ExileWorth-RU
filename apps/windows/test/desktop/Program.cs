@@ -291,6 +291,24 @@ internal static class Program
                     await Task.Delay(600);
                     CaptureOverlay(desktop, args[2]);
                 }
+                Foreground(game.Handle);
+                await Until(() => GetForegroundWindow() == game.Handle, "game focus for cooldown");
+                await Task.Delay(750);
+                SendChord(Keys.D);
+                await Until(() => copies == 4 && IsWindowVisible(overlay) &&
+                    FindButton(overlay, "Trade API cooldown")?.Current.IsEnabled == false, "trade cooldown");
+                Click(GameBackground(game.Handle));
+                await Until(() => !IsWindowVisible(overlay), "dismiss cooldown");
+                SendChord(Keys.D);
+                await Until(() => IsWindowVisible(overlay) &&
+                    FindButton(overlay, "Trade API cooldown")?.Current.IsEnabled == false, "reopen countdown");
+                Assert(GetForegroundWindow() == game.Handle, "Cooldown panel stole focus.");
+                await Until(() => FindButton(overlay, "Search")?.Current.IsEnabled == true, "cooldown expiry");
+                Assert(copies == 4, "Reopening the countdown copied a new item.");
+                SendChord(Keys.D);
+                await Until(() => copies == 5 && FindButton(overlay, "Trade site")?.Current.IsEnabled == true,
+                    "normal lookup after cooldown");
+                Console.WriteLine("PASS: shortcut showed cooldown and recovered without an extra copy.");
                 Console.WriteLine("PASS: compact overlay kept game focus and hid after switching away.");
             }
             catch (Exception error)

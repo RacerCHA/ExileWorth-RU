@@ -640,6 +640,7 @@ internal sealed class GamePriceOverlay : Form
         tradeUrl = view.TradeUrl;
         tradeSite.Enabled = tradeUrl is not null && !view.Busy;
         search.Text = cooldownSeconds > 0 ? $"Wait {cooldownSeconds}s" : view.Busy && view.HasItem ? "Searching…" : view.Exchange ? "Refresh" : "Search";
+        search.AccessibleName = cooldownSeconds > 0 ? "Trade API cooldown" : "Search";
         tradeSite.Text = view.Exchange ? "Exchange site ↗" : "Trade site ↗";
         tradeSite.AccessibleName = view.Exchange ? "Exchange site" : "Trade site";
         UpdateSearch();

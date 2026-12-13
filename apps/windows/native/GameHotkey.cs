@@ -13,6 +13,8 @@ internal sealed class GameHotkey : IDisposable
     private readonly Action<bool> focusChanged;
     private readonly System.Windows.Forms.Timer focusCheck;
     private bool registered;
+    // Keep the last failure visible when the player switches back to Settings.
+    public int RegistrationError { get; private set; }
     private Shortcut shortcut;
     private bool gameActive;
 
@@ -41,6 +43,7 @@ internal sealed class GameHotkey : IDisposable
         if (eligible && !registered)
         {
             registered = RegisterHotKey(window, Id, 0x4000 | shortcut.Modifiers, (uint)shortcut.Key);
+            RegistrationError = registered ? 0 : Marshal.GetLastPInvokeError();
         }
         else if (!eligible && registered)
         {
@@ -51,8 +54,10 @@ internal sealed class GameHotkey : IDisposable
 
     public void SetShortcut(Shortcut value)
     {
+        if (shortcut == value) return;
         if (registered) UnregisterHotKey(window, Id);
         registered = false;
+        RegistrationError = 0;
         shortcut = value;
         Sync();
     }
@@ -247,7 +252,7 @@ internal sealed class GameHotkey : IDisposable
     private delegate void WinEvent(nint hook, uint type, nint window, int obj, int child, uint thread, uint time);
     [DllImport("user32.dll")] private static extern nint SetWinEventHook(uint min, uint max, nint module, WinEvent callback, uint pid, uint tid, uint flags);
     [DllImport("user32.dll")] private static extern bool UnhookWinEvent(nint hook);
-    [DllImport("user32.dll")] private static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(nint hwnd, int id, uint modifiers, uint key);
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint hwnd, int id);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);

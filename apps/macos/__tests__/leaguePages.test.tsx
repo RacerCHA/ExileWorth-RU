@@ -6,6 +6,9 @@ import { PriceCheckScreen } from '../src/screens/PriceCheckScreen';
 import { CurrencyScreen } from '../src/screens/CurrencyScreen';
 import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { TradeScreen } from '../src/screens/TradeScreen';
+import { OverlayRoot } from '../src/overlay/OverlayRoot';
+import { PriceCheckOverlay } from '../src/overlay/PriceCheckOverlay';
+import { setOverlayContentHeight } from '../src/native/VLOverlay';
 import { LeaguePicker } from '../src/components/LeaguePicker';
 
 const mockLeague = 'Conquerors of Wraeclast';
@@ -22,6 +25,7 @@ jest.mock('../src/native/VLSettings', () => ({
   saveSettingsJSON: async (json: string) => mockBroadcast(json),
 }));
 jest.mock('../src/native/VLEvents', () => ({
+  onShowTrades: () => () => {},
   onItemCopied: () => () => {},
   onSettingsChanged: (handler: typeof mockBroadcast) => {
     mockBroadcast = handler;
@@ -41,6 +45,7 @@ jest.mock('../src/hooks/useLoginItem', () => ({
 }));
 jest.mock('../src/hooks/useUpdates', () => ({ useUpdates: () => ({ status: null }) }));
 jest.mock('../src/native/VLTrade', () => ({
+  consumePendingShowTrades: async () => false,
   onLogLines: () => () => {},
   drainPendingLogLines: async () =>
     [mockLeague, 'Standard', 'Covens'].map(
@@ -108,5 +113,28 @@ it('keeps all four Mac pages on the selected league across local and overlay cha
     mockBroadcast(JSON.stringify({ ...mockSettings, poe2LeagueId: 'Standard' })),
   );
   verify('Standard', 'Buyer1');
+  act(() => tree.unmount());
+});
+
+jest.mock('../src/overlay/PriceCheckOverlay', () => ({ PriceCheckOverlay: () => null }));
+jest.mock('../src/native/VLOverlay', () => ({ setOverlayContentHeight: jest.fn() }));
+
+it('gives the full league its own row in the measured overlay header', async () => {
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = renderer.create(<OverlayRoot />);
+  });
+  const label = tree.root.findByProps({ testID: 'overlay-league' });
+  expect(label.props.children).toBe(mockLeague);
+  expect(label.props.numberOfLines).toBeUndefined();
+  expect(label.props.style.maxWidth).toBeUndefined();
+  expect(label.parent?.props.style.flexDirection).not.toBe('row');
+  act(() => tree.root.findByType(PriceCheckOverlay).props.onContentHeight(260));
+  act(() => label.parent?.props.onLayout({ nativeEvent: { layout: { height: 58 } } }));
+  expect(setOverlayContentHeight).toHaveBeenLastCalledWith(318);
+  await act(async () => mockBroadcast(JSON.stringify({ ...mockSettings, game: 'poe1' })));
+  expect(tree.root.findByProps({ testID: 'overlay-league' }).props.children).toBe(
+    'Covens',
+  );
   act(() => tree.unmount());
 });

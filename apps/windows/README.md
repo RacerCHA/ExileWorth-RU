@@ -23,6 +23,10 @@ Exalted Orbs. It includes its runtimes. Extract the entire ZIP into a folder and
    one chat command into the game; **Reply** shows your prepared replies and
    **Done** dims the request. Close game chat first.
 
+During a trade API cooldown, the shortcut reopens the countdown. Wait for it to
+finish, then hover the item and press your shortcut again. If the sidebar says
+**Shortcut in use**, choose a different combination in **Settings**.
+
 In the desktop window, **Price Check** shows the same result with modifier
 filters you can adjust before clicking **Search**. **Open trade site** opens
 the matching query. If the shortcut is unavailable, copy an item while hovering

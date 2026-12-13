@@ -164,10 +164,7 @@ internal sealed class PriceWindow : Form
         gameWatch.Start();
         cooldownTimer.Tick += (_, _) =>
         {
-            int seconds = CooldownSeconds;
-            statusText = seconds > 0 ? $"Trade API cooldown · {seconds}s remaining. Requests are paused."
-                : "Cooldown finished. Press Search or use the price-check shortcut again.";
-            if (seconds == 0) cooldownTimer.Stop();
+            if (CooldownSeconds == 0) cooldownTimer.Stop();
             SetControlsEnabled();
             Render();
         };
@@ -430,10 +427,16 @@ internal sealed class PriceWindow : Form
     private void UpdateGameStatus()
     {
         bool running = GameHotkey.FindClientLog() is not null || GameHotkey.ForegroundGame() != 0;
-        statusDot.ForeColor = running ? WindowTheme.Glow : WindowTheme.Disabled;
+        int error = hotkey?.RegistrationError ?? 0;
+        statusDot.ForeColor = running && error == 0 ? WindowTheme.Glow : WindowTheme.Disabled;
         statusDot.Invalidate();
-        statusTitle.Text = running ? "Overlay armed" : "Waiting for the game";
-        statusMeta.Text = $"{preferences.Shortcut} on hover";
+        statusTitle.Text = error switch
+        {
+            1409 => "Shortcut in use",
+            0 => running ? "Overlay armed" : "Waiting for the game",
+            _ => $"Shortcut error {error}",
+        };
+        statusMeta.Text = error == 0 ? $"{preferences.Shortcut} on hover" : "Change in Settings";
     }
 
     /// <summary>
@@ -655,7 +658,17 @@ internal sealed class PriceWindow : Form
         if (m.Msg == GameHotkey.Message && m.WParam == GameHotkey.Id)
         {
             nint game = GameHotkey.ForegroundGame();
-            if (game != 0 && !busy && CooldownSeconds == 0) _ = CaptureAsync(game);
+            if (game != 0)
+            {
+                // Reopen a dismissed panel without copying a new item or queuing
+                // another request while the current check or rate limit is active.
+                if (busy || CooldownSeconds > 0)
+                {
+                    overlay.Open(game, preferences.NearCursor);
+                    Render();
+                }
+                else _ = CaptureAsync(game);
+            }
         }
         base.WndProc(ref m);
     }
@@ -684,9 +697,14 @@ internal sealed class PriceWindow : Form
         await CheckAsync(text, null);
     });
 
+    private static string CooldownMessage(int seconds) =>
+        $"Trade API cooldown · {seconds}s remaining. No new item checked.";
+
     private async Task RunAsync(Func<Task> operation)
     {
         if (busy || CooldownSeconds > 0) return;
+        // The shortcut can arrive between expiry and the timer's final tick.
+        cooldownTimer.Stop();
         busy = true;
         SetControlsEnabled();
         try
@@ -702,7 +720,7 @@ internal sealed class PriceWindow : Form
                 // The engine parses the copied item before contacting the API and
                 // retains it, so Search can retry even if the first lookup failed.
                 if (copiedItem is not null) hasItem = true;
-                statusText = $"Trade API cooldown · {CooldownSeconds}s remaining. Requests are paused.";
+                statusText = $"Ready. Hover an item and press {preferences.Shortcut} again.";
                 cooldownTimer.Start();
             }
             else statusText = error.Message;
@@ -730,8 +748,10 @@ internal sealed class PriceWindow : Form
     /// <summary>Pushes the current state to the desktop page and the overlay.</summary>
     private void Render()
     {
+        int seconds = CooldownSeconds;
+        string message = seconds > 0 ? CooldownMessage(seconds) : statusText;
         string title = itemName ?? (hasItem ? "Unknown item" : "No item checked yet");
-        hero.Show(title, exchange is not null ? meta : statusText, typical, total, exchange is not null);
+        hero.Show(title, exchange is not null && seconds == 0 ? meta : message, typical, total, exchange is not null);
         listings.Exchange = exchange is not null;
         listings.ExchangeUnit = exchange?.Unit ?? "chaos";
         pricesHeading.Text = exchange is null ? "TRADE LISTINGS" : "EXCHANGE OFFERS";
@@ -746,9 +766,9 @@ internal sealed class PriceWindow : Form
             : "Listings appear here after a price check.";
         if (overlay.Visible)
         {
-            overlay.Present(new PriceView(itemName ?? "ExileWorth", meta.Length > 0 ? meta : statusText, currentListings,
-                currentFilters, typical, total, listingCurrency, busy, hasItem, tradeUrl, CooldownSeconds, exchange is not null,
-                exchange?.Unit ?? "chaos", ListingStatus, game), statusText, leagueName);
+            overlay.Present(new PriceView(itemName ?? "ExileWorth", meta.Length > 0 && seconds == 0 ? meta : message, currentListings,
+                currentFilters, typical, total, listingCurrency, busy, hasItem, tradeUrl, seconds, exchange is not null,
+                exchange?.Unit ?? "chaos", ListingStatus, game), message, leagueName);
         }
     }
 
