@@ -8,6 +8,9 @@
 
 [**ExileWorth**](https://wild-butterfly.github.io/ExileWorth/) is a free, open-source item price checker and trade overlay for Path of Exile 1 and Path of Exile 2. Hover an item in your inventory and press **Control + D on Mac** or **Alt + D on Windows** to compare asking prices in your league.
 
+> [!IMPORTANT]
+> **No update alert?** Windows versions before 0.1.29 and Mac versions before 0.1.16 cannot notify you. Quit the old app and install the latest ZIP once. Follow the [Windows upgrade steps](https://wild-butterfly.github.io/ExileWorth/guides/windows/#upgrade) or [Mac upgrade steps](https://wild-butterfly.github.io/ExileWorth/guides/install/#upgrade).
+
 <p align="center">
   <a href="https://wild-butterfly.github.io/ExileWorth/download/mac.html"><b>⬇ Download for Mac</b></a>
   &nbsp;·&nbsp;
@@ -34,7 +37,7 @@
 
 ## Download
 
-Use the links below for the latest release on each platform. If you have Windows before 0.1.29 or Mac before 0.1.16, download once manually to enable in-app updates.
+Use the links below for the latest release on each platform.
 
 | Platform                            | Build                                                                                     | Default price check               | Setup                                                                        |
 | ----------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
