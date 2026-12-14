@@ -31,7 +31,7 @@ filters you can adjust before clicking **Search**. **Open trade site** opens
 the matching query. If the shortcut is unavailable, copy an item while hovering
 it and click **Check clipboard**. Keep both apps at the same privilege level,
 preferably with neither running as administrator. Closing the window hides it
-to the notification area; launch ExileWorth again to restore the same window, or use the tray menu to reopen it or quit.
+to the notification area; use the tray menu to reopen it or quit.
 
 **Trades** shows recent whispers and copies chat commands to the clipboard.
 **Currency** prices every Currency Exchange item from GGG's completed trades,
