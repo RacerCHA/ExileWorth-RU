@@ -16,6 +16,33 @@ function parseOk(name: string) {
 }
 
 describe('parseItemText — Path of Exile 2', () => {
+  const warning = 'You cannot use this item. Its stats will be ignored';
+  const metadata = 'Item Class: Traps\nRarity: Rare';
+  const names = 'Hypnotic Implement\nUrn Trap';
+  it.each([
+    `${warning}\n--------\n${metadata}\n${names}`,
+    `${metadata}\n${warning}.\n--------\n${names}`,
+    `${metadata}\n${names}\n--------\n${warning}`,
+    `${metadata}\n${names}`,
+  ])('keeps the item identity and modifiers for header %s', (header) => {
+    const text = header + '\n--------\nItem Level: 20\n--------\n+15 to Accuracy Rating';
+    expect(parseItemText(text)).toMatchObject({
+      ok: true,
+      item: {
+        rawText: text,
+        name: 'Hypnotic Implement',
+        baseType: 'Urn Trap',
+        modifiers: [{ text: '+15 to Accuracy Rating' }],
+      },
+    });
+  });
+
+  it('rejects a warning without an item name', () => {
+    expect(
+      parseItemText(metadata + '\n' + warning + '\n--------\nItem Level: 20'),
+    ).toMatchObject({ ok: false });
+  });
+
   it('parses a rare ring with the one-line requirement and typed modifiers', () => {
     const item = parseOk('poe2-rare-ring.txt');
     expect(item).toMatchObject({

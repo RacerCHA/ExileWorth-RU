@@ -28,6 +28,10 @@ globalThis.fetch = async (url, options) => {
     id, listing:{price:{amount:index?10:20,currency:poe2?'exalted':'chaos'},account:{name:'A'}},
     item:{icon:'/gen/image/'+id+'.png'}
   }))});
+  if (url.endsWith('/data/items') && poe2)
+    return json({ result: [{ label: 'Traps', entries: [{ type: 'Urn Trap' }] }] });
+  if (url.endsWith('/data/stats') && poe2)
+    return json({ result: [{ label: 'Explicit', entries: [] }] });
   if (url.endsWith('/data/leagues'))
     return json({ result: [{ id: poe2 ? 'Conquerors of Wraeclast' : 'Covens', realm: poe2 ? 'poe2' : 'pc', text: poe2 ? 'Conquerors of Wraeclast' : 'Covens' }] });
   if (url.endsWith('/data/static')) return json({ result: [{ id: 'Currency', entries: [{id:'divine',text:'Divine Orb',image:poe2?'/gen/image/poe2.png':'/gen/image/poe1.png'}] }] });
@@ -86,6 +90,38 @@ async function ask(request: object): Promise<{ result: unknown; urls: string[] }
 }
 
 describe('Windows worker keeps each game apart', () => {
+  it('prices the Urn Trap even if the character cannot equip it', async () => {
+    const text = [
+      'Item Class: Traps',
+      'Rarity: Rare',
+      'Hypnotic Implement',
+      'You cannot use this item. Its stats will be ignored',
+      'Urn Trap',
+      '--------',
+      'Trap',
+      'Physical Damage: 23-35',
+      'Critical Hit Chance: 10.00%',
+      'Attacks per Second: 1.75',
+      '--------',
+      'Requires: Level 17, 19 Dex, 19 Int',
+      '--------',
+      'Item Level: 20',
+      '--------',
+      '+15 to Accuracy Rating',
+    ].join('\r\n');
+    const { result } = await ask({
+      action: 'check',
+      game: 'poe2',
+      preferred: 'Conquerors of Wraeclast',
+      text,
+    });
+    expect(result).toMatchObject({
+      itemName: 'Hypnotic Implement',
+      total: 2,
+      watch: { query: { query: { type: 'Urn Trap' } }, price: 10, currency: 'exalted' },
+    });
+  });
+
   it.each(['poe1', 'poe2'])(
     'refreshes %s by listing order and checks the target currency',
     async (game) => {

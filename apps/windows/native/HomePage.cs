@@ -15,8 +15,10 @@ internal sealed class HomePage : Panel
     private readonly Label message = Detail("");
     private readonly TableLayoutPanel rows = Ui.Stack();
     private readonly TableLayoutPanel maps = Ui.Stack();
-    private readonly Label[] metrics = [Value(), Value(), Value(), Value()];
-    private readonly Label direction = Detail("");
+    private readonly HomeBanner banner;
+    private readonly Label[] metrics = [Value(), Value(), Value()];
+    private readonly TableLayoutPanel stats = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3 };
+    private readonly Label ready = Detail("Ready for your first session. Play time and price checks appear here automatically.");
     private readonly Label date = Detail("");
     private readonly TableLayoutPanel columns = new() { Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
     private readonly Card watchCard, areaCard;
@@ -65,21 +67,20 @@ internal sealed class HomePage : Panel
         poe1.Click += async (_, _) => await select("poe1");
         poe2.Click += async (_, _) => await select("poe2");
         leagueButton.Click += (_, _) => menu.Show(leagueButton, new Point(0, leagueButton.Height));
-        var stats = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 4 };
-        string[] labels = ["Time played", "Price checks", "Trades handled", "Daily profit"];
-        var breakdown = new FlatButton(ButtonKind.Chip, "Breakdown");
-        breakdown.Click += (_, _) => Profit();
-        Control[] captions = [Detail("Foreground"), Detail("Today"), direction, breakdown];
+        banner = stack.Add(new HomeBanner(data, Save));
+        string[] labels = ["Time played", "Price checks", "Areas visited"];
+        string[] icons = ["◷", "◇", "⌖"];
         for (int i = 0; i < labels.Length; i++)
         {
-            stats.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
+            stats.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / labels.Length));
             var group = Ui.Stack();
             group.Add(Detail(labels[i]));
             group.Add(metrics[i]);
-            group.Add(captions[i]);
-            stats.Controls.Add(group, i, 0);
+            var icon = Ui.Label(icons[i], WindowTheme.Display(17), WindowTheme.AccentSoftText);
+            icon.Anchor = AnchorStyles.Left;
+            stats.Controls.Add(Ui.Row(icon, group), i, 0);
         }
-        stack.Add(Section("Today’s activity", date, stats));
+        stack.Add(Section("Today’s activity", date, ready, stats));
         add.Click += (_, _) => Edit(null);
         rows.Dock = maps.Dock = DockStyle.Top;
         watchCard = Section("Watchlist", add, message, rows);
@@ -204,13 +205,15 @@ internal sealed class HomePage : Panel
     {
         var day = data.Today(game);
         date.Text = day.Day.ToString("dddd d MMMM");
-        metrics[0].Text = Time(day.Areas.Values.Sum());
+        banner.RefreshActivity(game, Clock);
+        double time = day.Areas.Values.Sum();
+        bool hasActivity = time > 0 || day.Checks > 0;
+        ready.Visible = !hasActivity;
+        stats.Visible = hasActivity;
+        metrics[0].Text = Time(time);
         metrics[1].Text = day.Checks.ToString();
-        metrics[2].Text = day.Handled.Count.ToString();
-        int incoming = day.Handled.Values.Count(i => i);
-        direction.Text = $"{incoming} in · {day.Handled.Count - incoming} out";
-        metrics[3].Text = $"{day.Profit:0.####} div";
-        metrics[3].ForeColor = day.Profit >= 0 ? WindowTheme.UpText : WindowTheme.AccentSoftText;
+        metrics[2].Text = day.Areas.Keys.Count(name => name is not ("Other areas" or "Loading")
+            && !name.Contains("hideout", StringComparison.OrdinalIgnoreCase)).ToString();
         foreach (var label in ages) label.Text = Age((long)label.Tag!);
         var ordered = day.Areas.OrderByDescending(pair => pair.Value).ToArray();
         string snapshot = string.Join("|", ordered.Select(pair => pair.Key + Time(pair.Value)));
@@ -396,30 +399,6 @@ internal sealed class HomePage : Panel
     private static bool Amount(string text, out decimal value) =>
         decimal.TryParse(text.Trim().Replace(',', '.'), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value)
         && value <= 1_000_000_000_000 && Math.Round(value, 4) == value;
-
-    private void Profit()
-    {
-        var day = data.Today(game);
-        var body = Ui.Stack(18);
-        using var form = Dialog("Daily profit · Divine Orbs", body);
-        body.Add(Detail("Enter today’s totals in divine. Marking a trade Done does not confirm a sale."));
-        var sales = Field(body, "Sales", day.Sales.ToString());
-        var basis = Field(body, "Cost of items sold", day.Basis.ToString());
-        var expenses = Field(body, "Other expenses", day.Expenses.ToString());
-        var error = body.Add(Detail(""));
-        var save = body.Add(new FlatButton(ButtonKind.Primary, "Save"));
-        save.Click += (_, _) =>
-        {
-            if (!Amount(sales.Text, out var a) || !Amount(basis.Text, out var b) || !Amount(expenses.Text, out var c))
-            { error.Text = "Enter positive amounts or zero, with up to four decimals."; return; }
-            if (day.Day != DateTime.Today) { error.Text = "A new day started. Reopen the breakdown."; return; }
-            (day.Sales, day.Basis, day.Expenses) = (a, b, c);
-            Save();
-            UpdateStats();
-            form.Close();
-        };
-        form.ShowDialog(this);
-    }
 
     public void Edit(WatchItem? draft)
     {

@@ -467,7 +467,13 @@ export function parseItemText(text: string): ParseResult {
     return { ok: false, code: 'empty', message: 'No text to parse.' };
   }
 
-  const sections = splitSections(text);
+  // The equip warning can interrupt the name/base pair or precede the item
+  // in its own section. Keep the original clipboard text for diagnostics.
+  const cleaned = text.replace(
+    /^[ \t]*You cannot use this item\.\s+Its stats will be ignored\.?[ \t]*$/gim,
+    '',
+  );
+  const sections = splitSections(cleaned);
   if (sections === null) {
     return {
       ok: false,
@@ -476,7 +482,18 @@ export function parseItemText(text: string): ParseResult {
     };
   }
 
-  const header = parseHeader(sections.header);
+  // A separator after the warning can leave just the class and rarity above it.
+  let header = parseHeader(sections.header);
+  let rest = sections.rest;
+  if (
+    !header &&
+    cleaned !== text &&
+    rest[0] &&
+    rest[0].every((line) => !parseKeyValue(line))
+  ) {
+    header = parseHeader([...sections.header, ...rest[0]]);
+    rest = rest.slice(1);
+  }
   if (header === null) {
     return {
       ok: false,
@@ -489,14 +506,14 @@ export function parseItemText(text: string): ParseResult {
   if (header.rarity === null) {
     // New league items can omit rarity entirely. Keep a separate item kind:
     // its name must be validated exactly against the trade catalogue later.
-    if (header.itemClass === 'Unknown' && sections.rest.length === 0) {
+    if (header.itemClass === 'Unknown' && rest.length === 0) {
       return {
         ok: false,
         code: 'not_an_item',
         message: 'Copy a complete item from the English game client.',
       };
     }
-    const state = scanSections(sections.rest, {
+    const state = scanSections(rest, {
       collectMapProperties: false,
       collectUnknownModifiers: true,
     });
@@ -530,7 +547,7 @@ export function parseItemText(text: string): ParseResult {
     };
   }
 
-  const item = buildItem(text, header, rarityKind, sections.rest);
+  const item = buildItem(text, header, rarityKind, rest);
   return { ok: true, item };
 }
 

@@ -230,8 +230,13 @@ internal static class Program
 
                 if (!exchangeCapture && !sellersCapture) {
                 await Until(() => FindButton(desktop, "+ Add item")?.Current.IsEnabled == true, "Home watchlist");
+                await Until(() => FindButton(desktop, "Choose artwork ▾") != null, "Home artwork picker");
+                InvokeButton(desktop, "Compact ▴");
+                await Until(() => FindButton(desktop, "Expand ▾") != null, "compact Home banner");
+                InvokeButton(desktop, "Expand ▾");
                 InvokeButton(desktop, "PoE 2");
-                await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null, "PoE 2 Home league");
+                await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null &&
+                    FindButton(desktop, "Choose artwork ▾") != null, "PoE 2 Home league and artwork");
                 InvokeButton(desktop, "Price Check");
                 await Until(() => FindButton(desktop, "Sellers: Instant Buyout") != null, "Home to PoE 2 Price Check");
                 InvokeButton(desktop, "Path of Exile 1");

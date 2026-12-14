@@ -30,6 +30,8 @@ internal sealed class DailyActivity
 internal sealed class HomeData
 {
     public Dictionary<string, List<WatchItem>> Lists { get; set; } = [];
+    public Dictionary<string, string> Artwork { get; set; } = [];
+    public bool CompactBanner { get; set; }
     public Dictionary<string, DailyActivity> Days { get; set; } = [];
     public DailyActivity Today(string game)
     {
@@ -73,18 +75,42 @@ internal sealed partial class AreaClock
     private string? active;
     private string? source;
     private string? area;
-    [GeneratedRegex(@"\[INFO Client \d+\] (?:\[SCENE\] Set Source \[([^\]]{1,128})\]|: You have entered (.{1,128})\.)\s*$")]
+    private (string Pid, string Level, long At)? generation;
+    private string? level;
+    private double visit;
+    public (string? Name, string? Level, double Seconds) Visit(string game) =>
+        source != null && GameHotkey.GameOfLog(source) == game ? (area, level, visit) : default;
+
+    [GeneratedRegex(@"\[DEBUG Client (\d+)\] Generating level ([1-9]\d{0,2}) area ""[^""]+""(?: with seed \d+)?\s*$")]
+    private static partial Regex Generation();
+    [GeneratedRegex(@"\[INFO Client (\d+)\] (?:\[SCENE\] Set Source \[([^\]]{1,128})\]|: You have entered (.{1,128})\.)\s*$")]
     private static partial Regex Transition();
 
     public void Receive(string? log, string text)
     {
-        if (log != source || text.Length == 0) area = null;
+        if (log != source || text.Length == 0)
+        {
+            area = level = null;
+            generation = null;
+            visit = 0;
+        }
         source = log;
         foreach (var line in text.Split('\n'))
         {
+            if (line.Contains("Generating level "))
+            {
+                var generated = Generation().Match(line);
+                if (generated.Success)
+                    generation = (generated.Groups[1].Value, generated.Groups[2].Value, Environment.TickCount64);
+            }
             var match = Transition().Match(line);
             if (!match.Success) continue;
-            string value = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+            string value = match.Groups[2].Success ? match.Groups[2].Value : match.Groups[3].Value;
+            if (value == area && generation == null) continue;
+            level = generation is { } next && next.Pid == match.Groups[1].Value &&
+                Environment.TickCount64 - next.At < 30000 ? next.Level : null;
+            generation = null;
+            visit = 0;
             area = value is "(null)" or "(unknown)" ? null : value;
         }
     }
@@ -99,6 +125,7 @@ internal sealed partial class AreaClock
         {
             var times = data.Today(GameHotkey.GameOfLog(active!)).Areas;
             var name = active == source && area != null ? area : "Other areas";
+            if (active == source && area != null) visit += elapsed;
             times[name] = times.GetValueOrDefault(name) + elapsed;
         }
         active = null;

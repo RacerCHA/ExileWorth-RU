@@ -52,7 +52,12 @@ internal sealed partial class TradeWatcher : IDisposable
         }
         try
         {
-            if (path is not null && GameHotkey.GameOfLog(path) != game()) path = null;
+            if (path is not null && GameHotkey.GameOfLog(path) != game())
+            {
+                path = null;
+                LogRead?.Invoke(null, "");
+                searchTicks = 0;
+            }
             if (path is null)
             {
                 // Looking for the game costs a process scan; do it every few seconds.
@@ -63,13 +68,18 @@ internal sealed partial class TradeWatcher : IDisposable
                 return;
             }
             var info = new FileInfo(path);
-            if (!info.Exists)
+            if (!info.Exists || (searchTicks++ % 15 == 0 && GameHotkey.FindClientLog(game()) != path))
             {
                 path = null;
+                LogRead?.Invoke(null, "");
                 return;
             }
             long length = info.Length;
-            if (length < position) position = 0; // The log was cleared.
+            if (length < position)
+            {
+                position = 0;
+                LogRead?.Invoke(path, "");
+            }
             if (length == position) return;
             // Read at most the newest 64 KB; a flood of chat is never worth more.
             long start = Math.Max(position, length - 65536);
