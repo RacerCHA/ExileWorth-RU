@@ -88,6 +88,10 @@ Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/Exil
 
 Price Check compares current asking prices on the official Path of Exile trade service. Use modifier filters to compare similar items. Listings show what sellers are asking, and final sale prices can differ. The sellers menu on the in-game window and the Price Check page chooses **Instant Buyout**, **In Person**, or both, on Mac and Windows, for every game the app checks. In Person listings can be bait from sellers who never answer, so Instant Buyout is usually the more reliable price.
 
+### Why does a price check say the base type is unknown?
+
+Check the game and league before retrying. For example, a Harlequin Mask belongs to PoE 1 and cannot be searched in the PoE 2 catalogue. [Troubleshoot Windows price checks and missing update alerts](https://wild-butterfly.github.io/ExileWorth/guides/windows/#base-type).
+
 ### How do I update ExileWorth?
 
 You don't need to download it again. ExileWorth checks for a new version when it opens and every hour, then shows it in the app and in the in-game panel. Click **Update now** and it installs in place, keeps your settings and restarts.
