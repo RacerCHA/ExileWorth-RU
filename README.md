@@ -6,14 +6,14 @@
 [![License: MIT](https://img.shields.io/github/license/wild-butterfly/ExileWorth?color=151013)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/wild-butterfly/ExileWorth?style=social)](https://github.com/wild-butterfly/ExileWorth/stargazers)
 
-**ExileWorth is a free, open-source Path of Exile price checker and trade overlay for Mac and Windows, for Path of Exile 1 and Path of Exile 2.** Hover an item in game, press one shortcut, and see what it is worth from live listings on the official trade site.
+[**ExileWorth**](https://wild-butterfly.github.io/ExileWorth/) is a free, open-source item price checker and trade overlay for Path of Exile 1 and Path of Exile 2. Hover an item in your inventory and press **Control + D on Mac** or **Alt + D on Windows** to compare asking prices in your league.
 
 <p align="center">
   <a href="https://wild-butterfly.github.io/ExileWorth/download/mac.html"><b>⬇ Download for Mac</b></a>
   &nbsp;·&nbsp;
   <a href="https://wild-butterfly.github.io/ExileWorth/download/windows.html"><b>⬇ Download for Windows</b></a>
   &nbsp;·&nbsp;
-  <a href="https://wild-butterfly.github.io/ExileWorth/">Website</a>
+  <a href="https://wild-butterfly.github.io/ExileWorth/">ExileWorth website</a>
   &nbsp;·&nbsp;
   <a href="https://wild-butterfly.github.io/ExileWorth/guides/">Guides</a>
 </p>
@@ -49,7 +49,7 @@ Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](
 2. Hover an item and press <kbd>Control</kbd> + <kbd>D</kbd> on Mac or <kbd>Alt</kbd> + <kbd>D</kbd> on Windows.
 3. Read the typical price and the cheapest listings, then tick modifiers to find closer matches.
 
-Guides: [PoE price checking](https://wild-butterfly.github.io/ExileWorth/guides/price-check/) · [PoE 2 price checker](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) · [Price checkers for Mac compared](https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/) · [Troubleshooting](https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/)
+[In-game price check shortcuts](https://wild-butterfly.github.io/ExileWorth/guides/price-check/) · [PoE 2 price checker](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) · [Mac price check example](https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/#one-match) · [Trade whisper example](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/#two-buyers) · [Troubleshooting](https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/)
 
 ## PoE and PoE 2 trade overlay
 

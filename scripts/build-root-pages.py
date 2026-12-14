@@ -37,7 +37,10 @@ def redirect(destination):
 def build(output):
     output.mkdir(parents=True, exist_ok=True)
     (output / ".nojekyll").write_text("")
-    (output / "index.html").write_text(redirect(BASE))
+    # Keep the host-level site name on the root only, separate from legacy redirects.
+    homepage = ROOT / "hosting/github-pages-root/index.html"
+    if output.resolve() != homepage.parent.resolve():
+        (output / "index.html").write_text(homepage.read_text())
     paths = {}
     for element in ET.parse(ROOT / "website/sitemap.xml").findall("{*}url/{*}loc"):
         url = element.text
@@ -61,7 +64,7 @@ if (location.pathname === '/Vaaluation' || location.pathname.startsWith('/Vaalua
 }
 </script></head><body><h1>Page not found</h1><p><a href="https://wild-butterfly.github.io/ExileWorth/">Visit ExileWorth</a>.</p></body></html>
 ''')
-    (output / "robots.txt").write_text("User-agent: *\nAllow: /\n\nSitemap: " + HOST + "sitemap.xml\n")
+    (output / "robots.txt").write_text("User-agent: *\nAllow: /\n\nSitemap: " + HOST + "sitemap.xml\nSitemap: " + BASE + "sitemap.xml\n")
     (output / "sitemap.xml").write_text('''<?xml version="1.0" encoding="UTF-8"?>
 <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <sitemap><loc>https://wild-butterfly.github.io/ExileWorth/sitemap.xml</loc></sitemap>

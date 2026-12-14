@@ -2,3 +2,4 @@ User-agent: *
 Allow: /
 
 Sitemap: https://wild-butterfly.github.io/sitemap.xml
+Sitemap: https://wild-butterfly.github.io/ExileWorth/sitemap.xml

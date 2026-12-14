@@ -97,7 +97,14 @@ def check(root):
         pages[url] = page
     assert len({p.title for p in pages.values()}) == len(pages), "Duplicate titles"
     assert len({p.description for p in pages.values()}) == len(pages), "Duplicate descriptions"
-    listed = [node.text for node in ET.parse(root / "sitemap.xml").findall("{*}url/{*}loc")]
+    sitemap = ET.parse(root / "sitemap.xml")
+    ns = {"s": "http://www.sitemaps.org/schemas/sitemap/0.9",
+          "image": "http://www.google.com/schemas/sitemap-image/1.1"}
+    listed = [node.text for node in sitemap.findall("s:url/s:loc", ns)]
+    for image in sitemap.findall("s:url/image:image/image:loc", ns):
+        assert image.text.startswith(BASE + "assets/"), f"Unexpected image URL: {image.text}"
+        assert (root / image.text.removeprefix(BASE)).is_file(), f"Missing sitemap image: {image.text}"
+    assert "Sitemap: " + BASE + "sitemap.xml" in (root / "robots.txt").read_text().splitlines()
     assert len(listed) == len(set(listed)), "Duplicate sitemap URLs"
     assert set(listed) == set(pages), "Sitemap must contain every canonical HTML page"
     assert set((root / "sitemap.txt").read_text().splitlines()) == set(listed), "Text/XML sitemaps differ"
