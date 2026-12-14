@@ -488,6 +488,7 @@ internal sealed class DesktopPages : IDisposable
             var available = Updates.Available;
             updateNow.Visible = available is not null;
             updateNow.Text = available is null ? "Update now" : $"Update to {available.Version}";
+            updateNow.AccessibleName = updateNow.Text;
             updateNow.Enabled = !Updates.Installing;
             checkNow.Enabled = !Updates.Checking && !Updates.Installing;
         }
