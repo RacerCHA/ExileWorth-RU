@@ -73,7 +73,7 @@ _The Trades screenshot shows a simulated whisper._
 | **Trades**           | A buyer's whisper opens the Trades panel in game, and it stays open (through clicks and boss fights) until you close it. Invite, trade, thank or reply with a click. Edit quick replies in Settings. |
 | **Currency**         | Browse every Currency Exchange item with prices from GGG's completed trades, any currency as the unit, 24-hour volume, categories, search and sparklines.                                            |
 | **Currency history** | Open an item chart to inspect 24-hour, 7-day or 30-day completed-trade history.                                                                                                                      |
-| **Updates**          | ExileWorth checks for a new version every hour and installs it with one click, from the app or the in-game panel.                                                                                    |
+| **Updates**          | Windows checks on startup, on reopen and every 15 minutes. Choose **Update now** in the app or the in-game panel.                                                                                    |
 
 ## First launch
 
@@ -85,7 +85,7 @@ _The Trades screenshot shows a simulated whisper._
 
 ### Does ExileWorth support Path of Exile 2 on Mac and Windows?
 
-Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.36, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
+Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.37, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
 
 ### Where do ExileWorth's item prices come from?
 
@@ -97,7 +97,7 @@ Check the game and league before retrying. For example, a Harlequin Mask belongs
 
 ### How do I update ExileWorth?
 
-You don't need to download it again. ExileWorth checks for a new version when it opens and every hour, then shows it in the app and in the in-game panel. Click **Update now** and it installs in place, keeps your settings and restarts.
+You don't need to download it again. With automatic checks enabled, Windows checks on startup, when reopened from the tray and every 15 minutes. Mac checks on its own schedule. Both show an available update in the app and in the in-game panel. Click **Update now** and it installs in place, keeps your settings and restarts.
 
 - **Windows (from 0.1.29):** the update is checked against the SHA-256 checksum GitHub publishes. If any file cannot be replaced, ExileWorth puts the old files back and keeps running.
 - **Mac (from 0.1.16):** updates use [Sparkle](https://sparkle-project.org), the standard Mac updater. Every update is notarized by Apple and signed with ExileWorth's update key, and scheduled checks never pop up over the game.

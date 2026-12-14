@@ -1044,6 +1044,7 @@ internal sealed class PriceWindow : Form
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         BringToFront();
         Activate();
+        _ = pages.Updates.CheckAsync(manual: false);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)

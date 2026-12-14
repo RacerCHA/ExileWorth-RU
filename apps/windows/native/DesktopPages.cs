@@ -509,7 +509,7 @@ internal sealed class DesktopPages : IDisposable
             "against the checksum GitHub publishes, replaces its own files, and restarts. Your settings stay.",
             updateText, Ui.Row(updateNow, checkNow, releaseNotes),
             SwitchRow(autoCheck, "Check for updates automatically",
-                "Asks GitHub for the newest Windows release when ExileWorth starts and every hour, and tells you when one is ready. No account or personal data is sent.")));
+                "Asks GitHub for the newest Windows release on startup, when reopened from the tray and every 15 minutes, and tells you when one is ready. No account or personal data is sent.")));
 
         // Data.
         var folder = new FlatButton(ButtonKind.Secondary, "Open settings folder");

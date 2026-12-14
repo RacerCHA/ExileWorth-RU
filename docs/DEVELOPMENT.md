@@ -76,8 +76,8 @@ xcodebuild -workspace Vaaluation.xcworkspace -scheme Vaaluation-macOS \
 
 ## Releases and updates
 
-Windows and Mac have separate version lines and tags: `v0.1.36` (Windows,
-asset `ExileWorth-0.1.36-Windows-x64.zip`) and `v0.1.22-macos` (Mac, asset
+Windows and Mac have separate version lines and tags: `v0.1.37` (Windows,
+asset `ExileWorth-0.1.37-Windows-x64.zip`) and `v0.1.22-macos` (Mac, asset
 `ExileWorth-0.1.22-macOS.zip`). The apps rely on these names to find their own
 updates (`packages/updates`), so keep them exactly.
 

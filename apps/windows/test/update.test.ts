@@ -49,6 +49,33 @@ describe('Windows update check', () => {
     expect(again).toMatchObject({ updateAvailable: true, fromCache: true });
   });
 
+  it('revalidates a recent no-update result without bypassing the one-minute limit', async () => {
+    const path = await cacheFile();
+    let calls = 0;
+    const fetch: UpdateFetch = async () => {
+      calls++;
+      return {
+        status: 200,
+        headers: { get: () => null },
+        json: async () => (calls === 1 ? releases.slice(1) : releases),
+      };
+    };
+    const now = Date.now();
+    expect((await checkUpdate('0.1.27', path, true, fetch, now)).updateAvailable).toBe(
+      false,
+    );
+    expect((await checkUpdate('0.1.27', path, true, fetch, now + 30000)).fromCache).toBe(
+      true,
+    );
+    expect(
+      await checkUpdate('0.1.27', path, true, fetch, now + 15 * 60000),
+    ).toMatchObject({
+      updateAvailable: true,
+      latest: { version: '0.1.28' },
+    });
+    expect(calls).toBe(2);
+  });
+
   it('answers offline without an error', async () => {
     const status = await checkUpdate('0.1.28', await cacheFile(), true, async () => {
       throw new TypeError('fetch failed');

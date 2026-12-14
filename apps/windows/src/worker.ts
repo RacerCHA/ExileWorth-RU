@@ -34,7 +34,7 @@ function tradeClient(game: Game) {
   return new TradeClient({
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
-    userAgent: 'ExileWorth/0.1.36 (+https://github.com/wild-butterfly/ExileWorth)',
+    userAgent: 'ExileWorth/0.1.37 (+https://github.com/wild-butterfly/ExileWorth)',
     game,
   });
 }
@@ -56,7 +56,7 @@ const gameOf = (game: unknown): Game => (isGame(game) ? game : 'poe1');
 const engineFor = (game: unknown) => engines[gameOf(game)];
 const historyClient = (game: Game) =>
   new CurrencyHistoryClient({
-    userAgent: 'ExileWorth/0.1.36 (+https://github.com/wild-butterfly/ExileWorth)',
+    userAgent: 'ExileWorth/0.1.37 (+https://github.com/wild-butterfly/ExileWorth)',
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
     game,
@@ -73,7 +73,7 @@ function marketCatalog(game: Game): Promise<MarketCatalog> {
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(20_000) }),
-      'ExileWorth/0.1.36 (+https://github.com/wild-butterfly/ExileWorth)',
+      'ExileWorth/0.1.37 (+https://github.com/wild-butterfly/ExileWorth)',
       clients[game].getStaticData(),
       game,
     ).catch((error: unknown) => {
@@ -145,6 +145,7 @@ async function run() {
         status?: unknown;
         currentVersion?: unknown;
         manual?: unknown;
+        refresh?: unknown;
         cachePath?: unknown;
       };
       if (request.action === 'watch') {
@@ -182,7 +183,7 @@ async function run() {
             result: await checkUpdate(
               request.currentVersion,
               request.cachePath,
-              request.manual === true,
+              request.manual === true || request.refresh === true,
             ),
           }) + '\n',
         );

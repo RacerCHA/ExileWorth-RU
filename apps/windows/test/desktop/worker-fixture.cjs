@@ -18,23 +18,24 @@ lines.on('line', (line) => {
   // banner, except in the update test (EXILEWORTH_TEST_UPDATE), which offers
   // a newer release to check the banner appears.
   if (request.action === 'update') {
-    const offered = process.env.EXILEWORTH_TEST_UPDATE
-      ? {
-          platform: 'windows',
-          version: '9.9.9',
-          tag: 'v9.9.9',
-          name: 'ExileWorth 9.9.9',
-          pageUrl: 'https://github.com/wild-butterfly/ExileWorth/releases/tag/v9.9.9',
-          publishedAt: '2026-12-11T00:00:00Z',
-          notes: 'Test release.',
-          download: {
-            name: 'ExileWorth-9.9.9-Windows-x64.zip',
-            url: 'https://github.com/wild-butterfly/ExileWorth/releases/download/v9.9.9/ExileWorth-9.9.9-Windows-x64.zip',
-            size: 1,
-            sha256: null,
-          },
-        }
-      : null;
+    const offered =
+      process.env.EXILEWORTH_TEST_UPDATE && (request.refresh || request.manual)
+        ? {
+            platform: 'windows',
+            version: '9.9.9',
+            tag: 'v9.9.9',
+            name: 'ExileWorth 9.9.9',
+            pageUrl: 'https://github.com/wild-butterfly/ExileWorth/releases/tag/v9.9.9',
+            publishedAt: '2026-12-11T00:00:00Z',
+            notes: 'Test release.',
+            download: {
+              name: 'ExileWorth-9.9.9-Windows-x64.zip',
+              url: 'https://github.com/wild-butterfly/ExileWorth/releases/download/v9.9.9/ExileWorth-9.9.9-Windows-x64.zip',
+              size: 1,
+              sha256: null,
+            },
+          }
+        : null;
     console.log(
       JSON.stringify({
         result: {

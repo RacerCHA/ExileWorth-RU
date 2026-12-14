@@ -41,7 +41,7 @@ async function writeCache(path: string, cache: UpdateCache) {
 export async function checkUpdate(
   currentVersion: unknown,
   cachePath: unknown,
-  manual: boolean,
+  refresh: boolean,
   fetch: UpdateFetch = realFetch,
   now?: number,
 ): Promise<UpdateStatus> {
@@ -55,7 +55,7 @@ export async function checkUpdate(
     fetch,
     userAgent: USER_AGENT,
     cache: await readCache(cachePath),
-    manual,
+    manual: refresh,
     ...(now === undefined ? {} : { now }),
   });
   await writeCache(cachePath, cache);

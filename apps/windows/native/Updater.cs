@@ -16,8 +16,8 @@ internal record UpdateStatus(string CurrentVersion, AvailableRelease? Latest, bo
 /// Finds new Windows releases and installs them.
 ///
 /// Checking: the worker asks GitHub's releases API for the newest Windows
-/// release (tags like v0.1.28), at most every six hours, with an ETag and a
-/// back-off saved between launches. A user's "Check now" may ask once a minute.
+/// release on startup, on reopen and every 15 minutes. The worker enforces
+/// a one-minute minimum and persists GitHub's ETag and back-off across launches.
 ///
 /// Installing: the portable ZIP cannot replace itself while it runs, so the
 /// new version installs itself. This app downloads the release ZIP, checks its
@@ -63,8 +63,8 @@ internal sealed class UpdateService : IDisposable
 
     private readonly Worker worker;
     private readonly Func<bool> automatic;
-    private readonly System.Windows.Forms.Timer timer = new() { Interval = 60 * 60 * 1000 };
-    private readonly System.Windows.Forms.Timer firstCheck = new() { Interval = 8000 };
+    private readonly System.Windows.Forms.Timer timer = new() { Interval = 15 * 60 * 1000 };
+    private readonly System.Windows.Forms.Timer firstCheck = new() { Interval = 3000 };
     private bool checking;
 
     public UpdateStatus? Status { get; private set; }
@@ -84,7 +84,6 @@ internal sealed class UpdateService : IDisposable
         this.automatic = automatic;
         // The first check waits until the window and the price-check worker are up.
         firstCheck.Tick += async (_, _) => { firstCheck.Stop(); await CheckAsync(manual: false); };
-        // Hourly ticks are cheap: the worker answers from its cache until six hours have passed.
         timer.Tick += async (_, _) => await CheckAsync(manual: false);
     }
 
@@ -103,7 +102,9 @@ internal sealed class UpdateService : IDisposable
         {
             Status = await worker.SendAsync<UpdateStatus>(new
             {
-                action = "update", currentVersion = Program.Version, manual, cachePath = CachePath,
+                // The desktop timer owns the schedule. Revalidate even if the shared
+                // updater still has a cached "up to date" result from hours ago.
+                action = "update", currentVersion = Program.Version, manual, refresh = true, cachePath = CachePath,
             }, TimeSpan.FromSeconds(30));
         }
         catch (Exception error) when (error is TradeException or IOException or TimeoutException or System.Text.Json.JsonException
@@ -125,7 +126,7 @@ internal sealed class UpdateService : IDisposable
     {
         if (Installing) return Progress ?? "Installing the update…";
         if (checking) return "Checking for updates…";
-        if (Status is null) return automatic() ? "Checks GitHub for new versions a few times a day." : "Automatic checks are off.";
+        if (Status is null) return automatic() ? "Checks GitHub on startup, on reopen and every 15 minutes." : "Automatic checks are off.";
         string checkedText = Status.CheckedAt is double at
             ? $" Last checked {DateTimeOffset.FromUnixTimeMilliseconds((long)at).LocalDateTime:g}."
             : "";
