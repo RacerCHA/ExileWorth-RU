@@ -10,15 +10,15 @@ internal sealed class GameHotkey : IDisposable
     private readonly nint window;
     private readonly WinEvent callback;
     private readonly nint hook;
-    private readonly Action<bool> focusChanged;
+    private readonly Action<nint> focusChanged;
     private readonly System.Windows.Forms.Timer focusCheck;
     private bool registered;
     // Keep the last failure visible when the player switches back to Settings.
     public int RegistrationError { get; private set; }
     private Shortcut shortcut;
-    private bool gameActive;
+    private nint activeGame;
 
-    public GameHotkey(nint window, Shortcut shortcut, Action<bool> focusChanged)
+    public GameHotkey(nint window, Shortcut shortcut, Action<nint> focusChanged)
     {
         this.window = window;
         this.shortcut = shortcut;
@@ -34,11 +34,13 @@ internal sealed class GameHotkey : IDisposable
 
     private void Sync()
     {
-        bool eligible = ForegroundGame() != 0;
-        if (gameActive != eligible)
+        nint front = ForegroundGame();
+        bool eligible = front != 0;
+        // A direct switch between two running games never loses eligibility.
+        if (activeGame != front)
         {
-            gameActive = eligible;
-            focusChanged(eligible);
+            activeGame = front;
+            focusChanged(front);
         }
         if (eligible && !registered)
         {
@@ -94,13 +96,29 @@ internal sealed class GameHotkey : IDisposable
         return LogBeside(process);
     }
 
-    /// <summary>
-    /// "poe2" when a log sits in a Path of Exile 2 install (the "Path of Exile 2" folder that Steam and the
-    /// standalone client both use), else "poe1". The two games ship the same executable names, so the folder
-    /// tells them apart.
-    /// </summary>
-    public static string GameOfLog(string path) =>
-        path.Replace('/', '\\').Contains("\\Path of Exile 2\\", StringComparison.OrdinalIgnoreCase) ? "poe2" : "poe1";
+    // Both Steam clients can be PathOfExileSteam.exe. Only follow a known
+    // install directory; a custom, ambiguous path keeps the manual choice.
+    private static string? InstallGame(string path)
+    {
+        foreach (var part in path.Split('\\', '/').Reverse())
+        {
+            switch (part.Replace(" ", "").ToLowerInvariant())
+            {
+                case "pathofexile2": case "poe2": return "poe2";
+                case "pathofexile": case "poe1": return "poe1";
+            }
+        }
+        return null;
+    }
+
+    public static string GameOfLog(string path) => InstallGame(path) ?? "poe1";
+
+    public static string? DetectGame(nint window)
+    {
+        try { return ClientLog(window) is { } path ? InstallGame(path) : null; }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException
+            or System.ComponentModel.Win32Exception) { return null; }
+    }
 
     /// <summary>Finds Client.txt of a running game process, for the desktop window; with a game, only that game's.</summary>
     public static string? FindClientLog(string? game = null)

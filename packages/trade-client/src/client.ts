@@ -76,6 +76,18 @@ export class TradeClient {
   private readonly exchangePolicy: RateLimitPolicy;
   private readonly dataPolicy: RateLimitPolicy;
   private cooldownUntil = 0;
+  private lastRequest = -Infinity;
+
+  // Slow background work leaves spare search and fetch capacity for shortcuts.
+  backgroundDelayMs(): number {
+    return Math.max(
+      0,
+      this.cooldownUntil - this.now(),
+      this.lastRequest + 15000 - this.now(),
+      this.searchPolicy.retryAfterMs(2),
+      this.fetchPolicy.retryAfterMs(2),
+    );
+  }
   private readonly cache = new Map<string, CacheEntry>();
   private statIndex: StatIndex | null = null;
   private baseTypeIndex: BaseTypeIndex | null = null;
@@ -139,6 +151,7 @@ export class TradeClient {
       }
     }
 
+    this.lastRequest = this.now();
     let response;
     try {
       response = await this.options.fetch(url, {

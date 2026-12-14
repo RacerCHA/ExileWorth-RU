@@ -9,6 +9,11 @@ internal static class Program
     private static void Main(string[] args)
     {
         ApplicationConfiguration.Initialize();
+        if (args is ["--focus-fixture"])
+        {
+            Application.Run(new Form { Text = "Game focus fixture" });
+            return;
+        }
         VerifyShortcutDefaults();
         if (args.Length >= 3 && args[0] == "--capture")
         {
@@ -224,6 +229,28 @@ internal static class Program
                 }
 
                 if (!exchangeCapture && !sellersCapture) {
+                await Until(() => FindButton(desktop, "+ Add item")?.Current.IsEnabled == true, "Home watchlist");
+                InvokeButton(desktop, "PoE 2");
+                await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null, "PoE 2 Home league");
+                InvokeButton(desktop, "Price Check");
+                await Until(() => FindButton(desktop, "Sellers: Instant Buyout") != null, "Home to PoE 2 Price Check");
+                InvokeButton(desktop, "Path of Exile 1");
+                await Until(() => FindButton(desktop, "Trade league")?.Current.IsEnabled == true &&
+                    FindButton(desktop, "Sellers: Instant Buyout and In Person") != null, "Price Check switch");
+                InvokeButton(desktop, "Settings");
+                await Until(() => FindButton(desktop, "Covens") != null, "Price Check to PoE 1 Settings");
+                InvokeButton(desktop, "Path of Exile 2");
+                await Until(() => FindButton(desktop, "Conquerors of Wraeclast") != null, "PoE 2 Settings league");
+                InvokeButton(desktop, "Trades");
+                await Until(() => HasLabel(desktop, "Trades · Path of Exile 2 · Conquerors of Wraeclast"), "Settings to Trades");
+                InvokeButton(desktop, "Home");
+                await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null, "Settings to Home");
+                await VerifyForegroundSwitches(desktop, args[0]);
+                InvokeButton(desktop, "Currency");
+                await Until(() => HasLabel(desktop, "Currency · Path of Exile 1"), "automatic switch to Currency");
+                InvokeButton(desktop, "Home");
+                await Until(() => FindButton(desktop, "Covens ▾") != null, "PoE 1 Home league");
+                Console.WriteLine("PASS: Home opens with a watchlist and follows both games.");
                 InvokeButton(desktop, "Settings");
                 InvokeButton(desktop, "+ Add reply");
                 await Until(() => FindButton(desktop, "Remove reply 4") is not null, "added reply in Settings");
@@ -231,6 +258,8 @@ internal static class Program
                 await Until(() => FindButton(desktop, "Remove reply 4") is null, "removed reply in Settings");
                 InvokeButton(desktop, "Price Check");
                 }
+
+                if (exchangeCapture || sellersCapture) InvokeButton(desktop, "Price Check");
 
                 // Close-to-tray must keep the shortcut registered. Right after startup the
                 // window can still be busy, so a close that was not handled is sent again.
@@ -380,10 +409,28 @@ internal static class Program
                 await Until(() => FindButton(overlay, "Search")?.Current.IsEnabled == true, "cooldown expiry");
                 Assert(copies == 4, "Reopening the countdown copied a new item.");
                 SendChord(Keys.D);
-                await Until(() => copies == 5 && FindButton(overlay, "Trade site")?.Current.IsEnabled == true,
+                await Until(() => copies == 5 && IsWindowVisible(overlay) && FindButton(overlay, "Trade site")?.Current.IsEnabled == true,
                     "normal lookup after cooldown");
                 Console.WriteLine("PASS: shortcut showed cooldown and recovered without an extra copy.");
                 Console.WriteLine("PASS: compact overlay kept game focus and hid after switching away.");
+                var switchBounds = FindButton(overlay, "Path of Exile 2")!.Current.BoundingRectangle;
+                Click(new Point((int)(switchBounds.Left + switchBounds.Width / 2),
+                    (int)(switchBounds.Top + switchBounds.Height / 2)));
+                await Until(() => IsWindowVisible(overlay) && FindButton(overlay, "Sellers: Instant Buyout") != null,
+                    "visible PoE 2 overlay after clicking its selector");
+                await Until(() => FindButton(overlay, "Path of Exile 2")?.Current.IsEnabled == true,
+                    "PoE 2 league loaded");
+                Assert(FindButton(overlay, "Trade site")?.Current.IsEnabled == false &&
+                    FindButton(overlay, "Search")?.Current.IsEnabled == false, "Previous game's item still active.");
+                Assert(GetForegroundWindow() == game.Handle, "Game switch stole focus.");
+                InvokeButton(overlay, "Hide overlay");
+                Foreground(desktop);
+                await Until(() => FindButton(desktop, "Sellers: Instant Buyout") != null, "overlay to desktop Price Check");
+                InvokeButton(desktop, "Home");
+                await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null, "overlay to Home");
+                InvokeButton(desktop, "PoE 1");
+                await Until(() => FindButton(desktop, "Covens ▾") != null, "restore PoE 1");
+                Console.WriteLine("PASS: overlay selection updates the desktop and clears the previous item.");
             }
             catch (Exception error)
             {
@@ -436,9 +483,20 @@ internal static class Program
             await Task.Delay(500);
             CaptureOverlay(desktop, path);
             Console.WriteLine($"PASS: update banner shown on launch; captured to {path}.");
+            foreach (var page in new[] { "Home", "Price Check" })
+            {
+                InvokeButton(desktop, page);
+                await Until(() => FindButton(desktop, "Update now") is not null &&
+                    HasLabel(desktop, "ExileWorth 9.9.9 is available"), $"banner on {page}");
+            }
             InvokeButton(desktop, "Later");
             await Until(() => FindButton(desktop, "Update now") is null, "banner hidden after Later");
             Console.WriteLine("PASS: Later hid the update banner.");
+            InvokeButton(desktop, "Settings");
+            await Until(() => FindButton(desktop, "Update to 9.9.9") is not null, "Settings update action");
+            InvokeButton(desktop, "Check now");
+            await Until(() => FindButton(desktop, "Update now") is not null, "manual check restores dismissed offer");
+            Console.WriteLine("PASS: Update offered on Home, Price Check and after Check now in Settings.");
             return 0;
         }
         catch (Exception error)
@@ -470,10 +528,40 @@ internal static class Program
             Console.WriteLine($"Captured {exe} to {path}.");
             if (pages.Length > 0)
             {
-                // Open Currency from the sidebar (third row) and capture the market table.
-                var currency = new WindowPoint { X = 107, Y = 171 };
-                ClientToScreen(desktop, ref currency);
-                Click(new Point(currency.X, currency.Y));
+                // Only the branch capture runs with our current fixture worker.
+                // Exercise the real editor without making any live trade requests.
+                if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+                {
+                    InvokeButton(desktop, "PoE 2");
+                    await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null, "PoE 2 Home");
+                    // InvokePattern blocks until a modal dialog closes. Click as a user would.
+                    var add = FindButton(desktop, "+ Add item")!.Current.BoundingRectangle;
+                    Click(new Point((int)(add.Left + add.Width / 2), (int)(add.Top + add.Height / 2)));
+                    nint dialog = 0;
+                    await Until(() => (dialog = FindAppWindow(app.Id, desktop)) != 0 &&
+                        FindButton(dialog, "Check price") != null, "Watchlist editor");
+                    var input = AutomationElement.FromHandle(dialog).FindFirst(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
+                    ((ValuePattern)input.GetCurrentPattern(ValuePattern.Pattern)).SetValue(
+                        "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sIFixture");
+                    InvokeButton(dialog, "Check price");
+                    await Until(() => FindButton(dialog, "Save") != null, "watch price preview");
+                    InvokeButton(dialog, "Save");
+                    await Until(() => FindButton(desktop, "Edit") != null, "watchlist row");
+                    InvokeButton(desktop, "Sellers: Both");
+                    await Task.Delay(300);
+                    SendKey(Keys.Down, 0); SendKey(Keys.Down, 2);
+                    SendKey(Keys.Enter, 0); SendKey(Keys.Enter, 2);
+                    await Until(() => FindButton(desktop, "Sellers: Instant") != null, "watchlist seller dropdown");
+                    await Until(() => AutomationElement.FromHandle(desktop).FindFirst(TreeScope.Descendants,
+                        new PropertyCondition(AutomationElement.NameProperty, "155 divine")) != null, "Instant watchlist price");
+                    await Task.Delay(400);
+                    CaptureOverlay(desktop, Path.Combine(Path.GetDirectoryName(path)!, "watchlist.png"));
+                    InvokeButton(desktop, "PoE 1");
+                    await Until(() => FindButton(desktop, "Covens ▾") != null &&
+                        FindButton(desktop, "Edit") == null, "separate PoE 1 watchlist");
+                }
+                InvokeButton(desktop, "Currency");
                 await Task.Delay(3000);
                 CaptureOverlay(desktop, pages[0]);
                 Console.WriteLine($"Captured the Currency page to {pages[0]}.");
@@ -603,6 +691,61 @@ internal static class Program
         AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants, new AndCondition(
             new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
             new PropertyCondition(AutomationElement.NameProperty, name)));
+
+    private static bool HasLabel(nint window, string text) =>
+        AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.NameProperty, text)) != null;
+
+    private static async Task VerifyForegroundSwitches(nint desktop, string executable)
+    {
+        // Same executable name for both installations. Close each client before
+        // launching the next one, with the desktop still on the Home page.
+        foreach (int version in new[] { 1, 2, 1 })
+        {
+            string folder = Path.Combine(AppContext.BaseDirectory, version == 1 ? "Path of Exile" : "Path of Exile 2");
+            Directory.CreateDirectory(folder);
+            foreach (string file in Directory.GetFiles(AppContext.BaseDirectory, "PathOfExile_x64.*"))
+                File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), true);
+            string league = version == 1 ? "Covens" : "Conquerors of Wraeclast";
+            using var client = Process.Start(Path.Combine(folder, "PathOfExile_x64.exe"), "--focus-fixture")!;
+            try
+            {
+                await Until(() => FindAppWindow(client.Id) != 0, "game fixture launch");
+                var handle = FindAppWindow(client.Id);
+                Foreground(handle);
+                await Until(() => GetForegroundWindow() == handle &&
+                    FindButton(desktop, league + " ▾") != null, $"automatic PoE {version} selection");
+                if (version == 2)
+                {
+                    PostMessageW(desktop, 0x0112, 0xF060, 0);
+                    await Until(() => !IsWindowVisible(desktop), "hide to tray during PoE 2");
+                }
+                PostMessageW(handle, 0x0010, 0, 0);
+                await Until(() => client.HasExited, "game fixture exit");
+                if (version == 2)
+                {
+                    using var background = Process.Start(executable, "--tray --with-game")!;
+                    await Until(() => background.HasExited, "silent Steam launch");
+                    Assert(!IsWindowVisible(desktop), "Steam launch opened the desktop.");
+                }
+                else
+                {
+                    Assert(IsWindowVisible(desktop), "Game exit hid the visible desktop.");
+                    ShowWindow(desktop, 6);
+                    await Until(() => IsIconic(desktop), "minimize after PoE 1");
+                }
+                using var launcher = Process.Start(executable)!;
+                await Until(() => launcher.HasExited && IsWindowVisible(desktop) && !IsIconic(desktop),
+                    $"restore original desktop after PoE {version} exit");
+                Foreground(desktop);
+                await Until(() => GetForegroundWindow() == desktop && FindButton(desktop, league + " ▾") != null,
+                    "keep the last game when no client is active");
+            }
+            finally { if (!client.HasExited) client.Kill(); }
+        }
+        Console.WriteLine("PASS: Relaunch restored the original tray and minimized windows after game exits.");
+        Console.WriteLine("PASS: Windows foreground detection followed PoE 1 → PoE 2 → PoE 1 across client exits.");
+    }
 
     private static void VerifyOverlayHeader(nint overlay, string game)
     {
@@ -736,6 +879,7 @@ internal static class Program
     private delegate bool WindowCallback(nint window, nint data);
     [DllImport("user32.dll")] private static extern bool EnumWindows(WindowCallback callback, nint data);
     [DllImport("user32.dll")] private static extern bool PostMessageW(nint window, uint message, nint wParam, nint lParam);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
     [DllImport("user32.dll")] private static extern bool ShowWindow(nint window, int command);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();

@@ -20,6 +20,11 @@ internal sealed class DesktopPages : IDisposable
     private readonly MarketPage market;
 
     // Trades.
+    public event Action<string, bool, bool> Handled
+    {
+        add => trades.Handled += value;
+        remove => trades.Handled -= value;
+    }
     private readonly TradeView trades = new(compact: false) { Dock = DockStyle.Fill };
     private readonly Label tradeStatus = Ui.Label("", WindowTheme.Sans(9f), WindowTheme.Dim);
     private bool loadingTrades;
@@ -382,7 +387,7 @@ internal sealed class DesktopPages : IDisposable
             gameChips.Controls.Add(chip);
         }
         stack.Add(Ui.Section("Game",
-            "Every page follows this choice: price checks, the trade site, Currency and Trades. The two games never share data, and each remembers its own league and sellers below.",
+            "All pages follow the game you bring to the front. You can also switch here. Each game remembers its own league and sellers.",
             gameChips));
 
         // Sellers, for the chosen game.

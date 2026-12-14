@@ -618,6 +618,20 @@ describe('pricing', () => {
 describe('base type resolution', () => {
   const index = new BaseTypeIndex(parseItemCatalog(fixture('items-response.json')));
 
+  it('searches Harlequin Mask in PoE 1 and explains a PoE 2 mismatch', () => {
+    const parsed = parseItemText(
+      'Item Class: Helmets\nRarity: Rare\nDoom Crown\nHarlequin Mask\n--------\nItem Level: 68',
+    );
+    if (!parsed.ok) throw new Error('fixture failed to parse');
+    const baseTypes = new BaseTypeIndex([{ entries: [{ type: 'Harlequin Mask' }] }]);
+    expect(buildQuery(parsed.item, [], { game: 'poe1', baseTypes }).query.type).toBe(
+      'Harlequin Mask',
+    );
+    expect(() => buildQuery(parsed.item, [], { game: 'poe2', baseTypes: index })).toThrow(
+      /Harlequin Mask.*PoE 2.*game selector/,
+    );
+  });
+
   it('loads base types from the official catalog', () => {
     expect(index.size).toBeGreaterThan(0);
     expect(index.isKnown('Greater Mana Flask')).toBe(true);

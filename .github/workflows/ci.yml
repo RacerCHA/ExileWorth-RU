@@ -95,6 +95,7 @@ jobs:
             & "$appDir/node.exe" "$appDir/worker.cjs" | ConvertFrom-Json
           if ($LASTEXITCODE -ne 0 -or -not $reply.error) { throw 'Worker did not respond' }
           # Use deterministic trade results in the isolated desktop test only.
+          Copy-Item apps/windows/test/desktop/market-fixture.json "$appDir/market-fixture.json"
           Copy-Item apps/windows/test/desktop/worker-fixture.cjs "$appDir/worker.cjs"
           dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -- "$appDir/ExileWorth.exe" "$PWD/dist/windows-overlay.png" "$PWD/dist/windows-desktop.png"
           if ($LASTEXITCODE -ne 0) { throw 'Windows shortcut or overlay test failed' }

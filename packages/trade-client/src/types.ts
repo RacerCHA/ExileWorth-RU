@@ -57,6 +57,7 @@ export interface Listing {
 }
 
 export interface FetchResultItem {
+  readonly icon?: string;
   readonly name?: string;
   readonly typeLine?: string;
   readonly baseType?: string;

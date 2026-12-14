@@ -114,3 +114,12 @@ export type {
   MarketSnapshot,
 } from './market';
 export type { Market } from './history';
+export {
+  firstAsk,
+  tradeLink,
+  itemIcon,
+  refreshable,
+  atTarget,
+  lookupWatch,
+  type WatchItem,
+} from './watch';

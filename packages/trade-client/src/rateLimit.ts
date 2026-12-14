@@ -83,13 +83,13 @@ export class RateLimitPolicy {
    * Milliseconds the caller must wait before the next request is safe.
    * Zero means send now.
    */
-  retryAfterMs(): number {
+  retryAfterMs(reserve = 0): number {
     const now = this.now();
     let waitMs = Math.max(0, this.blockedUntil - now);
     for (const rule of this.rules) {
       const entry = this.state.find((s) => s.periodSeconds === rule.periodSeconds);
       if (entry === undefined) continue;
-      if (entry.hits >= rule.maxHits) {
+      if (entry.hits + reserve >= rule.maxHits) {
         // The window rolls forward from when the state was reported.
         const windowEnds = this.lastUpdated + rule.periodSeconds * 1000;
         if (windowEnds > now) waitMs = Math.max(waitMs, windowEnds - now);

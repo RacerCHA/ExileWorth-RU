@@ -344,13 +344,13 @@ export interface QueryOptions {
  * no catalog is loaded, and throws when the catalog is loaded but recognizes
  * nothing — better a clear message than an HTTP 400 from the API.
  */
-function resolveType(rawType: string, baseTypes: BaseTypeIndex | undefined): string {
+function resolveType(rawType: string, { baseTypes, game }: QueryOptions): string {
   if (baseTypes === undefined) return rawType;
   const resolved = baseTypes.resolve(rawType);
   if (resolved !== null) return resolved;
   throw new TradeError(
     'not_searchable',
-    `"${rawType}" is not a base type the trade site recognizes.`,
+    `"${rawType}" is not a base type in ${game === 'poe2' ? 'PoE 2' : 'PoE 1'}. Check the game selector and try again.`,
   );
 }
 
@@ -429,7 +429,7 @@ export function buildQuery(
 
     case 'map':
       return {
-        query: { ...base, type: resolveType(item.baseType, baseTypes) },
+        query: { ...base, type: resolveType(item.baseType, options) },
         sort: { price: 'asc' },
       };
 
@@ -440,7 +440,7 @@ export function buildQuery(
           query: {
             ...base,
             ...(item.identified ? { name: item.name } : {}),
-            type: resolveType(item.baseType, baseTypes),
+            type: resolveType(item.baseType, options),
           },
           sort: { price: 'asc' },
         };
@@ -453,7 +453,7 @@ export function buildQuery(
           sort: { price: 'asc' },
         };
       return {
-        query: { ...base, type: resolveType(item.baseType, baseTypes) },
+        query: { ...base, type: resolveType(item.baseType, options) },
         sort: { price: 'asc' },
       };
     }

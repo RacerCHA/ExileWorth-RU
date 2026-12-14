@@ -9,6 +9,11 @@ internal static class Program
     /// <summary>Passed by the Steam launch option (Settings → Startup) together with <c>--tray</c>.</summary>
     public const string WithGameArgument = "--with-game";
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(int processId);
+
+    private static string RevealEvent(int pid) => $@"Local\ExileWorth.Reveal.{Version}.{pid}";
+
     [STAThread]
     private static void Main(string[] args)
     {
@@ -27,13 +32,15 @@ internal static class Program
             return;
         }
 
+        // Create before taking the lock so a second click during startup is queued.
+        using var reveal = new EventWaitHandle(false, EventResetMode.AutoReset, RevealEvent(Environment.ProcessId));
         using var singleInstance = new Mutex(true, "Local\\Vaaluation.Windows", out bool first);
         // Steam's launch option starts ExileWorth with every Play: when it is already open, step aside
         // silently instead of showing a dialog in front of the game.
-        if (!first && args.Contains(WithGameArgument)) return;
+        if (!first && (args.Contains(WithGameArgument) || args.Contains("--tray"))) return;
         if (!first && !ReplaceOlderInstance(singleInstance)) return;
         ApplicationConfiguration.Initialize();
-        Application.Run(new PriceWindow());
+        Application.Run(new PriceWindow(reveal));
     }
 
     /// <summary>
@@ -44,13 +51,25 @@ internal static class Program
     private static bool ReplaceOlderInstance(Mutex singleInstance)
     {
         using var current = Process.GetCurrentProcess();
-        var running = Process.GetProcessesByName(current.ProcessName).Where(process => process.Id != current.Id).ToArray();
+        var running = Process.GetProcessesByName(current.ProcessName).Where(process => process.Id != current.Id && process.SessionId == current.SessionId).ToArray();
         try
         {
+            // Only the same build can answer this request. Keep the replacement
+            // prompt below when the user has downloaded a different version.
+            foreach (var process in running)
+            {
+                if (!EventWaitHandle.TryOpenExisting(RevealEvent(process.Id), out var request)) continue;
+                using (request)
+                {
+                    AllowSetForegroundWindow(process.Id);
+                    request.Set();
+                }
+                return false;
+            }
             string? other = running.Select(VersionOf).FirstOrDefault(version => version is not null);
             if (other is null || other == Version)
             {
-                MessageBox.Show("ExileWorth is already running. Open it from the system tray.", "ExileWorth");
+                MessageBox.Show("Click ^ beside the Windows clock, right-click ExileWorth and choose Open ExileWorth.", "ExileWorth");
                 return false;
             }
             var answer = MessageBox.Show(
@@ -87,7 +106,7 @@ internal static class Program
 internal static class SidebarRender
 {
     private static readonly (string Label, string Glyph)[] Rows =
-        [("Price Check", "search"), ("Trades", "trades"), ("Currency", "currency"), ("Settings", "settings")];
+        [("Home", "home"), ("Price Check", "search"), ("Trades", "trades"), ("Currency", "currency"), ("Settings", "settings")];
 
     public static int Run(string folder)
     {
@@ -107,7 +126,7 @@ internal static class SidebarRender
                 for (int row = 0; row < Rows.Length; row++)
                 {
                     var bounds = new Rectangle(pad + column * (rowWidth + pad), pad + row * (rowHeight + gap), rowWidth - 1, rowHeight - 1);
-                    var layout = NavRow.Paint(g, bounds, Rows[row].Label, Rows[row].Glyph, $"Ctrl+{row + 1}",
+                    var layout = NavRow.Paint(g, bounds, Rows[row].Label, Rows[row].Glyph, $"Ctrl+{row}",
                         selected: column == 2, hovered: column == 1, focused: false, WindowTheme.Rail, scale, scale);
                     allFit &= layout.Fits;
                     report.Add($"{scale * 100:0}%,{Rows[row].Label},{states[column]},{layout.LabelWidth},{layout.LabelSpace},{layout.HintWidth},{layout.Fits}");

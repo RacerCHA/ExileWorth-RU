@@ -70,6 +70,11 @@ internal sealed class GamePriceOverlay : Form
         Dock = DockStyle.Fill, AutoEllipsis = true, Font = WindowTheme.Sans(8f),
         ForeColor = WindowTheme.Dim, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false,
     };
+    public event Action<string, bool, bool> Handled
+    {
+        add => trades.Handled += value;
+        remove => trades.Handled -= value;
+    }
     private readonly TradeView trades = new(compact: true)
     {
         Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay,
@@ -248,7 +253,7 @@ internal sealed class GamePriceOverlay : Form
             button.Margin = new Padding(0, 0, S(3), 0);
             button.Click += (_, _) =>
             {
-                if (game != 0) SetForegroundWindow(game);
+                if (HasKeyboardFocus && game != 0) SetForegroundWindow(game);
                 selectGame(id);
             };
             strip.Controls.Add(button, 4 + i, 0);
@@ -573,6 +578,7 @@ internal sealed class GamePriceOverlay : Form
     {
         if (IsDisposed) return;
         nint target = GameHotkey.ForegroundGame();
+        if (target != 0) game = target;
         launcher.Follow(!Visible && !pinned ? target : 0);
         if (!pinned) return;
         bool gameInFront = target != 0 || HasKeyboardFocus;

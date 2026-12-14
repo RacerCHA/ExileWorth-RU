@@ -130,6 +130,7 @@ export function parseFetchResponse(body: unknown): FetchResponse {
         ...(typeof item.name === 'string' ? { name: item.name } : {}),
         ...(typeof item.typeLine === 'string' ? { typeLine: item.typeLine } : {}),
         ...(typeof item.baseType === 'string' ? { baseType: item.baseType } : {}),
+        ...(typeof item.icon === 'string' ? { icon: item.icon } : {}),
         ...(typeof item.ilvl === 'number' ? { ilvl: item.ilvl } : {}),
         ...(typeof item.corrupted === 'boolean' ? { corrupted: item.corrupted } : {}),
         ...(typeof item.identified === 'boolean' ? { identified: item.identified } : {}),

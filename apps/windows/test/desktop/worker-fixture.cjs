@@ -90,6 +90,23 @@ lines.on('line', (line) => {
   ) {
     writeFileSync(process.env.EXILEWORTH_TEST_FILTERS, 'verified');
   }
+  if (request.action === 'watch') {
+    console.log(
+      JSON.stringify({
+        result: {
+          item: {
+            ...request.watch,
+            name: 'Mageblood',
+            sellerStatus: request.watch.sellerStatus ?? 'available',
+            price: request.watch.sellerStatus === 'securable' ? 155 : 139,
+            currency: 'divine',
+            checked: Date.now(),
+          },
+        },
+      }),
+    );
+    return;
+  }
   if (request.action === 'leagues') {
     console.log(JSON.stringify({ result: { leagues, selected } }));
   } else if (request.action === 'trades') {

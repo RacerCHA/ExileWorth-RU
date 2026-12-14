@@ -69,6 +69,7 @@ internal sealed class UpdateService : IDisposable
 
     public UpdateStatus? Status { get; private set; }
     public bool Checking => checking;
+    public event Action? ManualCheckCompleted;
     public bool Installing { get; private set; }
     /// <summary>Raised on the UI thread after every check and install step.</summary>
     public event Action? Changed;
@@ -114,6 +115,7 @@ internal sealed class UpdateService : IDisposable
         finally
         {
             checking = false;
+            if (manual) ManualCheckCompleted?.Invoke();
             Changed?.Invoke();
         }
     }
@@ -135,8 +137,10 @@ internal sealed class UpdateService : IDisposable
             _ => "",
         };
         if (Available is { } release) return $"ExileWorth {release.Version} is available.{checkedText}{problem}";
+        if (Status.Problem is not null) return $"Could not verify the latest Windows version.{problem}{checkedText}";
         if (Status.Latest is null) return $"No Windows release found yet.{checkedText}{problem}";
-        return $"You have the latest version.{checkedText}{problem}";
+        if (Status.FromCache) return $"Last known Windows release: {Status.Latest.Version}.{checkedText}";
+        return $"Latest Windows release: {Status.Latest.Version}.{checkedText}";
     }
 
     /// <summary>

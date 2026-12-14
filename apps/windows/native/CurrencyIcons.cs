@@ -34,7 +34,7 @@ internal static class CurrencyIcons
         if (string.IsNullOrEmpty(url)) return null;
         if (Images.TryGetValue(url, out var image)) return image;
         if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
-            uri.Host == "web.poecdn.com")
+            uri.Host is "web.poecdn.com" or "web2.poecdn.com" or "web3.poecdn.com")
             _ = DownloadAsync(url);
         return null;
     }

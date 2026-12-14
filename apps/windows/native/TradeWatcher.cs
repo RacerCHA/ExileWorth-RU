@@ -23,6 +23,7 @@ internal sealed partial class TradeWatcher : IDisposable
 
     /// <summary>Raised on every tick, for the pinned panel to follow the game's focus.</summary>
     public event Action? Tick;
+    public event Action<string?, string>? LogRead;
 
     public TradeWatcher(Func<bool> enabled, Func<string> game, Func<string?> league)
     {
@@ -45,6 +46,7 @@ internal sealed partial class TradeWatcher : IDisposable
         Tick?.Invoke();
         if (!enabled())
         {
+            if (path != null) LogRead?.Invoke(null, "");
             path = null;
             return;
         }
@@ -57,6 +59,7 @@ internal sealed partial class TradeWatcher : IDisposable
                 if (searchTicks++ % 5 != 0) return;
                 path = GameHotkey.FindClientLog(game());
                 if (path is not null) position = new FileInfo(path).Length;
+                LogRead?.Invoke(path, "");
                 return;
             }
             var info = new FileInfo(path);
@@ -85,6 +88,7 @@ internal sealed partial class TradeWatcher : IDisposable
                 text = Encoding.UTF8.GetString(bytes, 0, read);
                 position = start + read;
             }
+            LogRead?.Invoke(path, text);
             string? selected = league();
             if (text.Split('\n').Any(line => IsBuyRequest(line) &&
                 (selected is null || Regex.IsMatch(line, $@" in {Regex.Escape(selected)}(?:\s*\(|\.?\s*$)"))))

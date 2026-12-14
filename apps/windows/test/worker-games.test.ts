@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib';
 import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,10 +19,15 @@ const STUB = `
 const seen = [];
 process.on('exit', () => process.stderr.write('URLS ' + JSON.stringify(seen) + '\\n'));
 const json = (body) => ({ ok: true, status: 200, headers: new Headers(), text: async () => JSON.stringify(body), json: async () => body });
-globalThis.fetch = async (url) => {
+globalThis.fetch = async (url, options) => {
   url = String(url);
   seen.push(url);
   const poe2 = url.includes('/trade2/') || url.includes('/poe2/');
+  if (url.includes('/search/')) return json({id:JSON.parse(options.body).query.status.option, result:['first','second'], total:2});
+  if (url.includes('/fetch/')) return json({result:['second','first'].map((id,index) => ({
+    id, listing:{price:{amount:index?10:20,currency:poe2?'exalted':'chaos'},account:{name:'A'}},
+    item:{icon:'/gen/image/'+id+'.png'}
+  }))});
   if (url.endsWith('/data/leagues'))
     return json({ result: [{ id: poe2 ? 'Conquerors of Wraeclast' : 'Covens', realm: poe2 ? 'poe2' : 'pc', text: poe2 ? 'Conquerors of Wraeclast' : 'Covens' }] });
   if (url.endsWith('/data/static')) return json({ result: [{ id: 'Currency', entries: [{id:'divine',text:'Divine Orb',image:poe2?'/gen/image/poe2.png':'/gen/image/poe1.png'}] }] });
@@ -80,6 +86,64 @@ async function ask(request: object): Promise<{ result: unknown; urls: string[] }
 }
 
 describe('Windows worker keeps each game apart', () => {
+  it.each(['poe1', 'poe2'])(
+    'refreshes %s by listing order and checks the target currency',
+    async (game) => {
+      const preferred = game === 'poe1' ? 'Covens' : 'Conquerors of Wraeclast';
+      const currency = game === 'poe1' ? 'chaos' : 'exalted';
+      const token = gzipSync(
+        JSON.stringify({ name: 'Belt', status: { option: 'any' } }),
+      ).toString('base64url');
+      const url =
+        (game === 'poe1'
+          ? 'https://www.pathofexile.com/trade/search/'
+          : 'https://pathofexile2.com/trade/search/poe2/') +
+        encodeURIComponent(preferred) +
+        '/' +
+        token;
+      const watch = {
+        url,
+        name: '',
+        currency,
+        query: null,
+        target: 10,
+        targetCurrency: currency,
+      };
+      const request = { action: 'watch', game, preferred, watch };
+      const { result, urls } = await ask(request);
+      expect(result).toMatchObject({
+        hit: true,
+        item: {
+          name: 'Belt',
+          price: 10,
+          currency,
+          icon: 'https://web.poecdn.com/gen/image/first.png',
+        },
+      });
+      for (const sellerStatus of ['securable', 'online', 'available']) {
+        const response = await ask({ ...request, watch: { ...watch, sellerStatus } });
+        expect(response.result).toMatchObject({
+          item: {
+            url,
+            sellerStatus,
+            resultUrl: expect.stringMatching('/' + sellerStatus + '$'),
+            price: 10,
+          },
+        });
+      }
+      expect(urls).toHaveLength(2);
+      expect(
+        urls.every((u) => u.includes(game === 'poe1' ? '/api/trade/' : '/api/trade2/')),
+      ).toBe(true);
+      expect(
+        (await ask({ ...request, watch: { ...watch, targetCurrency: 'divine' } })).result,
+      ).toMatchObject({ hit: false });
+      await expect(ask({ ...request, preferred: 'Standard' })).rejects.toThrow(
+        'selected game',
+      );
+    },
+  );
+
   it('includes sent trade requests only for the selected league and ignores replies', async () => {
     const preferred = 'Conquerors of Wraeclast';
     const prefix = '2026/12/11 10:00:00 1 2 [INFO Client 3] @To Seller: ';

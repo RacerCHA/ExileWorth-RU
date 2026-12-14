@@ -286,6 +286,10 @@ internal static class LineIcons
             RectangleF.FromLTRB(x + left * w, y + top * w, x + right * w, y + bottom * w);
         switch (name)
         {
+            case "home":
+                g.DrawLines(pen, [P(.04f,.46f), P(.5f,.07f), P(.96f,.46f)]);
+                g.DrawLines(pen, [P(.18f,.36f), P(.18f,.92f), P(.82f,.92f), P(.82f,.36f)]);
+                break;
             case "search":
                 g.DrawEllipse(pen, R(0.08f, 0.08f, 0.68f, 0.68f));
                 g.DrawLine(pen, P(0.6f, 0.6f), P(0.92f, 0.92f));
@@ -989,6 +993,7 @@ internal sealed class TradeView : ScrollList
 
     /// <summary>Raised when Done finishes the last buy request that was still open.</summary>
     public event Action? AllDone;
+    public event Action<string, bool, bool>? Handled;
 
     /// <summary>Whether a buy request is still waiting (not marked Done).</summary>
     public bool HasOpenRequests => Waiting(all).Count > 0;
@@ -1071,6 +1076,7 @@ internal sealed class TradeView : ScrollList
                 case "Done":
                     bool finishing = done.Add(Key(trade));
                     if (!finishing) done.Remove(Key(trade));
+                    Handled?.Invoke(Key(trade), trade.Direction == "incoming", finishing);
                     // In game a finished trade leaves the panel; the desktop page greys it out.
                     if (compact) Show(all); else Invalidate();
                     if (finishing && !HasOpenRequests) AllDone?.Invoke();

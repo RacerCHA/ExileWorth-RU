@@ -6,6 +6,8 @@ import {
 } from '@vaaluation/shared-types';
 import {
   buildQuery,
+  firstAsk,
+  itemIcon,
   distribution,
   relaxWeakest,
   toPricedListings,
@@ -103,14 +105,14 @@ export class PriceCheckEngine {
           ? { ...filter, selected: false }
           : filter,
       );
-    const searchListings = () => {
+    const makeQuery = () => {
       const query = buildQuery(item, filters, {
         baseTypes,
         game,
         status: listingStatus,
       });
       if (currency !== undefined && LISTING_CURRENCIES.has(currency)) {
-        return this.client.search(selected, {
+        return {
           ...query,
           query: {
             ...query.query,
@@ -119,11 +121,12 @@ export class PriceCheckEngine {
               trade_filters: { filters: { price: { option: currency } } },
             },
           },
-        });
+        };
       }
-      return this.client.search(selected, query);
+      return query;
     };
-    let search = await searchListings();
+    let query = makeQuery();
+    let search = await this.client.search(selected, query);
     // Relax only automatic searches; honor a manually chosen filter set exactly.
     for (
       let attempt = 0;
@@ -133,10 +136,12 @@ export class PriceCheckEngine {
       const next = relaxWeakest(filters);
       if (next === null) break;
       filters = next;
-      search = await searchListings();
+      query = makeQuery();
+      search = await this.client.search(selected, query);
     }
     this.filters = filters;
     const fetched = await this.client.fetchListings(search.result, search.id);
+    const first = firstAsk(search.result, fetched);
     const byId = new Map(fetched.map((entry) => [entry.id, entry]));
     const listings = toPricedListings(
       search.result.slice(0, 10).flatMap((id) => {
@@ -165,6 +170,16 @@ export class PriceCheckEngine {
           exact: exact ?? false,
         }),
       ),
+      watch: first && {
+        url: tradeSearchUrl(selected, search.id, game),
+        name: item.name || first.item.baseType || first.item.typeLine,
+        icon: itemIcon(first.item.icon),
+        query,
+        sellerStatus: listingStatus,
+        price: first.listing.price?.amount,
+        currency: first.listing.price?.currency,
+        checked: Date.now(),
+      },
       tradeUrl: tradeSearchUrl(selected, search.id, game),
     };
   }
