@@ -1,0 +1,247 @@
+jest.mock('react-native/Libraries/Settings/Settings', () => ({
+  default: { get: jest.fn(), set: jest.fn() },
+}));
+jest.mock('../src/services/watchSearch', () => ({
+  watchSearch: async (_game: string, _league: string, item: object) => ({
+    ...item,
+    price: 15,
+    checked: Date.now(),
+    firstAsk: true,
+  }),
+}));
+import React from 'react';
+import { Settings, Text, TextInput, Image } from 'react-native';
+import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
+import { homeActivity } from '../src/native/VLTrade';
+import { HomeScreen } from '../src/screens/HomeScreen';
+import {
+  displayAreas,
+  duration,
+  itemIcon,
+  tradeLink,
+  readWatch,
+  validAmount,
+} from '../src/state/home';
+
+const league = 'Conquerors of Wraeclast';
+const url =
+  'https://www.pathofexile.com/trade2/search/poe2/Conquerors%20of%20Wraeclast/abc';
+let mockSelectedGame = 'poe2';
+jest.mock('../src/state/SettingsContext', () => ({
+  useSettings: () => ({
+    settings: {
+      game: mockSelectedGame,
+      poe2LeagueId: 'Conquerors of Wraeclast',
+      tradeWhispersEnabled: true,
+    },
+  }),
+}));
+jest.mock('../src/hooks/useLeagues', () => ({ useLeagues: () => ({ leagues: [] }) }));
+jest.mock('../src/native/VLTrade', () => ({
+  watchNotifications: async () => true,
+  notifyWatch: jest.fn(),
+  homeActivity: jest.fn(async () => ({
+    day: 123,
+    checks: 47,
+    areas: { Steppe: 2280, 'My Hideout': 60, Loading: 12 },
+  })),
+}));
+
+it('validates official searches, games, leagues and icon hosts', () => {
+  expect(tradeLink(url + '/live', 'poe2', league)).toBe(url);
+  expect(tradeLink(url, 'poe1', league)).toBeNull();
+  expect(tradeLink(url, 'poe2', 'Standard')).toBeNull();
+  expect(tradeLink(url.replace('www.', 'evil.'), 'poe2', league)).toBeNull();
+  expect(
+    tradeLink(
+      'https://www.pathofexile.com/trade/search/Standard/abc',
+      'poe1',
+      'Standard',
+    ),
+  ).toBeTruthy();
+  expect(itemIcon('/gen/image/test')).toBe('https://web.poecdn.com/gen/image/test');
+  expect(itemIcon('https://evil.example/image/test')).toBeUndefined();
+  expect(duration(5040)).toBe('1h 24m');
+  expect(duration(237)).toBe('3m 57s');
+  expect(duration(142)).toBe('2m 22s');
+  expect(duration(42)).toBe('42s');
+  expect(duration(279)).toBe('4m 39s');
+  expect(validAmount('-3')).toBe(false);
+});
+it('renders empty activity, saves a checked item and restores the thumbnail by league', async () => {
+  const store: Record<string, unknown> = {};
+  jest.spyOn(Settings, 'get').mockImplementation((key) => store[key]);
+  jest.spyOn(Settings, 'set').mockImplementation((obj) => {
+    Object.assign(store, obj);
+  });
+  let tree!: ReactTestRenderer;
+  const page = <HomeScreen onDismiss={() => {}} onPrice={() => {}} />;
+  await act(async () => {
+    tree = renderer.create(page);
+  });
+  const text = () =>
+    tree.root
+      .findAllByType(Text)
+      .map((t) => [t.props.children].flat().join(''))
+      .join('|');
+  expect(text()).toContain('Watch your first item');
+  expect(text()).toContain('38m');
+  expect(text()).toContain('39m 12s');
+  expect(text()).toContain('Loading|12s');
+  expect(text()).toContain('Areas visited|1');
+  expect(text()).toContain('Price checks|47');
+  expect(text()).not.toMatch(/profit|breakdown|Trades handled/i);
+  await act(async () => {
+    tree.unmount();
+  });
+  await act(async () => {
+    tree = renderer.create(
+      <HomeScreen
+        draft={{
+          url,
+          query: {
+            query: { status: { option: 'any' }, type: 'Emerald', stats: [] },
+            sort: { price: 'asc' },
+          },
+          checked: 1234,
+          price: 10,
+          currency: 'divine',
+          name: 'Emerald',
+          icon: 'https://web.poecdn.com/image/a',
+        }}
+        onDismiss={() => {}}
+        onPrice={() => {}}
+      />,
+    );
+  });
+  await act(async () => {
+    tree.root
+      .findAllByType(TextInput)
+      .find((n) => n.props.placeholder === 'Target price')!
+      .props.onChangeText('8');
+  });
+  await act(async () => {
+    tree.root.findByProps({ label: 'Save' }).props.press();
+  });
+  expect(readWatch('poe2', league)[0].target).toBe(8);
+  await act(async () => {
+    tree.root
+      .findByProps({ accessibilityLabel: 'Seller filter: Sellers. Change' })
+      .props.onPress();
+  });
+  await act(async () => {
+    tree.root.findByProps({ accessibilityLabel: 'Instant' }).props.onPress();
+  });
+  expect(readWatch('poe2', league)[0]).toMatchObject({
+    sellerStatus: 'securable',
+    price: 15,
+    target: 8,
+  });
+  expect(text()).toContain('Lowest listed');
+  expect(text()).toContain('Instant ▾');
+  expect(readWatch('poe1', league)).toEqual([]);
+  await act(async () => {
+    tree.unmount();
+    tree = renderer.create(page);
+  });
+  expect(tree.root.findByType(Image).props.source.uri).toContain('/image/a');
+  await act(async () => {
+    tree.unmount();
+  });
+  jest.restoreAllMocks();
+});
+
+it('welcomes a new session without empty counters or forms', async () => {
+  jest.mocked(homeActivity).mockResolvedValueOnce({ day: 123, checks: 0, areas: {} });
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = renderer.create(<HomeScreen onDismiss={() => {}} onPrice={() => {}} />);
+  });
+  const copy = tree.root
+    .findAllByType(Text)
+    .map((t) => t.props.children)
+    .join('|');
+  expect(copy).toContain('Ready for your first session');
+  expect(copy).not.toMatch(/0m|Daily profit|Save totals/);
+  expect(tree.root.findAllByType(TextInput)).toHaveLength(0);
+  await act(async () => tree.unmount());
+});
+
+it.each([
+  ['poe1', 'Bone Crypt', 237, '3m 57s', 'Alpine Plateau Hideout', 42, '42s', 0, '4m 39s'],
+  [
+    'poe2',
+    'The Bone Pits',
+    142,
+    '2m 22s',
+    'Bloodreaver Manor Hideout',
+    131,
+    '2m 11s',
+    5,
+    '4m 38s',
+  ],
+] as const)(
+  'shows %s area time separately from total foreground time',
+  async (game, area, seconds, expected, hideout, homeSeconds, homeTime, other, total) => {
+    mockSelectedGame = game;
+    jest.mocked(homeActivity).mockResolvedValueOnce({
+      day: 123,
+      checks: 0,
+      areas: {
+        [area]: seconds,
+        [hideout]: homeSeconds,
+        ...(other ? { 'Other areas': other } : {}),
+      },
+    });
+    let tree!: ReactTestRenderer;
+    try {
+      await act(async () => {
+        tree = renderer.create(<HomeScreen onDismiss={() => {}} onPrice={() => {}} />);
+      });
+      expect(homeActivity).toHaveBeenLastCalledWith(game);
+      const copy = tree.root
+        .findAllByType(Text)
+        .map((t) => t.props.children)
+        .join('|');
+      expect(copy).toContain('Time played|' + total);
+      expect(copy).toContain('Areas visited|1');
+      expect(copy).toContain('Time by map|' + expected + '|' + area + '|' + expected);
+      expect(copy).toContain(hideout + '|' + homeTime);
+      if (other) expect(copy).toContain('Other areas|5s');
+    } finally {
+      mockSelectedGame = 'poe2';
+      await act(async () => tree?.unmount());
+    }
+  },
+);
+
+it('keeps fractional foreground seconds in the daily total and map rows consistent', () => {
+  expect(displayAreas({ 'Other areas': 20.3332, 'Chimeral Wetlands': 22.9547 })).toEqual({
+    'Other areas': 20,
+    'Chimeral Wetlands': 23,
+  });
+  expect(displayAreas({ A: 0.1 })).toEqual({});
+});
+
+it('rounds a single live visit consistently in the banner and daily row', async () => {
+  jest.mocked(homeActivity).mockResolvedValueOnce({
+    day: 123,
+    checks: 0,
+    area: 'The Sarn Encampment',
+    areaLevel: 33,
+    visitSeconds: 17.73,
+    areas: { 'The Sarn Encampment': 17.73, 'Other areas': 9.4 },
+  });
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = renderer.create(<HomeScreen onDismiss={() => {}} onPrice={() => {}} />);
+  });
+  const copy = tree.root
+    .findAllByType(Text)
+    .map((t) => t.props.children)
+    .join('|');
+  expect(copy).toContain('18s this visit');
+  expect(copy).toContain('The Sarn Encampment|18s');
+  expect(copy).toContain('Time played|27s');
+  await act(async () => tree.unmount());
+});

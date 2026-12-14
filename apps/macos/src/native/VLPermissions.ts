@@ -8,6 +8,7 @@ export interface PermissionStatus {
 }
 
 interface VLPermissionsNative {
+  restartApp(): Promise<void>;
   getStatus(): Promise<PermissionStatus>;
   requestAccessibility(): Promise<PermissionStatus>;
   resetAccessibility(): Promise<PermissionStatus>;
@@ -15,6 +16,10 @@ interface VLPermissionsNative {
 }
 
 const native = NativeModules.VLPermissions as VLPermissionsNative;
+
+export function restartApp(): Promise<void> {
+  return native.restartApp();
+}
 
 export function getPermissionStatus(): Promise<PermissionStatus> {
   return native.getStatus();

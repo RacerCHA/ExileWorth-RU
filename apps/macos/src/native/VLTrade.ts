@@ -91,3 +91,32 @@ export function onLogLines(handler: (lines: string[], game: Game) => void): () =
   });
   return () => subscription.remove();
 }
+
+export interface Activity {
+  character?: { name: string; role: string; level: number };
+  area?: string;
+  areaLevel?: number;
+  visitSeconds?: number;
+  day: number;
+  checks: number;
+  areas: Record<string, number>;
+}
+
+export function homeActivity(game: Game): Promise<Activity> {
+  return NativeModules.VLTrade.homeActivity(game);
+}
+
+export function recordDesktopCheck(game: Game) {
+  NativeModules.VLTrade.recordDesktopCheck(game);
+}
+
+export function decodeSearch(token: string): Promise<string> {
+  return NativeModules.VLTrade.decodeSearch(token);
+}
+
+export function watchNotifications(request: boolean): Promise<boolean> {
+  return NativeModules.VLTrade.watchNotifications(request);
+}
+export function notifyWatch(title: string, body: string) {
+  NativeModules.VLTrade.notifyWatch(title, body);
+}

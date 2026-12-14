@@ -293,6 +293,9 @@ export function SettingsScreen() {
                 styles.smallButton,
                 settings.game === game && styles.smallButtonActive,
               ]}
+              accessibilityRole="button"
+              accessibilityState={{ selected: settings.game === game }}
+              accessibilityLabel={gameLabel(game)}
               onPress={() => update({ game })}
             >
               <Text style={styles.smallButtonText}>{gameLabel(game)}</Text>
@@ -300,9 +303,8 @@ export function SettingsScreen() {
           ))}
         </View>
         <Text style={styles.hint}>
-          Every page follows this choice: price checks, the trade site, Currency, trade
-          requests and trade history. The two games never share data, and each remembers
-          its own league and sellers below.
+          Every page follows this choice. Bringing a game to the front selects it
+          automatically. Each game remembers its league, sellers and watchlist.
         </Text>
       </Section>
 
@@ -490,9 +492,9 @@ export function SettingsScreen() {
             <View style={styles.labelBlock}>
               <Text style={styles.label}>Check for updates automatically</Text>
               <Text style={styles.hint}>
-                Looks for a new version when ExileWorth opens and every hour, and shows it
-                here and in the menu bar without interrupting the game. Updates are signed
-                and notarized, install in place, and keep your settings.
+                Looks for a new version when ExileWorth opens and every 15 minutes, and
+                shows it here and in the menu bar without interrupting the game. Updates
+                are signed and notarized, install in place, and keep your settings.
               </Text>
             </View>
             <Switch

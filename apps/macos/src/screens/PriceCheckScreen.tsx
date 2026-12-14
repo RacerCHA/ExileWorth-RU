@@ -24,6 +24,7 @@ import {
   summarize,
   toPricedListings,
   tradeSearchUrl,
+  firstAsk,
 } from '@vaaluation/trade-client';
 import { borders, colors, radii, spacing, surfaces, typography } from '@vaaluation/ui';
 import { useTheme } from '@vaaluation/ui';
@@ -46,6 +47,8 @@ import { log } from '../native/VLLog';
 import { useTradeCooldown } from '../hooks/useTradeCooldown';
 import { PriceModifiers, PriceFilterActions } from '../components/PriceModifiers';
 import { ExchangePriceCard } from '../components/ExchangePriceCard';
+import { itemIcon, readWatch, saveWatch, type WatchItem } from '../state/home';
+import { recordDesktopCheck } from '../native/VLTrade';
 
 type SearchState =
   | { status: 'idle' }
@@ -55,6 +58,7 @@ type SearchState =
       status: 'done';
       total: number;
       queryId: string;
+      watch: WatchItem;
       listings: PricedListing[];
       summary: PriceSummary | null;
       warnings: PriceWarning[];
@@ -84,7 +88,13 @@ function itemTitle(item: ParsedItem): string {
   }
 }
 
-export function PriceCheckScreen() {
+export function PriceCheckScreen({
+  initialCopy,
+  onWatch,
+}: {
+  initialCopy?: { text: string; game: Game | null };
+  onWatch?: (item: WatchItem) => void;
+} = {}) {
   const searchRevision = useRef(0);
   const cooldown = useTradeCooldown();
   const theme = useTheme();
@@ -92,7 +102,14 @@ export function PriceCheckScreen() {
   const game = settings.game;
   const listingStatus = effectiveListingStatus(settings);
   const { leagues } = useLeagues(game);
-  const [text, setText] = useState('');
+  // Keep both hotkey copies and manual input scoped to their source game.
+  const [input, setInput] = useState(() => ({
+    game: initialCopy?.game ?? game,
+    text: initialCopy?.text ?? '',
+  }));
+  const ready = input.game === game;
+  const text = ready ? input.text : '';
+  const setText = (value: string) => setInput({ game, text: value });
   const [combined, setCombined] = useState(false);
   const [validMinimums, setValidMinimums] = useState(true);
   const [dirty, setDirty] = useState(false);
@@ -101,16 +118,6 @@ export function PriceCheckScreen() {
 
   const parsed = useMemo(() => parseItemText(text), [text]);
   const item = parsed.ok ? parsed.item : null;
-  /**
-   * The client a hotkey copy came from, while `game` has yet to follow it.
-   * Nothing is looked up until it has, so the item never reaches the other
-   * game's trade site.
-   */
-  const [itemGame, setItemGame] = useState<Game | null>(null);
-  const ready = itemGame === null || itemGame === game;
-  useEffect(() => {
-    if (itemGame !== null && itemGame === game) setItemGame(null);
-  }, [itemGame, game]);
   const gameRef = useRef(game);
   gameRef.current = game;
 
@@ -125,9 +132,8 @@ export function PriceCheckScreen() {
   useEffect(
     () =>
       onItemCopied(({ text: copied, game: copiedFrom }) => {
-        setText(copied);
+        setInput({ game: copiedFrom ?? gameRef.current, text: copied });
         setState({ status: 'idle' });
-        setItemGame(copiedFrom);
         if (copiedFrom !== null && copiedFrom !== gameRef.current) {
           update({ game: copiedFrom });
         }
@@ -152,6 +158,7 @@ export function PriceCheckScreen() {
       .then(async (quote) => {
         if (cancelled) return null;
         if (quote) {
+          recordDesktopCheck(game);
           setState({ status: 'exchange', quote });
           return null;
         }
@@ -186,6 +193,7 @@ export function PriceCheckScreen() {
       const quote = await client.quoteExchangeItem(item, league);
       if (revision !== searchRevision.current) return;
       if (quote) {
+        recordDesktopCheck(game);
         setFilters([]);
         setDirty(false);
         setState({ status: 'exchange', quote });
@@ -204,13 +212,55 @@ export function PriceCheckScreen() {
       const results = await client.fetchListings(search.result.slice(0, 10), search.id);
       if (revision !== searchRevision.current) return;
       const listings = toPricedListings(results);
+      const summary = summarize(listings);
+      const first = firstAsk(search.result, results);
+      const watch: WatchItem = {
+        url: tradeSearchUrl(league, search.id, game),
+        query,
+        sellerStatus: listingStatus,
+        name: itemTitle(item),
+        checked: Date.now(),
+        currency: first?.listing.price?.currency ?? 'divine',
+        price: first?.listing.price?.amount,
+        firstAsk: true,
+        icon: itemIcon(first?.item.icon),
+      };
+      const saved = readWatch(game, league);
+      const prior = saved.find((w) => w.url === watch.url);
+      if (
+        prior &&
+        (!prior.sellerStatus || prior.sellerStatus === listingStatus) &&
+        watch.price !== undefined
+      ) {
+        saveWatch(
+          game,
+          league,
+          saved.map((w) =>
+            w === prior
+              ? {
+                  ...w,
+                  query,
+                  sellerStatus: listingStatus,
+                  firstAsk: true,
+                  targetCurrency: w.targetCurrency ?? (w.target ? w.currency : undefined),
+                  currency: watch.currency,
+                  price: watch.price,
+                  checked: watch.checked,
+                  icon: watch.icon ?? w.icon,
+                }
+              : w,
+          ),
+        );
+      }
+      recordDesktopCheck(game);
       setDirty(false);
       setState({
         status: 'done',
         total: search.total,
         queryId: search.id,
         listings,
-        summary: summarize(listings),
+        summary,
+        watch,
         warnings: detectPriceWarnings(listings),
       });
       log('info', 'trade', `Search returned ${search.total} listings`);
@@ -400,6 +450,11 @@ export function PriceCheckScreen() {
                 ) : null}
               </View>
 
+              {onWatch && !dirty ? (
+                <Pressable style={styles.button} onPress={() => onWatch(state.watch)}>
+                  <Text style={styles.buttonText}>＋ Watch item</Text>
+                </Pressable>
+              ) : null}
               <Text style={styles.disclaimer}>
                 These are current asking prices for comparable listings, not a valuation.
               </Text>

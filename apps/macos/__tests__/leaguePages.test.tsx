@@ -1,6 +1,12 @@
+jest.mock('react-native/Libraries/Settings/Settings', () => ({
+  default: { get: jest.fn(), set: jest.fn() },
+}));
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { DEFAULT_SETTINGS, type Game } from '@vaaluation/shared-types';
+import { TextInput } from 'react-native';
+import { HomeScreen } from '../src/screens/HomeScreen';
+import { GameSwitch } from '../src/components/GameSwitch';
 import { SettingsProvider } from '../src/state/SettingsContext';
 import { PriceCheckScreen } from '../src/screens/PriceCheckScreen';
 import { CurrencyScreen } from '../src/screens/CurrencyScreen';
@@ -45,6 +51,7 @@ jest.mock('../src/hooks/useLoginItem', () => ({
 }));
 jest.mock('../src/hooks/useUpdates', () => ({ useUpdates: () => ({ status: null }) }));
 jest.mock('../src/native/VLTrade', () => ({
+  homeActivity: async () => ({ day: 123, checks: 0, areas: {} }),
   consumePendingShowTrades: async () => false,
   onLogLines: () => () => {},
   drainPendingLogLines: async () =>
@@ -69,11 +76,12 @@ jest.mock('../src/services/trade', () => ({
   getMarketCatalog: async () => ({ item: () => ({ icon: null }) }),
 }));
 
-it('keeps all four Mac pages on the selected league across local and overlay changes', async () => {
+it('keeps all five Mac pages on the selected league across local and overlay changes', async () => {
   let tree!: ReactTestRenderer;
   await act(async () => {
     tree = renderer.create(
       <SettingsProvider>
+        <HomeScreen onDismiss={() => {}} onPrice={() => {}} />
         <PriceCheckScreen />
         <TradeScreen onHistory={() => {}} />
         <CurrencyScreen />
@@ -88,7 +96,20 @@ it('keeps all four Mac pages on the selected league across local and overlay cha
       .map((n) => [n.props.children].flat().join(''))
       .join('\n');
   function verify(league: string, buyer: string) {
-    expect(tree.root.findByType(LeaguePicker).props.selected).toBe(league);
+    const game = league === 'Covens' ? 'poe1' : 'poe2';
+    expect(tree.root.findAllByType(LeaguePicker).map((n) => n.props.selected)).toEqual([
+      league,
+      league,
+    ]);
+    expect(tree.root.findAllByType(GameSwitch).map((n) => n.props.game)).toEqual([
+      game,
+      game,
+    ]);
+    expect(
+      tree.root.findByType(SettingsScreen).findByProps({
+        accessibilityLabel: game === 'poe1' ? 'Path of Exile 1' : 'Path of Exile 2',
+      }).props.accessibilityState.selected,
+    ).toBe(true);
     expect(text(CurrencyScreen)).toContain(league + ' · 0 items');
     expect(text(TradeScreen)).toContain(buyer);
     const selected = tree.root
@@ -103,7 +124,33 @@ it('keeps all four Mac pages on the selected league across local and overlay cha
     if (league !== 'Covens') expect(text(SettingsScreen)).not.toContain('Covens');
   }
   verify(mockLeague, 'Buyer0');
-  await act(async () => tree.root.findByType(LeaguePicker).props.onChange('Standard'));
+  const price = () => tree.root.findByType(PriceCheckScreen);
+  await act(async () =>
+    price().findByType(TextInput).props.onChangeText('PoE 2 item draft'),
+  );
+  await act(async () =>
+    tree.root.findByType(HomeScreen).findByType(GameSwitch).props.onChange('poe1'),
+  );
+  verify('Covens', 'Buyer2');
+  expect(price().findByType(TextInput).props.value).toBe('');
+  await act(async () => price().findByType(GameSwitch).props.onChange('poe2'));
+  verify(mockLeague, 'Buyer0');
+  expect(price().findByType(TextInput).props.value).toBe('PoE 2 item draft');
+  await act(async () =>
+    tree.root
+      .findByType(SettingsScreen)
+      .findByProps({ accessibilityLabel: 'Path of Exile 1' })
+      .props.onPress(),
+  );
+  verify('Covens', 'Buyer2');
+  await act(async () =>
+    tree.root
+      .findByType(SettingsScreen)
+      .findByProps({ accessibilityLabel: 'Path of Exile 2' })
+      .props.onPress(),
+  );
+  verify(mockLeague, 'Buyer0');
+  await act(async () => price().findByType(LeaguePicker).props.onChange('Standard'));
   verify('Standard', 'Buyer1');
   await act(async () => mockBroadcast(JSON.stringify({ ...mockSettings, game: 'poe1' })));
   verify('Covens', 'Buyer2');

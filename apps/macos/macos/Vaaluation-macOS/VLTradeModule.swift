@@ -5,6 +5,32 @@ import React
 final class VLTradeModule: NSObject {
   @objc static func requiresMainQueueSetup() -> Bool { false }
 
+  // Explicit Home action only. No raw log contents cross the bridge.
+  @objc(recentCharacters:resolver:rejecter:)
+  func recentCharacters(_ game: String, resolver resolve: @escaping RCTPromiseResolveBlock,
+                        rejecter reject: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.main.async {
+      guard ["poe1", "poe2"].contains(game),
+            let path = GameLogWatcher.resolveLogPath(for: game) else {
+        reject("log_not_found", "Game log unavailable.", nil)
+        return
+      }
+      DispatchQueue.global(qos: .utility).async {
+        do {
+          let file = try FileHandle(forReadingFrom: URL(fileURLWithPath: path))
+          defer { try? file.close() }
+          let length = try file.seekToEnd()
+          let size = min(length, 8 * 1024 * 1024)
+          try file.seek(toOffset: length - size)
+          let data = try file.read(upToCount: Int(size)) ?? Data()
+          resolve(HomeActivity.recentCharacters(data, skipFirst: length > size))
+        } catch {
+          reject("log_unreadable", "Could not read game log.", nil)
+        }
+      }
+    }
+  }
+
   /// Starts watching the client log. Raw lines are forwarded to JS, which
   /// keeps only recognized trade whispers.
   @objc(startWatching:rejecter:)
@@ -187,6 +213,97 @@ final class VLTradeModule: NSObject {
         resolve(nil)
       case .failure(let error):
         reject(error.code, error.message, nil)
+      }
+    }
+  }
+}
+
+extension VLTradeModule {
+  @objc(homeActivity:resolver:rejecter:)
+  func homeActivity(_ game: String, resolver resolve: @escaping RCTPromiseResolveBlock,
+                    rejecter _: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.main.async {
+      HomeActivity.shared.tick()
+      resolve(HomeActivity.shared.dashboard(game))
+    }
+  }
+
+  @objc(recordDesktopCheck:)
+  func recordDesktopCheck(_ game: String) {
+    DispatchQueue.main.async { HomeActivity.shared.checked(game) }
+  }
+}
+
+// The trade site's share link contains base64url-encoded gzip JSON.
+// Bound both the compressed input and inflated output before parsing.
+import zlib
+
+enum TradeLinkDecoder {
+  static func decode(_ token: String) -> String? {
+    guard token.utf8.count <= 16384 else { return nil }
+    var encoded = token.replacingOccurrences(of: "-", with: "+")
+      .replacingOccurrences(of: "_", with: "/")
+    encoded += String(repeating: "=", count: (4 - encoded.count % 4) % 4)
+    guard let data = Data(base64Encoded: encoded), data.count >= 18 else { return nil }
+    var input = [UInt8](data)
+    var output = [UInt8](repeating: 0, count: 65536)
+    var stream = z_stream()
+    guard inflateInit2_(&stream, 31, ZLIB_VERSION, Int32(MemoryLayout<z_stream>.size)) == Z_OK
+    else { return nil }
+    defer { inflateEnd(&stream) }
+    let result = input.withUnsafeMutableBufferPointer { src in
+      output.withUnsafeMutableBufferPointer { dst in
+        stream.next_in = src.baseAddress
+        stream.avail_in = UInt32(src.count)
+        stream.next_out = dst.baseAddress
+        stream.avail_out = UInt32(dst.count)
+        return inflate(&stream, Z_FINISH)
+      }
+    }
+    guard result == Z_STREAM_END, stream.avail_in == 0 else { return nil }
+    return String(bytes: output.prefix(Int(stream.total_out)), encoding: .utf8)
+  }
+}
+
+extension VLTradeModule {
+  @objc(decodeSearch:resolver:rejecter:)
+  func decodeSearch(_ token: String, resolver resolve: @escaping RCTPromiseResolveBlock,
+                    rejecter reject: @escaping RCTPromiseRejectBlock) {
+    guard let json = TradeLinkDecoder.decode(token) else {
+      reject("invalid_search", "Incomplete trade link. Copy the full address again.", nil)
+      return
+    }
+    resolve(json)
+  }
+}
+
+import UserNotifications
+
+extension VLTradeModule {
+  @objc(watchNotifications:resolver:rejecter:)
+  func watchNotifications(_ request: Bool, resolver resolve: @escaping RCTPromiseResolveBlock,
+                          rejecter _: @escaping RCTPromiseRejectBlock) {
+    let center = UNUserNotificationCenter.current()
+    if request {
+      center.requestAuthorization(options: [.alert, .sound]) { allowed, _ in resolve(allowed) }
+    } else {
+      center.getNotificationSettings { settings in
+        resolve(settings.authorizationStatus == .authorized)
+      }
+    }
+  }
+
+  @objc(notifyWatch:body:)
+  func notifyWatch(_ title: String, body: String) {
+    let content = UNMutableNotificationContent()
+    content.title = title
+    content.body = body
+    content.sound = .default
+    UNUserNotificationCenter.current().add(
+      UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+    ) { error in
+      if error != nil {
+        LogStore.shared.append(level: "warn", scope: "watchlist", message: "Could not deliver price alert")
       }
     }
   }

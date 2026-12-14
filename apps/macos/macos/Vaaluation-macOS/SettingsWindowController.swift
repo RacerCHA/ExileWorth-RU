@@ -49,31 +49,38 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     super.init(window: window)
     window.delegate = self
-    installEscapeMonitor()
+    installDesktopKeyMonitor()
   }
 
-  private var escapeMonitor: Any?
+  private var desktopKeyMonitor: Any?
 
-  /// Escape dismisses the window while it is floating over the game, so the
-  /// user can get back to playing without reaching for the mouse.
-  private func installEscapeMonitor() {
-    escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
+  private func installDesktopKeyMonitor() {
+    desktopKeyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
       [weak self] event in
-      guard
-        let window = self?.window,
-        window.isKeyWindow,
-        event.keyCode == 53 // Escape
-      else {
-        return event
+      guard let window = self?.window, window.isKeyWindow, event.window === window else { return event }
+      // Use the focused AppKit editor so selections, undo and React's change
+      // callbacks behave just like a paste from the context menu.
+      let modifiers = event.modifierFlags.intersection([.control, .command, .option, .shift, .function])
+      if modifiers == .command, let key = event.charactersIgnoringModifiers,
+         let route = ["0": "home", "1": "price-check", "2": "trade", "3": "currency", "4": "settings"][key] {
+        if !event.isARepeat { VLEventsModule.emitNavigate(route: route) }
+        return nil
       }
+      if modifiers == .control,
+         event.charactersIgnoringModifiers?.lowercased() == "v",
+         let editor = window.firstResponder as? NSText, editor.isEditable {
+        if !event.isARepeat { editor.paste(nil) }
+        return nil
+      }
+      guard event.keyCode == 53 else { return event } // Escape
       window.orderOut(nil)
       return nil
     }
   }
 
   deinit {
-    if let escapeMonitor {
-      NSEvent.removeMonitor(escapeMonitor)
+    if let desktopKeyMonitor {
+      NSEvent.removeMonitor(desktopKeyMonitor)
     }
   }
 

@@ -1,5 +1,5 @@
-New: when an update is ready, the in-game panel says so, with an Update now button, so you no longer have to open the ExileWorth window to see that fixes are waiting. ExileWorth now checks for updates every hour instead of every six hours.
+Home now shows rotating class artwork, a Watchlist and today's activity. Choose your favourite artwork or switch to Compact. When the English game log is available, see your area, area level and time spent there.
 
-Also in 0.1.21: the in-game panel stays with the game and hides while another app is in front.
+ExileWorth follows the active game and keeps each game's league separate. You can still switch manually.
 
-If you have 0.1.16 or later, ExileWorth offers this update itself. Signed and notarized.
+With automatic updates enabled, ExileWorth checks at launch and every 15 minutes while running. You choose when to install.

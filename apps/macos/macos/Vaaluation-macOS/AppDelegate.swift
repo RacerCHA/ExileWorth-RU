@@ -1,4 +1,5 @@
 import Cocoa
+import UserNotifications
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
   private var reactHost: ReactHost?
@@ -9,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var activationObserver: NSObjectProtocol?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    UNUserNotificationCenter.current().delegate = self
     let mainMenu = NSMenu()
     let appMenuItem = NSMenuItem()
     let appMenu = NSMenu(title: "ExileWorth")
@@ -19,6 +21,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     )
     appMenuItem.submenu = appMenu
     mainMenu.addItem(appMenuItem)
+    let edit = NSMenu(title: "Edit")
+    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    edit.addItem(.separator())
+    edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    let editMenuItem = NSMenuItem()
+    editMenuItem.submenu = edit
+    mainMenu.addItem(editMenuItem)
     NSApp.mainMenu = mainMenu
 
     let host = ReactHost()
@@ -48,9 +59,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       queue: .main
     ) { [weak self] _ in
       self?.syncShortcutContext()
+      HomeActivity.shared.tick()
       self?.syncTradeLauncher()
-      if let game = GameLocator.runningGame(), game.isActive {
-        AppDelegate.syncLogWatcher()
+      if let app = NSWorkspace.shared.frontmostApplication, GameLocator.isGame(app) {
+        AppDelegate.followGame(app)
       }
     }
     syncShortcutContext()
@@ -68,6 +80,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // from component lifecycle meant either window unmounting stopped it for
     // both, so whispers silently went unwatched.
     GameLogWatcher.shared.onLines = { [weak self] lines, game in
+      HomeActivity.shared.receive(lines, game: game)
       VLEventsModule.emitLogLines(lines, game: game)
       guard game == SettingsStore.shared.game else { return }
       let league = SettingsStore.shared.tradeLeague
@@ -82,16 +95,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       // the buffered line would sit unread.
       if SettingsStore.shared.showOverlayOnTradeWhisper { self?.showTradeOverlay() }
     }
-    AppDelegate.syncLogWatcher()
+    if let app = NSWorkspace.shared.frontmostApplication, GameLocator.isGame(app) {
+      AppDelegate.followGame(app)
+    } else {
+      AppDelegate.syncLogWatcher()
+    }
 
     UpdateController.shared.onChange = { [weak self] in
       VLEventsModule.emitUpdateStatus(UpdateController.shared.status)
       self?.statusItemController?.showUpdate(version: UpdateController.shared.availableVersion)
     }
+    HomeActivity.shared.start()
     UpdateController.shared.start()
     UsageCounter.shared.start()
 
-    let route = SettingsStore.shared.onboardingCompleted ? "price-check" : "onboarding"
+    let route = SettingsStore.shared.onboardingCompleted ? "home" : "onboarding"
     showSettingsWindow(route: route)
   }
 
@@ -100,7 +118,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     _ sender: NSApplication,
     hasVisibleWindows flag: Bool
   ) -> Bool {
-    showSettingsWindow(route: "price-check")
+    showSettingsWindow(route: "home")
     return true
   }
 
@@ -164,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             AppDelegate.syncLogWatcher()
             VLEventsModule.emitSettings(json: json)
           }
+          HomeActivity.shared.checked(copied.game)
           VLEventsModule.emitItemCopied(
             text: copied.text, persistent: persistent, game: copied.game, switched: switched)
           self.showOverlay(pinned: persistent)
@@ -182,6 +201,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  // Follow on activation only. Returning to the desktop leaves the selector
+  // free for browsing either game, even when both clients are running.
+  private static func followGame(_ app: NSRunningApplication) {
+    let json = SettingsStore.shared.setGame(GameLocator.game(of: app))
+    syncLogWatcher()
+    if let json { VLEventsModule.emitSettings(json: json) }
+  }
+
   /// Starts or stops log watching to match the persisted settings, on the
   /// chosen game's log. Safe to call repeatedly; starting an already-running
   /// watcher on the same log is a no-op, and a game switch moves logs.
@@ -190,6 +217,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       GameLogWatcher.shared.start(game: SettingsStore.shared.game)
     } else {
       GameLogWatcher.shared.stop()
+      HomeActivity.shared.resetArea()
     }
   }
 
@@ -261,6 +289,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   func applicationWillTerminate(_ notification: Notification) {
+    HomeActivity.shared.tick()
     if let activationObserver {
       NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
     }
@@ -377,5 +406,18 @@ private final class TradeLauncherButton: NSButton {
     let frame = NSRect(x: logoOrigin.x - (showLabel && growLeft ? 58 : 0),
                        y: logoOrigin.y, width: showLabel ? 88 : 30, height: 30)
     if panel.frame != frame { panel.setFrame(frame, display: true) }
+  }
+}
+
+extension AppDelegate: UNUserNotificationCenterDelegate {
+  func userNotificationCenter(
+    _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+    withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+  ) {
+    if #available(macOS 11, *) {
+      completionHandler([.banner, .sound])
+    } else {
+      completionHandler([.alert, .sound])
+    }
   }
 }

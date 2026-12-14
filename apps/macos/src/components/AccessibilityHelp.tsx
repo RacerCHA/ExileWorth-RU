@@ -5,7 +5,41 @@ import {
   openSystemSettings,
   requestAccessibility,
   resetAccessibility,
+  restartApp,
 } from '../native/VLPermissions';
+
+export function AccessibilityRestart() {
+  const [pending, setPending] = React.useState(false);
+  const [failed, setFailed] = React.useState(false);
+  return (
+    <View style={styles.box}>
+      <Text style={styles.body}>
+        {failed
+          ? 'Couldn’t restart. Quit ExileWorth with ⌘Q and reopen it.'
+          : 'Already enabled Accessibility? Restart ExileWorth if this warning stays.'}
+      </Text>
+      <Pressable
+        accessibilityRole="button"
+        testID="accessibility-restart"
+        disabled={pending}
+        style={[styles.button, styles.restart]}
+        onPress={async () => {
+          setPending(true);
+          try {
+            await restartApp();
+          } catch {
+            setFailed(true);
+            setPending(false);
+          }
+        }}
+      >
+        <Text style={styles.buttonText}>
+          {pending ? 'Restarting…' : 'Restart ExileWorth'}
+        </Text>
+      </Pressable>
+    </View>
+  );
+}
 
 /**
  * How to grant Accessibility, including the case that trips people up: an
@@ -17,11 +51,6 @@ export function AccessibilityHelp() {
       <Text style={styles.body}>
         Click Allow Access, then switch on ExileWorth in System Settings → Privacy &amp;
         Security → Accessibility.
-      </Text>
-      <Text style={styles.body}>
-        Already listed and switched on, but ExileWorth still asks? That entry belongs to
-        an older copy. Click Reset Permission and allow it again, or in System Settings
-        select ExileWorth, click −, then click + and choose ExileWorth in Applications.
       </Text>
       <View style={styles.row}>
         <Pressable
@@ -52,6 +81,11 @@ export function AccessibilityHelp() {
           <Text style={styles.buttonText}>Open System Settings</Text>
         </Pressable>
       </View>
+      <AccessibilityRestart />
+      <Text style={styles.body}>
+        Still blocked after restarting? macOS may have saved access for an older copy.
+        Choose Reset Permission and allow ExileWorth again.
+      </Text>
     </View>
   );
 }
@@ -67,6 +101,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: glass.border,
   },
+  restart: { alignSelf: 'flex-start', paddingVertical: spacing.sm },
   primary: { backgroundColor: colors.vaalRed, borderColor: colors.vaalRed },
   buttonText: { fontSize: typography.sizeCaption, color: colors.textPrimary },
   primaryText: { color: '#ffffff', fontWeight: '600' },

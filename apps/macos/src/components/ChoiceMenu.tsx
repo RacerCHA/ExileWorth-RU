@@ -23,6 +23,7 @@ export function ChoiceMenu({
   disabled = false,
   size = 'chip',
   alignRight = false,
+  menuMinWidth = 220,
 }: {
   /** What is being chosen, for VoiceOver ("Sellers", "Trade league"). */
   name: string;
@@ -40,6 +41,7 @@ export function ChoiceMenu({
   size?: 'chip' | 'page';
   /** Line the list up with the button's right edge, for a control near the window's edge. */
   alignRight?: boolean;
+  menuMinWidth?: number;
 }) {
   const [open, setOpen] = useState(false);
   const off = disabled || choices.length === 0;
@@ -62,6 +64,7 @@ export function ChoiceMenu({
         <View
           style={[
             styles.menu,
+            { minWidth: menuMinWidth },
             opensUp ? styles.up : size === 'page' ? styles.pageDown : styles.down,
             alignRight && styles.alignRight,
           ]}
@@ -112,7 +115,7 @@ const styles = StyleSheet.create({
   menu: {
     position: 'absolute',
     left: 0,
-    minWidth: 220,
+
     maxWidth: 300,
     padding: spacing.xs,
     backgroundColor: '#1b1416',

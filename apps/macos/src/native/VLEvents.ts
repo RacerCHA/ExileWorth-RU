@@ -3,6 +3,7 @@ import { isGame } from '@vaaluation/shared-types';
 import type { Game } from '@vaaluation/shared-types';
 
 export type AppRoute =
+  | 'home'
   | 'onboarding'
   | 'price-check'
   | 'trade'
@@ -13,6 +14,7 @@ export type AppRoute =
   | 'about';
 
 const VALID_ROUTES: readonly AppRoute[] = [
+  'home',
   'onboarding',
   'price-check',
   'trade',

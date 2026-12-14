@@ -175,4 +175,4 @@ echo "1. Upload it to a GitHub release (Mac tags end in -macos):"
 echo "  gh release create v$VERSION-macos \"$ZIP\" --title \"ExileWorth $VERSION — macOS\" --notes-file docs/RELEASE_NOTES.md"
 echo
 echo "2. Then commit website/appcast.xml and push it to main. GitHub Pages"
-echo "   publishes it, and running copies offer the update within six hours."
+echo "   publishes it. Existing copies check on their own schedule."

@@ -54,6 +54,9 @@ RCT_EXTERN_METHOD(requestAccessibility : (RCTPromiseResolveBlock)resolve
 RCT_EXTERN_METHOD(resetAccessibility : (RCTPromiseResolveBlock)resolve
                   rejecter : (RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(restartApp : (RCTPromiseResolveBlock)resolve
+                  rejecter : (RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(openSystemSettings : (NSString *)pane)
 
 @end
@@ -87,6 +90,12 @@ RCT_EXTERN_METHOD(setPinned : (nonnull NSNumber *)pinned)
 @end
 
 @interface RCT_EXTERN_MODULE (VLTrade, NSObject)
+RCT_EXTERN_METHOD(watchNotifications : (BOOL)request resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(notifyWatch : (NSString *)title body : (NSString *)body)
+RCT_EXTERN_METHOD(decodeSearch : (NSString *)token resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(recentCharacters : (NSString *)game resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(homeActivity : (NSString *)game resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(recordDesktopCheck : (NSString *)game)
 
 RCT_EXTERN_METHOD(startWatching : (RCTPromiseResolveBlock)resolve
                   rejecter : (RCTPromiseRejectBlock)reject)

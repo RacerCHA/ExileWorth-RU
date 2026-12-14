@@ -1,5 +1,6 @@
+import { useWatchRefresh } from './hooks/useWatchRefresh';
 import React, { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   ThemeProvider,
   alpha,
@@ -20,6 +21,7 @@ import { usePermissions } from './hooks/usePermissions';
 import { useLoginItem } from './hooks/useLoginItem';
 import { useUpdates } from './hooks/useUpdates';
 import { UpdateBanner } from './components/UpdateBanner';
+import { AccessibilityRestart } from './components/AccessibilityHelp';
 import { Mark } from './components/Mark';
 import { requestAccessibility } from './native/VLPermissions';
 import { AboutScreen } from './screens/AboutScreen';
@@ -30,6 +32,8 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { TradeScreen } from './screens/TradeScreen';
 import { CurrencyScreen } from './screens/CurrencyScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
+import { HomeScreen } from './screens/HomeScreen';
+import type { WatchItem } from './state/home';
 
 interface NavItem {
   readonly route: AppRoute;
@@ -39,10 +43,11 @@ interface NavItem {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
+  { route: 'home', label: 'Home', glyph: '⌂', key: '⌘0' },
   { route: 'price-check', label: 'Price Check', glyph: '◈', key: '⌘1' },
-  { route: 'trade', label: 'Trades', glyph: '⇄', key: '⌥2' },
-  { route: 'currency', label: 'Currency', glyph: '◆', key: '◆3' },
-  { route: 'settings', label: 'Settings', glyph: '⚙', key: '' },
+  { route: 'trade', label: 'Trades', glyph: '⇄', key: '⌘2' },
+  { route: 'currency', label: 'Currency', glyph: '◆', key: '⌘3' },
+  { route: 'settings', label: 'Settings', glyph: '⚙', key: '⌘4' },
 ];
 
 function Shell({ initialRoute }: { initialRoute: AppRoute }) {
@@ -51,11 +56,24 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
   const [route, setRoute] = useState<AppRoute>(initialRoute);
   const { settings, loaded, update } = useSettings();
   const loginItem = useLoginItem();
+  const setWatchLeague = useWatchRefresh();
   const updates = useUpdates();
   const { status } = usePermissions();
 
+  const [draft, setDraft] = useState<WatchItem>();
+  const [copy, setCopy] = useState<{ text: string; game: typeof settings.game | null }>();
   useEffect(() => onNavigate(setRoute), []);
-  useEffect(() => onItemCopied(() => setRoute('price-check')), []);
+  useEffect(() => {
+    if (route !== 'home') setDraft(undefined);
+  }, [route]);
+  useEffect(
+    () =>
+      onItemCopied(({ text, game }) => {
+        setCopy({ text, game });
+        setRoute('price-check');
+      }),
+    [],
+  );
 
   if (!loaded) {
     return <View style={styles.root} />;
@@ -64,7 +82,7 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
   if (route === 'onboarding' || !settings.onboardingCompleted) {
     return (
       <View style={styles.root}>
-        <OnboardingScreen onDone={() => setRoute('price-check')} />
+        <OnboardingScreen onDone={() => setRoute('home')} />
       </View>
     );
   }
@@ -84,7 +102,7 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
           </View>
         </View>
 
-        <View style={styles.nav}>
+        <ScrollView style={styles.nav}>
           {NAV_ITEMS.map((item) => {
             const active = item.route === route;
             return (
@@ -107,7 +125,7 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
         {/* The sidebar is always in view, so an update is visible from every page. */}
         {updates.status?.updateAvailable ? (
@@ -125,25 +143,33 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
           </Pressable>
         ) : null}
 
-        <Pressable
-          style={[styles.statusCard, !armed && styles.statusCardOff]}
-          onPress={() => {
-            if (armed) return;
-            requestAccessibility().catch(() => {});
-          }}
-        >
-          <View style={styles.statusHead}>
-            <View style={[styles.dot, !armed && styles.dotOff]} />
-            <Text style={[styles.statusTitle, !armed && styles.statusTitleOff]}>
-              {armed ? 'Overlay armed' : 'Permission needed'}
-            </Text>
-          </View>
-          <Text style={styles.statusMeta}>
-            {armed
-              ? 'Ctrl+D on hover · chat log watched'
-              : 'Click here to grant Accessibility'}
-          </Text>
-        </Pressable>
+        <View style={[styles.statusCard, !armed && styles.statusCardOff]}>
+          <Pressable
+            disabled={status?.accessibility !== 'denied'}
+            accessibilityRole={armed ? undefined : 'button'}
+            onPress={() => {
+              if (armed) return;
+              requestAccessibility().catch(() => {});
+            }}
+          >
+            <View style={styles.statusHead}>
+              <View style={[styles.dot, !armed && styles.dotOff]} />
+              <Text style={[styles.statusTitle, !armed && styles.statusTitleOff]}>
+                {!status
+                  ? 'Checking access…'
+                  : armed
+                    ? 'Overlay armed'
+                    : 'Permission needed'}
+              </Text>
+            </View>
+            {status && (
+              <Text style={styles.statusMeta}>
+                {armed ? 'Ctrl+D on hover · chat log watched' : 'Allow Accessibility…'}
+              </Text>
+            )}
+          </Pressable>
+          {status?.accessibility === 'denied' && <AccessibilityRestart />}
+        </View>
       </View>
 
       <View style={styles.main}>
@@ -178,7 +204,23 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
             </Pressable>
           </View>
         ) : null}
-        {route === 'price-check' ? <PriceCheckScreen /> : null}
+        {route === 'home' ? (
+          <HomeScreen
+            onLeague={setWatchLeague}
+            draft={draft}
+            onDismiss={() => setDraft(undefined)}
+            onPrice={() => setRoute('price-check')}
+          />
+        ) : null}
+        {route === 'price-check' ? (
+          <PriceCheckScreen
+            initialCopy={copy}
+            onWatch={(item) => {
+              setDraft(item);
+              setRoute('home');
+            }}
+          />
+        ) : null}
         {route === 'trade' ? <TradeScreen onHistory={() => setRoute('history')} /> : null}
         {route === 'currency' ? <CurrencyScreen /> : null}
         {route === 'history' ? <HistoryScreen /> : null}
@@ -202,7 +244,7 @@ function ThemedShell({ initialRoute }: { initialRoute: AppRoute }) {
 export function SettingsRoot(props: { initialRoute?: string }) {
   const initialRoute: AppRoute = isAppRoute(props.initialRoute)
     ? props.initialRoute
-    : 'settings';
+    : 'home';
   return (
     <SettingsProvider>
       <ThemedShell initialRoute={initialRoute} />
@@ -256,7 +298,7 @@ function makeStyles(theme: Theme) {
       color: palette.dim,
       marginTop: 1,
     },
-    nav: { flex: 1, paddingHorizontal: spacing.md },
+    nav: { flexGrow: 1, paddingHorizontal: spacing.md },
     navItem: {
       flexDirection: 'row',
       alignItems: 'center',

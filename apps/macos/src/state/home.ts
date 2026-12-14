@@ -1,0 +1,97 @@
+import { notifyWatch, watchNotifications } from '../native/VLTrade';
+import { Settings } from 'react-native';
+import { atTarget, tradeLink, type WatchItem } from '@vaaluation/trade-client';
+export {
+  atTarget,
+  tradeLink,
+  itemIcon,
+  refreshable,
+  type WatchItem,
+} from '@vaaluation/trade-client';
+import type { Game } from '@vaaluation/shared-types';
+
+// Keep subsecond precision in storage. Allocate leftover display seconds to
+// the largest fractions so the rows and both totals agree.
+export function displayAreas(areas: Record<string, number>) {
+  const rows = Object.entries(areas).filter(([, seconds]) => seconds > 0);
+  const fraction = (seconds: number) => seconds - Math.floor(seconds);
+  rows.sort((a, b) => fraction(b[1]) - fraction(a[1]));
+  const extra = Math.floor(rows.reduce((sum, [, seconds]) => sum + fraction(seconds), 0));
+  return Object.fromEntries(
+    rows
+      .map(([name, seconds], i) => [name, Math.floor(seconds) + Number(i < extra)])
+      .filter(([, seconds]) => seconds !== 0),
+  ) as Record<string, number>;
+}
+
+export { duration } from './duration';
+
+export function readWatch(game: Game, league: string): WatchItem[] {
+  try {
+    const data = JSON.parse(Settings.get('ew.watch.' + game + '.' + league) ?? '[]');
+    return Array.isArray(data)
+      ? data.filter(
+          (x) =>
+            typeof x?.name === 'string' &&
+            typeof x.url === 'string' &&
+            tradeLink(x.url, game, league) === x.url,
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+const listeners = new Set<() => void>();
+export function onWatchChange(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+export function saveWatch(game: Game, league: string, items: WatchItem[]) {
+  const previous = readWatch(game, league);
+  const alerts: WatchItem[] = [];
+  const saved = items.map((item) => {
+    if (!item.target) return { ...item, alerted: false };
+    const old = previous.find((i) => i.url === item.url);
+    const same =
+      old?.target === item.target &&
+      old.sellerStatus === item.sellerStatus &&
+      (old.targetCurrency ?? old.currency) === (item.targetCurrency ?? item.currency);
+    const hit = atTarget(item);
+    const fresh = item.checked !== undefined && Date.now() - item.checked < 60000;
+    const notified = same && old.alerted === true;
+    if (hit && fresh && !notified) alerts.push(item);
+    return { ...item, alerted: hit && (fresh || notified) };
+  });
+  Settings.set({ ['ew.watch.' + game + '.' + league]: JSON.stringify(saved) });
+  listeners.forEach((fn) => fn());
+  if (alerts.length)
+    void watchNotifications(false)
+      .then((allowed) => {
+        if (allowed)
+          for (const item of alerts)
+            notifyWatch(
+              item.name + ' reached your target',
+              league +
+                ' · ' +
+                item.price +
+                ' ' +
+                item.currency +
+                ' (target ' +
+                item.target +
+                ')',
+            );
+      })
+      .catch(() => {});
+}
+
+export function validAmount(value: string) {
+  return (
+    /^\d+(?:[.,]\d{1,4})?$/.test(value.trim()) &&
+    Number.isFinite(Number(value.replace(',', '.')))
+  );
+}
+export function amount(value: string) {
+  return Number(value.replace(',', '.'));
+}

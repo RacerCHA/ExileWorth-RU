@@ -35,15 +35,15 @@ usage. See the [website privacy notice](https://wild-butterfly.github.io/ExileWo
 
 ExileWorth talks to official Path of Exile services, one community data file for item names, and GitHub to look for updates:
 
-| Request          | When                                                                                             | What is sent                                                                                                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| League list      | On launch and on manual refresh                                                                  | Nothing personal — a plain GET request.                                                                                                                                                                               |
-| Trade search     | Only when you run a price check search                                                           | The item filters you confirmed (base type, modifiers, ranges) and the selected league.                                                                                                                                |
-| Currency history | When you open Currency or change its history period                                              | Completed-hour timestamps requested from GGG's public `web.poecdn.com/api/currency-exchange` feed. Currency and league selection are applied locally.                                                                 |
-| Item names       | The first time you open Currency in a session                                                    | A plain GET for `repoe-fork.github.io/base_items.min.json`, the community RePoE table of item names extracted from the game (data owned by GGG). Nothing personal is sent.                                            |
-| Update check     | On launch and every hour, unless turned off in Settings → Updates; also when you press Check now | Windows: a plain GET for the public GitHub releases list (`api.github.com/repos/wild-butterfly/ExileWorth/releases`). Mac: Sparkle reads `wild-butterfly.github.io/ExileWorth/appcast.xml`. Nothing personal is sent. |
-| Usage count      | On launch and every ten minutes while open, unless turned off in Settings                        | A random id, the platform, the selected game and the app version, as described above. No IP address is stored.                                                                                                        |
-| Update download  | Only when you choose to update                                                                   | A plain GET for the release ZIP from GitHub Releases. Windows checks its SHA-256 checksum; on Mac, Sparkle checks its signature before installing.                                                                    |
+| Request          | When                                                                                                                 | What is sent                                                                                                                                                                                                          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| League list      | On launch and on manual refresh                                                                                      | Nothing personal — a plain GET request.                                                                                                                                                                               |
+| Trade search     | Only when you run a price check search                                                                               | The item filters you confirmed (base type, modifiers, ranges) and the selected league.                                                                                                                                |
+| Currency history | When you open Currency or change its history period                                                                  | Completed-hour timestamps requested from GGG's public `web.poecdn.com/api/currency-exchange` feed. Currency and league selection are applied locally.                                                                 |
+| Item names       | The first time you open Currency in a session                                                                        | A plain GET for `repoe-fork.github.io/base_items.min.json`, the community RePoE table of item names extracted from the game (data owned by GGG). Nothing personal is sent.                                            |
+| Update check     | On launch and every 15 minutes while running, unless turned off in Settings → Updates; also when you press Check now | Windows: a plain GET for the public GitHub releases list (`api.github.com/repos/wild-butterfly/ExileWorth/releases`). Mac: Sparkle reads `wild-butterfly.github.io/ExileWorth/appcast.xml`. Nothing personal is sent. |
+| Usage count      | On launch and every ten minutes while open, unless turned off in Settings                                            | A random id, the platform, the selected game and the app version, as described above. No IP address is stored.                                                                                                        |
+| Update download  | Only when you choose to update                                                                                       | A plain GET for the release ZIP from GitHub Releases. Windows checks its SHA-256 checksum; on Mac, Sparkle checks its signature before installing.                                                                    |
 
 The Currency page prices every Currency Exchange item from completed trades in
 GGG's hourly digests: the price is the volume-weighted average over the last 24
@@ -78,6 +78,14 @@ image fetch.
 - Clipboard contents are never stored, never logged (unless you explicitly
   enable debug logging, which is local-only), and never uploaded.
 
+## Character lookup (macOS)
+
+Selecting **Find character → Scan game log** reads up to the last 8 MB of the
+selected game's local log, which may include private chat. Only recent English
+level-up events are shown for review. The scan uploads nothing. Pinning saves
+the character locally. While trade tracking is active, Home also remembers
+the latest matching level-up per game and tracks time in areas locally.
+
 ## Trade whispers (macOS, optional and off by default)
 
 The Trades feature watches the Path of Exile client log for incoming trade
@@ -86,9 +94,9 @@ contains your private conversations.
 
 When enabled:
 
-- Reading begins at the **end** of the log. Existing chat history is never read.
-- Only lines matching the game's own trade-whisper wording are kept. Every
-  other line — personal whispers, guild, party, global chat — is discarded
+- Reading begins at the **end** of the log. This live watcher skips earlier entries.
+- Only trade requests are kept from chat. Personal whispers and guild, party
+  and global chat are discarded
   immediately and is never stored, logged, or displayed.
 - Recognized requests live in memory only, and are lost when you quit.
 - Nothing from the log is ever uploaded.

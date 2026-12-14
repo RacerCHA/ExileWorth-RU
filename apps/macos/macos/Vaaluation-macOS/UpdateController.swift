@@ -11,8 +11,8 @@ import Sparkle
 /// public key built into the app (`SUPublicEDKey`), then replaces the app in
 /// place and relaunches it.
 ///
-/// Scheduled checks run every hour while the app is open
-/// (`SUScheduledCheckInterval`). They never pop a window over the game:
+/// Sparkle clamps its scheduler to one hour. Supplement it with a quiet
+/// information check every 15 minutes. Neither interrupts the game:
 /// a found update is shown as a banner in the ExileWorth window and in the
 /// menu-bar menu ("gentle reminders"), and Sparkle's own window appears only
 /// when the user asks to update or checks by hand.
@@ -23,6 +23,8 @@ final class UpdateController: NSObject {
   var onChange: (() -> Void)?
 
   private var controller: SPUStandardUpdaterController?
+  private var quietTimer: Timer?
+  static let quietInterval: TimeInterval = 15 * 60
   private var latest: SUAppcastItem?
   private var checking = false
   private var problem: String?
@@ -68,10 +70,20 @@ final class UpdateController: NSObject {
         level: "info", scope: "updates", message: "Updates are off in this build (no signing key)")
       return
     }
-    // The scheduled check only runs when an hour has passed, so look once
-    // shortly after launch, quietly, to show an update found last time.
+    // Probe on launch even if a previous process recently checked the feed.
     DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
-      self?.checkQuietly()
+      guard let self else { return }
+      self.checkQuietly()
+      let timer = Timer(timeInterval: Self.quietInterval, repeats: true) { [weak self] _ in
+        guard let self else { return }
+        // A manual or scheduled Sparkle session may have just refreshed the offer.
+        if let date = self.updater?.lastUpdateCheckDate,
+          (0..<60).contains(Date().timeIntervalSince(date)) { return }
+        self.checkQuietly()
+      }
+      timer.fireDate = Date(timeIntervalSinceNow: Self.quietInterval)
+      self.quietTimer = timer
+      RunLoop.main.add(timer, forMode: .common)
     }
   }
 

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import React
 
 @objc(VLPermissions)
@@ -34,6 +34,33 @@ final class VLPermissionsModule: NSObject {
     DispatchQueue.global(qos: .userInitiated).async {
       PermissionService.resetAccessibility()
       DispatchQueue.main.async { resolve(PermissionService.statusDictionary()) }
+    }
+  }
+
+  private static var restarting = false
+
+  @objc(restartApp:rejecter:)
+  func restartApp(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.main.async {
+      guard !Self.restarting else { resolve(nil); return }
+      Self.restarting = true
+      // Reopen this exact copy, even when another build is installed in Applications.
+      let configuration = NSWorkspace.OpenConfiguration()
+      configuration.createsNewApplicationInstance = true
+      NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: configuration) { app, error in
+        DispatchQueue.main.async {
+          guard let app, app.processIdentifier != getpid(), !app.isTerminated else {
+            Self.restarting = false
+            reject("restart_failed", "Could not reopen ExileWorth.", error)
+            return
+          }
+          resolve(nil)
+          NSApp.terminate(nil)
+        }
+      }
     }
   }
 

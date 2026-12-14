@@ -14,7 +14,9 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
       <Text style={styles.heading}>Welcome to ExileWorth</Text>
       <View style={styles.step}>
         <Text style={styles.stepTitle}>Accessibility permission</Text>
-        {status?.accessibility === 'granted' ? (
+        {status === null ? (
+          <Text style={styles.stepBody}>Checking access…</Text>
+        ) : status.accessibility === 'granted' ? (
           <Text style={styles.grantedText}>
             Granted — ExileWorth is ready to send the item-copy keystroke.
           </Text>

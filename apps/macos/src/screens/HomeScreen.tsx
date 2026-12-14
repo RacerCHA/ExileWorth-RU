@@ -1,0 +1,750 @@
+import React, { useEffect, useState, useRef } from 'react';
+import {
+  Image,
+  Linking,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import {
+  leagueChange,
+  resolveLeagueId,
+  selectedLeagueId,
+  LISTING_STATUSES,
+  isListingStatus,
+  type ListingStatus,
+  type Game,
+} from '@vaaluation/shared-types';
+import { ChoiceMenu } from '../components/ChoiceMenu';
+import { shortListingStatus } from '../components/SellersMenu';
+import { CharacterBanner } from '../components/CharacterBanner';
+import { GameSwitch } from '../components/GameSwitch';
+import { LeaguePicker } from '../components/LeaguePicker';
+import { useSettings } from '../state/SettingsContext';
+import { useLeagues } from '../hooks/useLeagues';
+import { watchNotifications, homeActivity, type Activity } from '../native/VLTrade';
+import {
+  atTarget,
+  refreshable,
+  onWatchChange,
+  amount,
+  validAmount,
+  tradeLink,
+  displayAreas,
+  duration,
+  itemIcon,
+  readWatch,
+  saveWatch,
+  type WatchItem,
+} from '../state/home';
+
+import { watchSearch } from '../services/watchSearch';
+import { useTradeCooldown } from '../hooks/useTradeCooldown';
+
+function Button({
+  label,
+  press,
+  primary = false,
+}: {
+  label: string;
+  press: () => void;
+  primary?: boolean;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={press}
+      style={({ pressed }) => [
+        s.button,
+        primary && s.primary,
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Text style={s.action}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Field({
+  label,
+  value,
+  set,
+}: {
+  label: string;
+  value: string;
+  set: (v: string) => void;
+}) {
+  return (
+    <TextInput
+      accessibilityLabel={label}
+      placeholder={label}
+      placeholderTextColor="#b5a9ac"
+      style={s.input}
+      value={value}
+      onChangeText={set}
+      autoCorrect={false}
+      autoCapitalize="none"
+    />
+  );
+}
+
+function Thumbnail({ icon }: { icon?: string }) {
+  const [failed, setFailed] = useState(false);
+  const uri = itemIcon(icon);
+  return uri && !failed ? (
+    <Image
+      style={s.image}
+      source={{ uri }}
+      resizeMode="contain"
+      onError={() => setFailed(true)}
+    />
+  ) : (
+    <View style={[s.image, s.center]}>
+      <Text style={s.star}>◇</Text>
+    </View>
+  );
+}
+
+function checkedLabel(timestamp: number) {
+  const minutes = Math.max(0, Math.floor((Date.now() - timestamp) / 60000));
+  if (minutes === 0) return 'Checked just now';
+  if (minutes < 60) return 'Checked ' + minutes + 'm ago';
+  if (minutes < 1440) return 'Checked ' + Math.floor(minutes / 60) + 'h ago';
+  return 'Checked ' + new Date(timestamp).toLocaleDateString();
+}
+
+function WatchSellers({
+  item,
+  disabled,
+  change,
+}: {
+  item: WatchItem;
+  disabled: boolean;
+  change: (status: ListingStatus) => void;
+}) {
+  const selected = isListingStatus(item.sellerStatus) ? item.sellerStatus : null;
+  return (
+    <View style={{ alignSelf: 'flex-start', zIndex: 10 }}>
+      <ChoiceMenu
+        name="Seller filter"
+        menuMinWidth={110}
+        label={selected ? shortListingStatus(selected) : 'Sellers'}
+        choices={LISTING_STATUSES.map((id) => ({ id, label: shortListingStatus(id) }))}
+        selected={selected}
+        onChange={(id) => {
+          if (isListingStatus(id)) change(id);
+        }}
+        opensUp
+        disabled={disabled}
+      />
+    </View>
+  );
+}
+
+function Watchlist({
+  game,
+  league,
+  draft,
+  onDismiss,
+  onPrice,
+}: {
+  game: Game;
+  league: string;
+  draft?: WatchItem;
+  onDismiss: () => void;
+  onPrice: () => void;
+}) {
+  const [items, setItems] = useState(() => readWatch(game, league));
+  const [allowed, setAllowed] = useState<boolean>();
+  const hasTargets = items.some((i) => i.target && refreshable(i));
+  useEffect(() => onWatchChange(() => setItems(readWatch(game, league))), [game, league]);
+  useEffect(() => {
+    if (!hasTargets) return;
+    const check = () =>
+      void watchNotifications(false)
+        .then(setAllowed)
+        .catch(() => setAllowed(false));
+    check();
+    const timer = setInterval(check, 30000);
+    return () => clearInterval(timer);
+  }, [hasTargets]);
+  const [editing, edit] = useState<WatchItem | null>(() =>
+    draft && tradeLink(draft.url, game, league)
+      ? { ...items.find((i) => i.url === draft.url), ...draft }
+      : null,
+  );
+  const [error, fail] = useState('');
+  const [target, setTarget] = useState(editing?.target?.toString() ?? '');
+  const [busy, setBusy] = useState(false);
+  const cooldown = useTradeCooldown();
+  const revision = useRef(0);
+  const link = editing && !editing.checked ? tradeLink(editing.url, game, league) : null;
+  const lookup = async (item: WatchItem, refresh: boolean) => {
+    if (busy || cooldown.seconds) return;
+    const id = ++revision.current;
+    setBusy(true);
+    fail('');
+    try {
+      const next = await watchSearch(game, league, item);
+      if (revision.current !== id) return;
+      if (refresh)
+        commit(readWatch(game, league).map((i) => (i.url === item.url ? next : i)));
+      else if (item.checked) {
+        edit((prev) => (prev ? { ...next, name: prev.name } : prev));
+      } else {
+        const prior = readWatch(game, league).find((i) => i.url === next.url);
+        const merged = prior
+          ? {
+              ...next,
+              name: prior.name,
+              target: prior.target,
+              targetCurrency:
+                prior.targetCurrency ?? (prior.target ? prior.currency : undefined),
+            }
+          : next;
+        edit(merged);
+        setTarget(merged.target?.toString() ?? '');
+      }
+    } catch (e) {
+      if (revision.current === id && !cooldown.start(e))
+        fail(e instanceof Error ? e.message : 'Could not load listings.');
+    } finally {
+      if (id === revision.current) setBusy(false);
+    }
+  };
+  useEffect(() => {
+    if (!link || !editing || !link.split('/').pop()?.startsWith('H4sI')) return;
+    const timer = setTimeout(() => void lookup({ ...editing, url: link }, false), 500);
+    return () => clearTimeout(timer);
+  }, [link]);
+  useEffect(
+    () => () => {
+      revision.current++;
+    },
+    [],
+  );
+  function begin(item: WatchItem | null) {
+    revision.current++;
+    setBusy(false);
+    edit(item);
+    setTarget(item?.target?.toString() ?? '');
+    fail('');
+    onDismiss();
+  }
+  function commit(next: WatchItem[]) {
+    saveWatch(game, league, next);
+    setItems(readWatch(game, league));
+    begin(null);
+  }
+  async function save() {
+    if (!editing || busy) return;
+    const url = tradeLink(editing.url, game, league);
+    if (!url)
+      return fail(
+        'Paste the full trade URL including the selected league and search code.',
+      );
+    if (!editing.checked && url.split('/').pop()?.startsWith('H4sI')) {
+      void lookup(editing, false);
+      return;
+    }
+    if (target.trim() && (!validAmount(target) || amount(target) <= 0))
+      return fail('Leave the target blank or enter a positive amount.');
+    const newTarget = target.trim() ? amount(target) : undefined;
+    if (newTarget && refreshable(editing)) {
+      const id = ++revision.current;
+      setBusy(true);
+      const permission = await watchNotifications(true).catch(() => false);
+      if (id !== revision.current) return;
+      setAllowed(permission);
+      setBusy(false);
+    }
+    const current = readWatch(game, league);
+    const old = current.find((i) => i.url === url);
+    const entry = {
+      ...(editing.checked ? {} : old),
+      ...editing,
+      ...(old &&
+      old.sellerStatus === editing.sellerStatus &&
+      (old.checked ?? 0) > (editing.checked ?? 0)
+        ? old
+        : {}),
+      url,
+      name: editing.name.trim() || old?.name || 'Saved search',
+      target: newTarget,
+      targetCurrency: newTarget
+        ? (editing.targetCurrency ?? editing.currency)
+        : undefined,
+    };
+    commit([entry, ...current.filter((i) => i.url !== url)]);
+  }
+  const existing = editing && items.some((i) => i.url === editing.url);
+  return (
+    <View style={[s.panel, s.column, { flex: 1.25 }]}>
+      <View style={s.row}>
+        <Text style={s.title}>Watchlist</Text>
+        {!editing && !busy && (
+          <Button
+            label="＋ Add item"
+            primary
+            press={() => begin({ name: '', url: '', currency: 'divine' })}
+          />
+        )}
+      </View>
+      {busy && <Text style={s.small}>Checking trade listings…</Text>}
+      {cooldown.seconds > 0 && <Text style={s.link}>{cooldown.message}</Text>}
+      {editing ? (
+        <View style={s.group}>
+          {editing.checked || existing ? (
+            <Text style={s.small} numberOfLines={1}>
+              {editing.url}
+            </Text>
+          ) : (
+            <Field
+              label="Paste trade search URL (⌘V or Ctrl+V)"
+              value={editing.url}
+              set={(url) => begin({ url: url.trim(), name: '', currency: 'divine' })}
+            />
+          )}
+          {editing.checked ? (
+            <View style={s.row}>
+              <Thumbnail icon={editing.icon} />
+              <View style={s.column}>
+                <Text style={s.body}>{editing.name}</Text>
+                <Text style={s.small}>
+                  {editing.price === undefined
+                    ? 'No listings'
+                    : editing.firstAsk
+                      ? 'Lowest listed'
+                      : 'Median asking price'}
+                </Text>
+              </View>
+              <Text style={s.body}>
+                {editing.price === undefined
+                  ? '—'
+                  : editing.price + ' ' + editing.currency}
+              </Text>
+            </View>
+          ) : null}
+          {editing.checked ||
+          existing ||
+          (link && !link.split('/').pop()?.startsWith('H4sI')) ? (
+            <View style={s.group}>
+              {!editing.checked && (
+                <Text style={s.small}>
+                  Link only · For prices, copy a full search with filters or use Price
+                  Check.
+                </Text>
+              )}
+              <Field
+                label="Search name"
+                value={editing.name}
+                set={(name) => edit({ ...editing, name })}
+              />
+              {refreshable(editing) && (
+                <>
+                  <WatchSellers
+                    item={editing}
+                    disabled={busy || !!cooldown.seconds}
+                    change={(sellerStatus) =>
+                      void lookup({ ...editing, sellerStatus }, false)
+                    }
+                  />
+                  <Text style={s.small}>
+                    Optional buy target · {editing.targetCurrency ?? editing.currency}
+                  </Text>
+                  <Field label="Target price" value={target} set={setTarget} />
+                </>
+              )}
+            </View>
+          ) : null}
+          {error ? <Text style={s.link}>{error}</Text> : null}
+          <View style={s.row}>
+            <Button label="Cancel" press={() => begin(null)} />
+            {existing && (
+              <Button
+                label="Remove"
+                press={() => commit(items.filter((i) => i.url !== editing.url))}
+              />
+            )}
+            {!busy && (
+              <Button
+                label={
+                  !editing.checked && link?.split('/').pop()?.startsWith('H4sI')
+                    ? 'Check price'
+                    : 'Save'
+                }
+                primary
+                press={save}
+              />
+            )}
+          </View>
+        </View>
+      ) : items.length === 0 ? (
+        <View style={s.empty}>
+          <Text style={s.star}>☆</Text>
+          <Text style={s.body}>Watch your first item</Text>
+          <Text style={[s.small, s.centerText]}>
+            Paste a trade search with ＋ Add item or choose Watch item after a desktop
+            price check.
+          </Text>
+          <Button label="Open Price Check" press={onPrice} />
+        </View>
+      ) : (
+        items.map((item) => (
+          <View key={item.url} style={[s.group, s.divider]}>
+            <View style={s.row}>
+              <Thumbnail key={item.icon} icon={item.icon} />
+              <View style={s.column}>
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() =>
+                    void Linking.openURL(
+                      tradeLink(item.resultUrl ?? '', game, league) ?? item.url,
+                    ).catch(() => fail('Could not open the trade site.'))
+                  }
+                >
+                  <Text style={s.body} numberOfLines={2}>
+                    {item.name} ↗
+                  </Text>
+                </Pressable>
+                <Text style={s.small}>
+                  {item.checked ? checkedLabel(item.checked) : 'Saved search'}
+                </Text>
+              </View>
+              <View style={s.priceColumn}>
+                <Text style={[s.price, atTarget(item) && s.green]}>
+                  {item.price === undefined ? '—' : item.price + ' ' + item.currency}
+                </Text>
+                <Text style={s.small}>
+                  {item.firstAsk
+                    ? item.price === undefined
+                      ? 'No listings'
+                      : 'Lowest listed'
+                    : item.checked
+                      ? 'Median'
+                      : 'Link only'}
+                </Text>
+                {item.target !== undefined && (
+                  <Text style={s.small}>
+                    {atTarget(item) ? '✓ Met' : 'Target'} {item.target}{' '}
+                    {item.targetCurrency ?? item.currency}
+                  </Text>
+                )}
+              </View>
+            </View>
+            <View style={[s.row, { flexWrap: 'wrap' }]}>
+              {refreshable(item) && (
+                <WatchSellers
+                  item={item}
+                  disabled={busy || !!cooldown.seconds}
+                  change={(sellerStatus) => void lookup({ ...item, sellerStatus }, true)}
+                />
+              )}
+              <View style={{ flexDirection: 'row', gap: 4 }}>
+                {!busy && !cooldown.seconds && refreshable(item) && (
+                  <Button label="Refresh" press={() => void lookup(item, true)} />
+                )}
+                <Button label="Edit" press={() => begin(item)} />
+              </View>
+            </View>
+          </View>
+        ))
+      )}
+      {!editing && error ? <Text style={s.link}>{error}</Text> : null}
+      {hasTargets && allowed === false && (
+        <Text style={s.link}>
+          Enable ExileWorth in System Settings → Notifications for price alerts.
+        </Text>
+      )}
+      {items.some(refreshable) && (
+        <Text style={s.small}>Auto-refresh · About every 5 min</Text>
+      )}
+    </View>
+  );
+}
+
+function isVisit(name: string) {
+  return !/hideout/i.test(name) && name !== 'Other areas' && name !== 'Loading';
+}
+
+function Times({ areas, enabled }: { areas: Activity['areas']; enabled: boolean }) {
+  const all = Object.entries(areas).sort((a, b) => b[1] - a[1]);
+  const named = all.filter(([n]) => isVisit(n));
+  const total = named.reduce((sum, [, v]) => sum + v, 0);
+  return (
+    <View style={[s.panel, s.column]}>
+      <View style={s.row}>
+        <Text style={s.title}>Time by map</Text>
+        {total > 0 && <Text style={s.body}>{duration(total)}</Text>}
+      </View>
+      {named.map(([name, seconds]) => (
+        <View key={name} style={s.group}>
+          <View style={s.row}>
+            <Text style={[s.body, s.column]}>{name}</Text>
+            <Text style={s.body}>{duration(seconds)}</Text>
+          </View>
+          <View style={s.track}>
+            <View style={[s.fill, { width: `${(100 * seconds) / total}%` }]} />
+          </View>
+        </View>
+      ))}
+      {!named.length && (
+        <View style={s.empty}>
+          <Text style={s.star}>◷</Text>
+          <Text style={s.body}>Your map history</Text>
+          <Text style={[s.small, s.centerText]}>
+            {enabled
+              ? 'Explore an area to see how much time you spend there.'
+              : 'Enable trade whispers in Settings to read area changes from the client log.'}
+          </Text>
+        </View>
+      )}
+      {all
+        .filter(([n]) => !isVisit(n))
+        .map(([name, time]) => (
+          <View key={name} style={[s.row, s.divider]}>
+            <Text style={s.small}>{name}</Text>
+            <Text style={s.small}>{duration(time)}</Text>
+          </View>
+        ))}
+      <Text style={s.small}>
+        Named areas include towns. Hideouts and other time are separate.
+      </Text>
+    </View>
+  );
+}
+
+function Daily({ activity, enabled }: { activity: Activity; enabled: boolean }) {
+  const visits = Object.keys(activity.areas).filter(isVisit).length;
+  const time = Object.values(activity.areas).reduce((a, b) => a + b, 0);
+  return (
+    <View style={[s.panel, s.daily]}>
+      <View style={s.row}>
+        <Text style={s.title}>Today’s activity</Text>
+        <Text style={s.small}>
+          {new Date(activity.day * 1000).toLocaleDateString(undefined, {
+            weekday: 'long',
+            day: 'numeric',
+            month: 'long',
+          })}
+        </Text>
+      </View>
+      {time || activity.checks ? (
+        <View style={s.row}>
+          {[
+            ['◷', 'Time played', duration(time)],
+            ['◇', 'Price checks', String(activity.checks)],
+            ...(enabled || visits ? [['⌖', 'Areas visited', String(visits)]] : []),
+          ].map(([icon, label, value], i) => (
+            <View key={label} style={[s.column, s.metric, i > 0 && s.sep]}>
+              <Text accessible={false} style={s.metricIcon}>
+                {icon}
+              </Text>
+              <View>
+                <Text style={s.small}>{label}</Text>
+                <Text style={s.value}>{value}</Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      ) : (
+        <View style={s.metric}>
+          <Text accessible={false} style={s.metricIcon}>
+            ◷
+          </Text>
+          <View style={s.column}>
+            <Text style={s.body}>Ready for your first session</Text>
+            <Text style={s.small}>
+              Play time and price checks appear here automatically while ExileWorth is
+              open.
+            </Text>
+          </View>
+        </View>
+      )}
+    </View>
+  );
+}
+
+export function HomeScreen({
+  onLeague,
+  draft,
+  onDismiss,
+  onPrice,
+}: {
+  onLeague?: (value: {
+    game: Game;
+    league: string | null;
+    preferred: string | null;
+  }) => void;
+  draft?: WatchItem;
+  onDismiss: () => void;
+  onPrice: () => void;
+}) {
+  const { settings, update } = useSettings();
+  const preferred = selectedLeagueId(settings);
+  const game = settings.game;
+  const { leagues, error, reload } = useLeagues(game);
+  const league =
+    resolveLeagueId(leagues, selectedLeagueId(settings)) ?? selectedLeagueId(settings);
+  useEffect(
+    () => onLeague?.({ game, league, preferred }),
+    [game, league, preferred, onLeague],
+  );
+  const [stats, setStats] = useState<{ game: Game; data: Activity }>();
+  useEffect(() => {
+    let alive = true;
+    const load = () =>
+      homeActivity(game)
+        .then((data) => {
+          if (!alive) return;
+          const areas = displayAreas(data.areas);
+          // When this is the only visit, share the row's rounding.
+          const visitSeconds =
+            data.area && data.visitSeconds === data.areas[data.area]
+              ? (areas[data.area] ?? 0)
+              : data.visitSeconds;
+          setStats({ game, data: { ...data, areas, visitSeconds } });
+        })
+        .catch(() => {
+          if (alive) setStats(undefined);
+        });
+    void load();
+    const timer = setInterval(load, 5000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [game]);
+  const activity = stats?.game === game ? stats.data : null;
+  return (
+    <ScrollView contentContainerStyle={s.content}>
+      <View style={s.row}>
+        <Text style={[s.heading, s.column]}>Home</Text>
+        <GameSwitch
+          game={game}
+          onChange={(next) => {
+            onDismiss();
+            update({ game: next });
+          }}
+        />
+        <LeaguePicker
+          leagues={leagues}
+          selected={league}
+          onChange={(id) => {
+            onDismiss();
+            update(leagueChange(game, id));
+          }}
+        />
+      </View>
+      <CharacterBanner
+        key={game}
+        game={game}
+        activity={activity}
+        watching={settings.tradeWhispersEnabled}
+      />
+      {activity ? (
+        <Daily activity={activity} enabled={settings.tradeWhispersEnabled} />
+      ) : (
+        <Text style={s.small}>Loading activity…</Text>
+      )}
+      {error && <Button label="League list unavailable · Retry" press={reload} />}
+      <View style={[s.row, { alignItems: 'flex-start' }]}>
+        {league ? (
+          <Watchlist
+            key={game + league}
+            game={game}
+            league={league}
+            draft={draft}
+            onDismiss={onDismiss}
+            onPrice={onPrice}
+          />
+        ) : (
+          <Text style={[s.small, s.column]}>Select a league to view your watchlist.</Text>
+        )}
+        <Times areas={activity?.areas ?? {}} enabled={settings.tradeWhispersEnabled} />
+      </View>
+      <Text style={s.small}>
+        Activity across all leagues today · Watchlist for the selected league
+      </Text>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  content: { padding: 19, gap: 15 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 9,
+  },
+  column: { flex: 1, minWidth: 0 },
+  panel: {
+    backgroundColor: '#1a171a',
+    borderColor: '#352d30',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 15,
+    gap: 14,
+  },
+  metric: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  metricIcon: {
+    color: '#ffa8af',
+    fontSize: 23,
+    width: 38,
+    lineHeight: 38,
+    textAlign: 'center',
+    backgroundColor: '#392027',
+    borderRadius: 10,
+    overflow: 'hidden',
+  },
+  daily: { backgroundColor: '#21171b' },
+  heading: { color: '#fff7f5', fontSize: 23, fontWeight: '700' },
+  title: { fontSize: 16, fontWeight: '600', color: '#fff6f5' },
+  value: { fontSize: 21, fontWeight: '600', color: '#faf5f4', marginVertical: 4 },
+  priceColumn: { alignItems: 'flex-end', maxWidth: '35%' },
+  price: { fontSize: 14, fontWeight: '600', color: '#f2cf95', textAlign: 'right' },
+  body: { fontSize: 13, color: '#f6efec', fontWeight: '500' },
+  small: { fontSize: 12, color: '#bdb2b5', lineHeight: 17 },
+  sep: { borderLeftWidth: 1, borderColor: '#48343b', paddingLeft: 12 },
+  divider: { borderTopWidth: 1, borderColor: '#392f33', paddingTop: 11 },
+  link: { color: '#ffa8af', fontSize: 12, lineHeight: 17 },
+  green: { color: '#afda9b' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  centerText: { textAlign: 'center' },
+  image: { width: 40, height: 42, borderRadius: 6, backgroundColor: '#120f11' },
+  star: { fontSize: 27, color: '#e9939a' },
+  button: {
+    backgroundColor: '#2b2428',
+    borderColor: '#48393e',
+    borderWidth: 1,
+    paddingVertical: 6,
+    paddingHorizontal: 9,
+    borderRadius: 7,
+  },
+  primary: { backgroundColor: '#b71629', borderColor: '#d62b42' },
+  action: { color: '#fff1ee', fontWeight: '600', fontSize: 12 },
+  empty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    minHeight: 142,
+    paddingHorizontal: 12,
+    gap: 9,
+  },
+  group: { gap: 8 },
+  input: {
+    fontSize: 13,
+    color: '#fff5f3',
+    backgroundColor: '#110f11',
+    borderWidth: 1,
+    borderColor: '#48393e',
+    paddingHorizontal: 8,
+    paddingVertical: 6,
+    borderRadius: 6,
+  },
+  track: { backgroundColor: '#332b2e', height: 6, borderRadius: 3 },
+  fill: { height: 6, borderRadius: 3, backgroundColor: '#cf3346' },
+});
