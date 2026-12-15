@@ -471,27 +471,59 @@ function isVisit(name: string) {
 }
 
 function Times({ areas, enabled }: { areas: Activity['areas']; enabled: boolean }) {
-  const all = Object.entries(areas).sort((a, b) => b[1] - a[1]);
-  const named = all.filter(([n]) => isVisit(n));
-  const total = named.reduce((sum, [, v]) => sum + v, 0);
+  const all = Object.entries(areas).sort(
+    (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+  );
+  const total = all.reduce((sum, [, v]) => sum + v, 0);
+  const namedTime = all.reduce((sum, [name, v]) => (isVisit(name) ? sum + v : sum), 0);
+  const otherTime = total - namedTime;
+  const longest = all[0]?.[1] || 1;
   return (
     <View style={[s.panel, s.column]}>
       <View style={s.row}>
         <Text style={s.title}>Time by map</Text>
         {total > 0 && <Text style={s.body}>{duration(total)}</Text>}
       </View>
-      {named.map(([name, seconds]) => (
-        <View key={name} style={s.group}>
-          <View style={s.row}>
-            <Text style={[s.body, s.column]}>{name}</Text>
-            <Text style={s.body}>{duration(seconds)}</Text>
-          </View>
-          <View style={s.track}>
-            <View style={[s.fill, { width: `${(100 * seconds) / total}%` }]} />
-          </View>
-        </View>
-      ))}
-      {!named.length && (
+      {all.length > 0 && (
+        <ScrollView
+          testID="map-times"
+          accessibilityLabel="Time by map, longest first"
+          nestedScrollEnabled
+          showsVerticalScrollIndicator
+          indicatorStyle="white"
+          style={{ height: Math.min(all.length, 5) * 42, flexGrow: 0 }}
+          contentContainerStyle={{ paddingRight: 12 }}
+        >
+          {all.map(([name, seconds]) => {
+            const visit = isVisit(name);
+            return (
+              <View key={name} style={s.mapRow}>
+                <View style={s.row}>
+                  <Text numberOfLines={1} style={[s.body, s.column]}>
+                    {name}
+                  </Text>
+                  <Text style={[s.mapDuration, !visit && s.small]}>
+                    {duration(seconds)}
+                  </Text>
+                </View>
+                <View style={s.track}>
+                  <View
+                    style={[
+                      s.fill,
+                      !visit && { backgroundColor: '#a29890' },
+                      {
+                        width: `${(100 * seconds) / longest}%`,
+                        minWidth: seconds > 0 ? 5 : 0,
+                      },
+                    ]}
+                  />
+                </View>
+              </View>
+            );
+          })}
+        </ScrollView>
+      )}
+      {!all.length && (
         <View style={s.empty}>
           <Text style={s.star}>◷</Text>
           <Text style={s.body}>Your map history</Text>
@@ -502,17 +534,16 @@ function Times({ areas, enabled }: { areas: Activity['areas']; enabled: boolean 
           </Text>
         </View>
       )}
-      {all
-        .filter(([n]) => !isVisit(n))
-        .map(([name, time]) => (
-          <View key={name} style={[s.row, s.divider]}>
-            <Text style={s.small}>{name}</Text>
-            <Text style={s.small}>{duration(time)}</Text>
-          </View>
-        ))}
-      <Text style={s.small}>
-        Named areas include towns. Hideouts and other time are separate.
-      </Text>
+      {total > 0 && (
+        <View style={[s.row, s.divider]}>
+          {namedTime > 0 && (
+            <Text style={s.small}>{`Areas  ${duration(namedTime)}`}</Text>
+          )}
+          {otherTime > 0 && (
+            <Text style={s.small}>{`Other time  ${duration(otherTime)}`}</Text>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -664,7 +695,11 @@ export function HomeScreen({
         ) : (
           <Text style={[s.small, s.column]}>Select a league to view your watchlist.</Text>
         )}
-        <Times areas={activity?.areas ?? {}} enabled={settings.tradeWhispersEnabled} />
+        <Times
+          key={game + String(activity?.day)}
+          areas={activity?.areas ?? {}}
+          enabled={settings.tradeWhispersEnabled}
+        />
       </View>
       <Text style={s.small}>
         Activity across all leagues today · Watchlist for the selected league
@@ -744,6 +779,13 @@ const s = StyleSheet.create({
     paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 6,
+  },
+  mapRow: { height: 42, gap: 7 },
+  mapDuration: {
+    fontSize: 13,
+    fontWeight: '600',
+    fontVariant: ['tabular-nums'],
+    color: '#ffa8af',
   },
   track: { backgroundColor: '#332b2e', height: 6, borderRadius: 3 },
   fill: { height: 6, borderRadius: 3, backgroundColor: '#cf3346' },

@@ -205,7 +205,8 @@ it.each([
         .join('|');
       expect(copy).toContain('Time played|' + total);
       expect(copy).toContain('Areas visited|1');
-      expect(copy).toContain('Time by map|' + expected + '|' + area + '|' + expected);
+      expect(copy).toContain('Time by map|' + total + '|' + area + '|' + expected);
+      expect(copy).toContain('Areas  ' + expected);
       expect(copy).toContain(hideout + '|' + homeTime);
       if (other) expect(copy).toContain('Other areas|5s');
     } finally {
@@ -244,4 +245,41 @@ it('rounds a single live visit consistently in the banner and daily row', async 
   expect(copy).toContain('The Sarn Encampment|18s');
   expect(copy).toContain('Time played|27s');
   await act(async () => tree.unmount());
+});
+
+it('bounds the scrolling map history and ranks all entries by time', async () => {
+  jest.mocked(homeActivity).mockResolvedValueOnce({
+    day: 123,
+    checks: 0,
+    areas: {
+      'Manor Hideout': 2700,
+      Steppe: 360,
+      Woodland: 300,
+      Atlas: 240,
+      Backwash: 180,
+      Reservoir: 120,
+      Mire: 60,
+      Loading: 12,
+    },
+  });
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = renderer.create(<HomeScreen onDismiss={() => {}} onPrice={() => {}} />);
+  });
+  const text = () =>
+    tree.root
+      .findAllByType(Text)
+      .map((t) => t.props.children)
+      .join('|');
+  try {
+    const list = tree.root.findByProps({ testID: 'map-times' });
+    expect(list.props.style.height).toBe(210);
+    expect(list.props.showsVerticalScrollIndicator).toBe(true);
+    expect(text()).toContain(
+      'Time by map|1h 6m 12s|Manor Hideout|45m|Steppe|6m|Woodland|5m|Atlas|4m|Backwash|3m|Reservoir|2m|Mire|1m|Loading|12s',
+    );
+    expect(text()).toContain('Areas  21m|Other time  45m 12s');
+  } finally {
+    await act(async () => tree.unmount());
+  }
 });

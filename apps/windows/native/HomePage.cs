@@ -14,7 +14,10 @@ internal sealed class HomePage : Panel
     private readonly FlatButton add = new(ButtonKind.Primary, "+ Add item");
     private readonly Label message = Detail("");
     private readonly TableLayoutPanel rows = Ui.Stack();
-    private readonly TableLayoutPanel maps = Ui.Stack();
+    private readonly MapTimes maps = new();
+    private readonly Label mapTime = Ui.Label("", WindowTheme.Sans(10, FontStyle.Bold), WindowTheme.Body);
+    private readonly Label areaTotal = Detail("");
+    private readonly Label otherTotal = Detail("");
     private readonly HomeBanner banner;
     private readonly Label[] metrics = [Value(), Value(), Value()];
     private readonly TableLayoutPanel stats = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3 };
@@ -86,7 +89,7 @@ internal sealed class HomePage : Panel
         watchCard = Section("Watchlist", add, message, rows);
         message.Visible = false;
         message.TextChanged += (_, _) => message.Visible = message.Text.Length > 0;
-        areaCard = Ui.Section("Time by map", null, maps, Detail("Foreground time includes towns and campaign areas."));
+        areaCard = Section("Time by map", mapTime, maps, Pair(areaTotal, otherTotal));
         // WinForms measures percentage columns before wrapping child labels.
         // Reserve space for the empty state, then grow to the measured contents.
         watchCard.MinimumSize = areaCard.MinimumSize = new Size(0, this.Px(154));
@@ -128,7 +131,7 @@ internal sealed class HomePage : Panel
             {
                 if (control is Label label && label.MaximumSize.Width != 0)
                 {
-                    int max = label.Cursor == Cursors.Hand ? this.Px(140) : parent.Parent == maps ? width - this.Px(74) : width;
+                    int max = label.Cursor == Cursors.Hand ? this.Px(140) : width;
                     if (label.MaximumSize.Width != max) label.MaximumSize = new Size(max, 0);
                 }
                 else if (control.HasChildren) Fit(control);
@@ -200,7 +203,10 @@ internal sealed class HomePage : Panel
         panel.RowStyles.Clear();
     }
 
-    private string? mapSnapshot;
+    private static bool IsVisit(string name) => name is not ("Other areas" or "Loading")
+        && !name.Contains("hideout", StringComparison.OrdinalIgnoreCase);
+
+
     public void UpdateStats()
     {
         var day = data.Today(game);
@@ -212,20 +218,73 @@ internal sealed class HomePage : Panel
         stats.Visible = hasActivity;
         metrics[0].Text = Time(time);
         metrics[1].Text = day.Checks.ToString();
-        metrics[2].Text = day.Areas.Keys.Count(name => name is not ("Other areas" or "Loading")
-            && !name.Contains("hideout", StringComparison.OrdinalIgnoreCase)).ToString();
         foreach (var label in ages) label.Text = Age((long)label.Tag!);
-        var ordered = day.Areas.OrderByDescending(pair => pair.Value).ToArray();
-        string snapshot = string.Join("|", ordered.Select(pair => pair.Key + Time(pair.Value)));
-        if (snapshot == mapSnapshot) return;
-        mapSnapshot = snapshot;
-        maps.SuspendLayout();
-        ClearRows(maps);
-        if (ordered.Length == 0) maps.Add(Detail("No areas recorded today. Enter an area with the game in front to start tracking."));
-        foreach (var (name, seconds) in ordered)
-            maps.Add(Pair(Detail(name), Detail(Time(seconds))));
-        FitLabels(areaCard);
-        maps.ResumeLayout();
+        var visits = day.Areas.Where(pair => IsVisit(pair.Key)).ToArray();
+        metrics[2].Text = visits.Length.ToString();
+        double namedTime = visits.Sum(pair => pair.Value);
+        double otherTime = day.Areas.Where(pair => !IsVisit(pair.Key)).Sum(pair => pair.Value);
+        mapTime.Text = time > 0 ? Time(time) : "";
+        areaTotal.Text = namedTime > 0 ? $"Areas  {Time(namedTime)}" : "";
+        otherTotal.Text = otherTime > 0 ? $"Other time  {Time(otherTime)}" : "";
+        maps.UpdateAreas(game, day.Day, day.Areas);
+    }
+
+    private sealed class MapTimes : ScrollList
+    {
+        private (string Game, DateTime Day) scope;
+        private KeyValuePair<string, double>[] entries = [];
+        protected override int Count => entries.Length;
+        protected override int RowHeight => this.Px(42);
+
+        public MapTimes()
+        {
+            AccessibleName = "Time by map, longest first";
+            Placeholder = "Enter an area with the game in front to start tracking.";
+            Margin = Padding.Empty;
+        }
+
+        public void UpdateAreas(string game, DateTime day, Dictionary<string, double> areas)
+        {
+            Height = RowHeight * (areas.Count == 0 ? 2 : Math.Min(5, areas.Count));
+            if (scope != (game, day))
+            {
+                scope = (game, day);
+                Reset();
+            }
+            else if (Count == areas.Count && entries.All(e => areas.TryGetValue(e.Key, out double value) && e.Value == value))
+                return;
+            entries = areas.OrderByDescending(e => e.Value).ThenBy(e => e.Key).ToArray();
+            AccessibleDescription = string.Join(", ", entries.Select(e => $"{e.Key} {Time(e.Value)}"));
+            Invalidate();
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            // Keep Home still while scrolling a long history.
+            if (ContentHeight > Height && e is HandledMouseEventArgs wheel) wheel.Handled = true;
+            base.OnMouseWheel(e);
+        }
+
+        protected override void DrawRow(Graphics g, int index, Rectangle bounds, bool hovered)
+        {
+            int width = bounds.Width - this.Px(4);
+            if (width < this.Px(60)) return;
+            var (name, seconds) = entries[index];
+            bool visit = IsVisit(name);
+            var duration = Time(seconds);
+            var font = WindowTheme.Sans(9, FontStyle.Bold);
+            int right = TextRenderer.MeasureText(duration, font).Width;
+            var line = new Rectangle(0, bounds.Top, width, this.Px(23));
+            WindowTheme.Text(g, duration, font, line, visit ? WindowTheme.AccentSoftText : WindowTheme.Secondary,
+                TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
+            line.Width = Math.Max(1, width - right - this.Px(6));
+            WindowTheme.Text(g, name, WindowTheme.Sans(9.5f), line, hovered ? WindowTheme.Foreground : WindowTheme.Body);
+            var track = new Rectangle(0, bounds.Top + this.Px(27), width, this.Px(5));
+            WindowTheme.FillRounded(g, track, track.Height / 2, WindowTheme.BorderStrong);
+            if (seconds <= 0) return;
+            track.Width = Math.Clamp((int)Math.Round(width * seconds / entries[0].Value), track.Height, width);
+            WindowTheme.FillRounded(g, track, track.Height / 2, visit ? WindowTheme.Accent : WindowTheme.Muted);
+        }
     }
 
     private readonly List<Label> ages = [];
