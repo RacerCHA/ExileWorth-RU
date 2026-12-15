@@ -6,7 +6,9 @@
 [![License: MIT](https://img.shields.io/github/license/wild-butterfly/ExileWorth?color=151013)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/wild-butterfly/ExileWorth?style=social)](https://github.com/wild-butterfly/ExileWorth/stargazers)
 
-[**ExileWorth**](https://wild-butterfly.github.io/ExileWorth/) is a free, open-source item price checker and trade overlay for Path of Exile 1 and Path of Exile 2. Hover an item in your inventory and press **Control + D on Mac** or **Alt + D on Windows** to compare asking prices in your league.
+[**ExileWorth**](https://wild-butterfly.github.io/ExileWorth/) is a free, open-source in-game item price checker for Path of Exile 1 and Path of Exile 2. Hover an item in your inventory and press **Control + D on Mac** or **Alt + D on Windows** to compare asking prices in your league.
+
+[Estimate what your gear is worth](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#item-value) by comparing rare items by category and stats or uniques by name and rolls. The trade overlay also lets you reply to buyers in game.
 
 Price checks compare gear by category and selected stats, and identified uniques by name and rolls. Maps and waystones match tier, rarity and corruption. Currency, essences and supported fragments use Bulk Item Exchange. If no listings match, adjust the selected filters.
 

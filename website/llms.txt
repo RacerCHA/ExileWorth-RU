@@ -1,6 +1,13 @@
 # ExileWorth
 
-> ExileWorth is a free, open-source Path of Exile price checker and trade overlay for macOS and Windows. It supports the English Path of Exile 1 and Path of Exile 2 clients on both Mac and Windows, with a PoE 1 / PoE 2 switch. Hover an item in game and press Control + D (Mac) or Alt + D (Windows) to compare live asking prices from the official Path of Exile trade site. ExileWorth was formerly called Vaaluation.
+> ExileWorth is a free, open-source in-game item price checker for PoE 1 and PoE 2 on macOS and Windows. It supports the English Path of Exile 1 and Path of Exile 2 clients on both Mac and Windows, with a PoE 1 / PoE 2 switch. Hover an item in game and press Control + D (Mac) or Alt + D (Windows) to compare live asking prices from the official Path of Exile trade site. ExileWorth was formerly called Vaaluation.
+
+## How does the inventory price checker estimate item value?
+
+ExileWorth checks one hovered item at a time. It compares asking prices in the selected league. Rare gear uses the equipment category and selected stats. Unique items use the name and selected rolls. Maps and waystones use tier filters. Currency, essences and other supported commodities use Bulk Item Exchange. The trade overlay also supports replies to buyers.
+
+- [How to price check rare and unique gear](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#item-value)
+- [PoE 2 staff, amulet and waystone examples](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#examples)
 
 ## Does ExileWorth support Path of Exile 2?
 
