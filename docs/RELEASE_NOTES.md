@@ -1,5 +1,6 @@
-Home now shows rotating class artwork, a Watchlist and today's activity. Choose your favourite artwork or switch to Compact. When the English game log is available, see your area, area level and time spent there.
+Price checks now compare similar equipment across bases in Path of Exile 1 and 2.
 
-ExileWorth follows the active game and keeps each game's league separate. You can still switch manually.
-
-With automatic updates enabled, ExileWorth checks at launch and every 15 minutes while running. You choose when to install.
+- Normal, magic and rare gear use category and selected stats. Identified uniques use their name and recognized numeric rolls.
+- Maps and waystones keep their tier, rarity, corruption and selected modifiers. Adjust the endgame filters to widen a strict search.
+- Supported currency, essences and fragments use Bulk Item Exchange. Missing offers are shown separately from zero prices.
+- Repeated checks share requests. Manual searches take priority over background refreshes, and a cooldown countdown shows when a pending check will retry. Recent cached prices are labeled.
