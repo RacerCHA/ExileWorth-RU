@@ -160,7 +160,7 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
   });
 });
 
-describe('Mac overlay staff cooldown', () => {
+describe('Mac overlay trade cooldowns', () => {
   let tree: ReactTestRenderer;
   afterEach(() => {
     act(() => tree.unmount());
@@ -254,6 +254,94 @@ describe('Mac overlay staff cooldown', () => {
       for (const field of ['type', 'term', 'name'])
         expect(query).not.toHaveProperty(field);
       expect(screenText(tree)).not.toContain('Refreshing');
+    },
+  );
+
+  it.each(['poe1', 'poe2'] as const)(
+    'recovers a %s fragment exchange after a five-minute cooldown',
+    async (game) => {
+      jest.useFakeTimers();
+      const two = game === 'poe2';
+      const name = two ? 'Ancient Crisis Fragment' : 'Fragment of the Hydra';
+      const id = two ? 'ancient-crisis-fragment' : 'fragment-of-the-hydra';
+      const unit = two ? 'exalted' : 'chaos';
+      const route = two
+        ? '/api/trade2/exchange/poe2/Standard'
+        : '/api/trade/exchange/Standard';
+      const calls: string[] = [];
+      const headers: Record<string, string> = {
+        'retry-after': '300',
+        'x-rate-limit-policy': 'trade-exchange-request-limit',
+        'x-rate-limit-ip': '5:15:60,10:90:300,30:300:1800',
+        'x-rate-limit-ip-state': '6:15:60,11:90:300,11:300:0',
+      };
+      const client = new TradeClient({
+        game,
+        userAgent: 'test',
+        fetch: async (url, init) => {
+          calls.push(url);
+          expect(JSON.parse(init!.body!).query).toMatchObject({
+            want: [id],
+            have: [unit],
+          });
+          const limited = calls.length === 1;
+          const seller = {
+            listing: {
+              account: { name: 'Seller', online: { league: 'Standard' } },
+              offers: [
+                {
+                  exchange: { currency: unit, amount: 5 },
+                  item: { currency: id, amount: 1, stock: 3 },
+                },
+              ],
+            },
+          };
+          return {
+            ok: !limited,
+            status: limited ? 429 : 200,
+            headers: { get: (k) => (limited ? (headers[k] ?? null) : null) },
+            text: async () =>
+              limited
+                ? '{}'
+                : JSON.stringify({ id: 'bulk', result: two ? {} : { seller } }),
+          };
+        },
+      });
+      mockTrade = client;
+      jest
+        .spyOn(client, 'getStaticData')
+        .mockResolvedValue({ result: [{ entries: [{ id, text: name }] }] });
+      jest.spyOn(client, 'currencyRates').mockResolvedValue(new Map());
+      await act(async () => {
+        tree = renderer.create(<Overlay game={game} status="available" />);
+      });
+      const text = [
+        'Item Class: Map Fragments',
+        'Rarity: Currency',
+        name,
+        '--------',
+        'Stack Size: 3/10',
+      ].join('\n');
+      await act(async () => {
+        mockCopy.handler!({ text, persistent: false, game, switched: false });
+      });
+      expect(screenText(tree)).toContain('Refreshing in 300s');
+      await act(async () => {
+        jest.advanceTimersByTime(299999);
+      });
+      expect(calls).toHaveLength(1);
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      expect(screenText(tree)).toContain('Exchange site');
+      if (two) {
+        expect(screenText(tree)).toContain('No exchange offers in Exalted');
+        expect(screenText(tree)).not.toContain('0 exalted each');
+      } else expect(screenText(tree)).toContain('3 in stack ≈ 15 chaos');
+      await act(async () => {
+        mockCopy.handler!({ text, persistent: false, game, switched: false });
+      });
+      expect(calls).toEqual(Array(2).fill('https://www.pathofexile.com' + route));
     },
   );
 });

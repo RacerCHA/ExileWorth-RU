@@ -465,9 +465,11 @@ export function buildQuery(
       // comparable gear to the same base in the request or trade website.
       const resolved = resolveType(item.baseType, options);
       const category = tradeCategory(options.game ?? 'poe1', item.itemClass, resolved);
+      // The PoE 1 catalogue can reduce "Map (Tier 16)" to "Map".
+      // Read the tier from the original clipboard base before losing it.
       const tier =
         item.kind === 'map'
-          ? (item.mapTier ?? Number(/\(Tier (\d+)\)/i.exec(resolved)?.[1]))
+          ? (item.mapTier ?? Number(/\(Tier (\d+)\)/i.exec(item.baseType)?.[1]))
           : undefined;
       if (tier !== undefined && (!Number.isSafeInteger(tier) || tier < 1)) {
         throw new TradeError(

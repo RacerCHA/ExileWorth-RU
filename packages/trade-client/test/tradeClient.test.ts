@@ -534,6 +534,18 @@ describe('query building', () => {
     });
   });
 
+  it('keeps the tier from the copied map name when the catalogue only knows Map', () => {
+    const parsed = parseItemText(
+      'Item Class: Maps\nRarity: Normal\nMap (Tier 16)\n--------\nItem Level: 83',
+    );
+    if (!parsed.ok) throw new Error(parsed.message);
+    const baseTypes = new BaseTypeIndex([{ entries: [{ type: 'Map' }] }]);
+    const { query } = buildQuery(parsed.item, [], { game: 'poe1', baseTypes });
+    expect(query.filters).toMatchObject({
+      map_filters: { filters: { map_tier: { min: 16, max: 16 } } },
+    });
+  });
+
   it('keeps the exact map tier without locking the search to Cemetery Map', () => {
     const { query } = buildQuery(parseFixtureItem('map-rare-t16.txt'), []);
     expect(query.type).toBeUndefined();
