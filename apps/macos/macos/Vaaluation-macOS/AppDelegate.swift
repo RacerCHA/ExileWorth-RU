@@ -257,20 +257,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       let button = TradeLauncherButton(title: "Trades", target: self, action: #selector(showTradeOverlay))
       button.setAccessibilityLabel("Open Trades")
       button.isBordered = false
-      button.image = NSApp.applicationIconImage.copy() as? NSImage
-      button.image?.size = NSSize(width: 26, height: 26)
-      button.imageScaling = .scaleNone
       button.attributedTitle = NSAttributedString(string: "Trades", attributes: [
         .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
-        .foregroundColor: NSColor(calibratedRed: 1, green: 0.87, blue: 0.87, alpha: 1),
+        .foregroundColor: NSColor(srgbRed: 1, green: 235/255, blue: 225/255, alpha: 1),
       ])
       button.addTrackingArea(NSTrackingArea(rect: .zero,
         options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: button))
       button.wantsLayer = true
-      button.layer?.cornerRadius = 8
-      button.layer?.backgroundColor = NSColor(calibratedRed: 0.12, green: 0.065, blue: 0.075, alpha: 0.96).cgColor
-      button.layer?.borderWidth = 1
-      button.layer?.borderColor = NSColor(calibratedRed: 0.57, green: 0.16, blue: 0.2, alpha: 1).cgColor
       panel.contentView = button
       tradeLauncher = panel
     }
@@ -339,10 +332,71 @@ extension AppDelegate: StatusItemActions {
 
 /// The compact logo shares its position with the expanded Trades panel.
 private final class TradeLauncherButton: NSButton {
-  private var press: (pointer: NSPoint, origin: NSPoint)?
+  private var press: (pointer: NSPoint, origin: NSPoint)? { didSet { needsDisplay = true } }
   private var dragging = false
   private var logoOrigin = NSPoint.zero
   private var area = NSRect.zero
+
+  private var growLeft = true
+  override var isFlipped: Bool { true }
+
+  override func draw(_ dirtyRect: NSRect) {
+    let expanded = bounds.width > TradePosition.side
+    let tile = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
+    let top = press != nil ? Self.rgb(45, 16, 22)
+      : (expanded ? Self.rgb(79, 28, 36) : Self.rgb(48, 25, 32))
+    NSGradient(starting: top, ending: Self.rgb(14, 10, 14))?.draw(in: tile, angle: 90)
+    (expanded ? Self.rgb(245, 103, 99) : Self.rgb(163, 61, 66)).setStroke()
+    tile.stroke()
+
+    // Keep the mark anchored while the label expands on either side.
+    let side = TradePosition.side
+    let x = growLeft ? bounds.width - side : 0
+    Self.drawMark(at: NSPoint(x: x + 3, y: 3), side: side - 6)
+    if expanded {
+      let label = attributedTitle
+      let center = (growLeft ? 0 : side) + (bounds.width - side) / 2
+      label.draw(at: NSPoint(x: center - label.size().width / 2, y: bounds.midY - label.size().height / 2))
+    }
+  }
+
+  private static func rgb(_ red: CGFloat, _ green: CGFloat, _ blue: CGFloat) -> NSColor {
+    NSColor(srgbRed: red / 255, green: green / 255, blue: blue / 255, alpha: 1)
+  }
+
+  // Same 64-unit silhouette as assets/app-icon.svg, without the icon's outer tile.
+  private static func drawMark(at origin: NSPoint, side: CGFloat) {
+    func point(_ x: CGFloat, _ y: CGFloat) -> NSPoint {
+      NSPoint(x: origin.x + x * side / 64, y: origin.y + y * side / 64)
+    }
+    let body = NSBezierPath()
+    body.move(to: point(32, 5))
+    body.curve(to: point(55, 26), controlPoint1: point(46, 5), controlPoint2: point(55, 13))
+    body.curve(to: point(40, 55), controlPoint1: point(55, 39), controlPoint2: point(47, 49))
+    body.curve(to: point(32, 61), controlPoint1: point(36, 58.5), controlPoint2: point(33.5, 61))
+    body.curve(to: point(24, 55), controlPoint1: point(30.5, 61), controlPoint2: point(28, 58.5))
+    body.curve(to: point(9, 26), controlPoint1: point(17, 49), controlPoint2: point(9, 39))
+    body.curve(to: point(32, 5), controlPoint1: point(9, 13), controlPoint2: point(18, 5))
+    body.close()
+    NSGradient(colorsAndLocations: (rgb(255, 111, 95), 0), (rgb(238, 42, 57), 0.58),
+               (rgb(158, 11, 37), 1))?.draw(in: body, angle: 56)
+    rgb(24, 9, 15).set()
+    let eyes = NSBezierPath()
+    for sign: CGFloat in [-1, 1] {
+      eyes.move(to: point(32 + sign * 16.5, 21.5))
+      eyes.line(to: point(32 + sign * 2.5, 26))
+      eyes.line(to: point(32 + sign * 6, 36))
+      eyes.line(to: point(32 + sign * 18.5, 30.5))
+      eyes.close()
+    }
+    eyes.fill()
+    let mouth = NSBezierPath()
+    mouth.move(to: point(25, 42))
+    mouth.line(to: point(32, 53))
+    mouth.line(to: point(39, 42))
+    mouth.lineWidth = 6.5 * side / 64
+    mouth.stroke()
+  }
 
   func restore(on screen: NSScreen) {
     press = nil
@@ -400,11 +454,10 @@ private final class TradeLauncherButton: NSButton {
 
   private func setExpanded(_ expanded: Bool) {
     guard let panel = window else { return }
-    let showLabel = expanded || image == nil
-    let growLeft = logoOrigin.x - 58 >= area.minX
-    imagePosition = showLabel ? (growLeft ? .imageTrailing : .imageLeading) : .imageOnly
-    let frame = NSRect(x: logoOrigin.x - (showLabel && growLeft ? 58 : 0),
-                       y: logoOrigin.y, width: showLabel ? 88 : 30, height: 30)
+    growLeft = logoOrigin.x - 58 >= area.minX
+    let frame = NSRect(x: logoOrigin.x - (expanded && growLeft ? 58 : 0),
+                       y: logoOrigin.y, width: expanded ? 88 : 30, height: 30)
+    needsDisplay = true
     if panel.frame != frame { panel.setFrame(frame, display: true) }
   }
 }

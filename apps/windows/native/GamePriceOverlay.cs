@@ -838,12 +838,10 @@ internal sealed class TradeLauncher : Form
         ShowInTaskbar = false;
         TopMost = true;
         BackColor = WindowTheme.Overlay;
-        using var icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        var logo = icon?.ToBitmap();
-        button = new FlatButton(ButtonKind.Tab)
+        button = new FlatButton(ButtonKind.Launcher)
         {
-            Dock = DockStyle.Fill, AutoSize = false, Selected = true, TabStop = false,
-            AccessibleName = "Open Trades", Icon = logo, IconOnRight = true,
+            Dock = DockStyle.Fill, AutoSize = false, TabStop = false,
+            AccessibleName = "Open Trades", IconOnRight = true,
         };
         try { saved = System.Text.Json.JsonSerializer.Deserialize<Point>(File.ReadAllText(PositionFile)); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
@@ -873,7 +871,6 @@ internal sealed class TradeLauncher : Form
             dragging = false;
             SetExpanded(Bounds.Contains(Cursor.Position));
         };
-        button.Disposed += (_, _) => logo?.Dispose();
         button.Click += (_, _) =>
         {
             if (dragging) return;
@@ -915,12 +912,11 @@ internal sealed class TradeLauncher : Form
 
     private void SetExpanded(bool expanded)
     {
-        bool showLabel = expanded || button.Icon is null;
-        int size = this.Px(30), width = showLabel ? this.Px(88) : size;
+        int size = this.Px(30), width = expanded ? this.Px(88) : size;
         button.IconOnRight = origin.X - (width - size) >= area.Left;
         int x = button.IconOnRight ? origin.X - (width - size) : origin.X;
         Bounds = new Rectangle(x, origin.Y, width, size);
-        button.Text = showLabel ? "Trades" : "";
+        button.Text = expanded ? "Trades" : "";
     }
 
     public void SavePosition(Point point)

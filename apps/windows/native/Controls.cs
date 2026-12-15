@@ -42,7 +42,7 @@ internal class Card : Panel
     }
 }
 
-internal enum ButtonKind { Primary, Secondary, Ghost, Nav, Tab, Chip, Icon, Accent }
+internal enum ButtonKind { Primary, Secondary, Ghost, Nav, Tab, Chip, Icon, Accent, Launcher }
 
 /// <summary>One owner-drawn button for every role, so states look the same everywhere.</summary>
 internal sealed class FlatButton : Button
@@ -95,7 +95,7 @@ internal sealed class FlatButton : Button
         };
         Font = kind switch
         {
-            ButtonKind.Primary or ButtonKind.Tab => WindowTheme.Sans(9.5f, FontStyle.Bold),
+            ButtonKind.Primary or ButtonKind.Tab or ButtonKind.Launcher => WindowTheme.Sans(9.5f, FontStyle.Bold),
             ButtonKind.Accent => WindowTheme.Sans(8.5f, FontStyle.Bold),
             ButtonKind.Chip => WindowTheme.Sans(8.5f),
             ButtonKind.Icon => WindowTheme.Sans(10f),
@@ -136,6 +136,11 @@ internal sealed class FlatButton : Button
         g.Clear(Parent?.BackColor ?? WindowTheme.Background);
         var bounds = new Rectangle(0, 0, Width - 1, Height - 1);
         if (bounds.Width < 2 || bounds.Height < 2) return;
+        if (Kind == ButtonKind.Launcher)
+        {
+            DrawLauncher(g, bounds);
+            return;
+        }
         if (Kind == ButtonKind.Nav)
         {
             NavRow.Paint(g, bounds, Text, Glyph, Hint, selected, hovered, Focused && ShowFocusCues,
@@ -189,11 +194,10 @@ internal sealed class FlatButton : Button
         if (image is not null)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            int iconX = IconOnRight ? bounds.Right - (bounds.Height + iconSize) / 2 : x;
-            var target = new Rectangle(iconX, bounds.Top + (bounds.Height - iconSize) / 2, iconSize, iconSize);
+            var target = new Rectangle(x, bounds.Top + (bounds.Height - iconSize) / 2, iconSize, iconSize);
             if (Enabled) g.DrawImage(image, target);
             else ControlPaint.DrawImageDisabled(g, image, target.X, target.Y, Parent?.BackColor ?? WindowTheme.Background);
-            if (!IconOnRight) x += iconSize + gap;
+            x += iconSize + gap;
         }
         if (measured.Width > 0)
         {
@@ -201,6 +205,30 @@ internal sealed class FlatButton : Button
             x += measured.Width;
         }
         if (badge is not null) DrawBadge(g, new Rectangle(x, bounds.Top, badgeWidth, bounds.Height));
+    }
+
+    private void DrawLauncher(Graphics g, Rectangle bounds)
+    {
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        using var shape = WindowTheme.Rounded(bounds, this.Px(8));
+        var top = pressed ? Color.FromArgb(45, 16, 22) : hovered
+            ? Color.FromArgb(79, 28, 36) : Color.FromArgb(48, 25, 32);
+        using var fill = new LinearGradientBrush(bounds, top, Color.FromArgb(14, 10, 14), 90f);
+        using var rim = new Pen(hovered ? Color.FromArgb(245, 103, 99) : Color.FromArgb(163, 61, 66),
+            Math.Max(1f, DeviceDpi / 96f));
+        g.FillPath(fill, shape);
+        g.DrawPath(rim, shape);
+
+        // Reserve the same square at the anchor on either side of the label.
+        int side = Height;
+        int left = IconOnRight ? Width - side : 0;
+        int inset = this.Px(3);
+        BrandMark.Draw(g, new Rectangle(left + inset, inset, side - 2 * inset, side - 2 * inset),
+            Color.FromArgb(24, 9, 15), bright: true);
+        if (Width <= side || Text.Length == 0) return;
+        var label = new Rectangle(IconOnRight ? 0 : side, 0, Width - side, Height);
+        WindowTheme.Text(g, Text, Font, label, Color.FromArgb(255, 235, 225),
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
     }
 
     private void DrawBadge(Graphics g, Rectangle area)
@@ -416,7 +444,7 @@ internal sealed class BrandMark : Control
         Draw(e.Graphics, ClientRectangle, Parent?.BackColor ?? WindowTheme.Background);
     }
 
-    public static void Draw(Graphics g, Rectangle bounds, Color on)
+    public static void Draw(Graphics g, Rectangle bounds, Color on, bool bright = false)
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         float s = Math.Min(bounds.Width, bounds.Height) / 64f;
@@ -431,7 +459,9 @@ internal sealed class BrandMark : Control
         using var gradient = new LinearGradientBrush(P(13, 5), P(51, 61), MarkLight, MarkDark);
         gradient.InterpolationColors = new ColorBlend
         {
-            Colors = [MarkLight, MarkMiddle, MarkDark],
+            Colors = bright
+                ? [Color.FromArgb(255, 111, 95), Color.FromArgb(238, 42, 57), Color.FromArgb(158, 11, 37)]
+                : [MarkLight, MarkMiddle, MarkDark],
             Positions = [0f, 0.58f, 1f],
         };
         g.FillPath(gradient, body);
