@@ -509,7 +509,7 @@ internal sealed class DesktopPages : IDisposable
             "against the checksum GitHub publishes, replaces its own files, and restarts. Your settings stay.",
             updateText, Ui.Row(updateNow, checkNow, releaseNotes),
             SwitchRow(autoCheck, "Check for updates automatically",
-                "Asks GitHub for the newest Windows release on startup, when reopened from the tray and every 15 minutes, and tells you when one is ready. No account or personal data is sent.")));
+                "Asks GitHub for the newest Windows release on startup, when reopened from the tray and every 15 minutes, and tells you when one is ready. No account or personal data is sent.", topMargin: 12)));
 
         // Data.
         var folder = new FlatButton(ButtonKind.Secondary, "Open settings folder");
@@ -526,7 +526,7 @@ internal sealed class DesktopPages : IDisposable
             folder,
             SwitchRow(usageCount, "Count me as an ExileWorth user",
                 "While ExileWorth is open, it sends an anonymous count every ten minutes: a random id, Windows, which game and the app " +
-                "version. Nothing else, no IP address is kept, and it helps show how many people use the app.")));
+                "version. Nothing else, no IP address is kept, and it helps show how many people use the app.", topMargin: 12)));
         var github = new FlatButton(ButtonKind.Secondary, "GitHub ↗");
         var issue = new FlatButton(ButtonKind.Ghost, "Report an issue ↗");
         github.Click += (_, _) => Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
@@ -546,9 +546,9 @@ internal sealed class DesktopPages : IDisposable
     private static Label? SectionTitle(Control section) =>
         section.Controls.OfType<Control>().SelectMany(child => child.Controls.OfType<Label>()).FirstOrDefault();
 
-    private static Control SwitchRow(Toggle toggle, string title, string detail)
+    private static Control SwitchRow(Toggle toggle, string title, string detail, int topMargin = 0)
     {
-        var row = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 0, 0, 6), Dock = DockStyle.Top };
+        var row = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, Margin = new Padding(0, topMargin, 0, 6), Dock = DockStyle.Top };
         row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         toggle.Margin = new Padding(0, 2, 12, 0);
