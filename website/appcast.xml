@@ -6,15 +6,15 @@
     <description>Signed, notarized updates for ExileWorth on macOS. Sparkle reads this feed; Windows updates come from GitHub releases.</description>
     <language>en</language>
     <item>
-      <title>ExileWorth 0.1.23</title>
-      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.23-macos</link>
-      <pubDate>Mon, 14 Dec 2026 04:31:25 GMT</pubDate>
-      <sparkle:version>23</sparkle:version>
-      <sparkle:shortVersionString>0.1.23</sparkle:shortVersionString>
+      <title>ExileWorth 0.1.24</title>
+      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.24-macos</link>
+      <pubDate>Tue, 15 Dec 2026 04:40:47 GMT</pubDate>
+      <sparkle:version>24</sparkle:version>
+      <sparkle:shortVersionString>0.1.24</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.23-macos</sparkle:fullReleaseNotesLink>
-      <description><![CDATA[<p>Home now shows rotating class artwork, a Watchlist and today's activity. Choose your favourite artwork or switch to Compact. When the English game log is available, see your area, area level and time spent there.</p><p>ExileWorth follows the active game and keeps each game's league separate. You can still switch manually.</p><p>With automatic updates enabled, ExileWorth checks at launch and every 15 minutes while running. You choose when to install.</p>]]></description>
-      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.23-macos/ExileWorth-0.1.23-macOS.zip" length="22487649" type="application/octet-stream" sparkle:edSignature="kY7PeY1ynNb+46ys/K8dE+lQRfQKFSdxXBXILEGSW63vfeBXUr0PPK7t+cjXpqA55EtWH0b1B89XSfiJmCrEDQ=="/>
+      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.24-macos</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>Price checks now compare similar equipment across bases in Path of Exile 1 and 2.</p><ul><li>Normal, magic and rare gear use category and selected stats. Identified uniques use their name and recognized numeric rolls.</li><li>Maps and waystones keep their tier, rarity, corruption and selected modifiers. Adjust the endgame filters to widen a strict search.</li><li>Supported currency, essences and fragments use Bulk Item Exchange. Missing offers are shown separately from zero prices.</li><li>Repeated checks share requests. Manual searches take priority over background refreshes, and a cooldown countdown shows when a pending check will retry. Recent cached prices are labeled.</li><li>Physical, elemental and total DPS, armour, evasion, energy shield, ward, block, PoE 2 Spirit and PoE 2 augment socket totals start checked when present. You can still edit or clear them.</li></ul>]]></description>
+      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.24-macos/ExileWorth-0.1.24-macOS.zip" length="22497896" type="application/octet-stream" sparkle:edSignature="jguIUS7BBcQM7P9SMY/UHPA+63ShJlMzAUBYxcrPoAXfuupXdeGvLXu3knxLDataHj6uOOGGiPbuzHe8a59FBw=="/>
     </item>
   </channel>
 </rss>
