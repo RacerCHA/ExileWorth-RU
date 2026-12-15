@@ -17,6 +17,11 @@ import { PriceCheckOverlay } from '../src/overlay/PriceCheckOverlay';
 import { setOverlayContentHeight } from '../src/native/VLOverlay';
 import { LeaguePicker } from '../src/components/LeaguePicker';
 
+const mockCopySteam = jest.fn();
+jest.mock('../src/native/VLClipboard', () => ({
+  copySteamLaunchOption: () => mockCopySteam(),
+}));
+
 const mockLeague = 'Conquerors of Wraeclast';
 const mockSettings = {
   ...DEFAULT_SETTINGS,
@@ -184,4 +189,28 @@ it('gives the full league its own row in the measured overlay header', async () 
     'Covens',
   );
   act(() => tree.unmount());
+});
+
+it('only confirms Steam copy after the native clipboard succeeds', async () => {
+  let tree!: ReactTestRenderer;
+  await act(async () => {
+    tree = renderer.create(
+      <SettingsProvider>
+        <SettingsScreen />
+      </SettingsProvider>,
+    );
+  });
+  const copy = () =>
+    tree.root
+      .findByProps({ accessibilityLabel: 'Copy Steam launch option' })
+      .props.onPress();
+  mockCopySteam
+    .mockRejectedValueOnce(new Error('Clipboard busy'))
+    .mockResolvedValueOnce(true);
+  await act(copy);
+  expect(JSON.stringify(tree.toJSON())).toContain('Clipboard busy');
+  await act(copy);
+  expect(JSON.stringify(tree.toJSON())).toContain('Copied. Paste into Steam');
+  expect(JSON.stringify(tree.toJSON())).not.toContain('Clipboard busy');
+  await act(async () => tree.unmount());
 });

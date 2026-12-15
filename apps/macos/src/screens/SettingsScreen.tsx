@@ -35,7 +35,7 @@ import {
   captureNextKeyCombo,
 } from '../native/VLHotkeys';
 import { AccessibilityHelp } from '../components/AccessibilityHelp';
-import { STEAM_LAUNCH_OPTION, writeClipboardText } from '../native/VLClipboard';
+import { copySteamLaunchOption } from '../native/VLClipboard';
 
 /** Where to get ExileWorth by hand when the in-app update can't reach the server. */
 const WEBSITE_DOWNLOAD = 'https://wild-butterfly.github.io/ExileWorth/';
@@ -89,7 +89,7 @@ export function SettingsScreen() {
   const { status } = usePermissions();
   const leagues = useLeagues(settings.game);
   const loginItem = useLoginItem();
-  const [steamCopied, setSteamCopied] = useState(false);
+  const [steamFeedback, setSteamFeedback] = useState('');
   const updates = useUpdates();
   const [recording, setRecording] = useState<HotkeyAction | null>(null);
   const [errors, setErrors] = useState<HotkeyErrors>({});
@@ -414,17 +414,26 @@ export function SettingsScreen() {
           <View style={styles.labelBlock}>
             <Text style={styles.label}>Start with the game (Steam)</Text>
             <Text style={styles.hint}>
-              {steamCopied
-                ? 'Copied. In Steam: right-click Path of Exile → Properties → Launch Options, and paste. Then you can turn Open at login off.'
-                : 'Paste this in Steam under Path of Exile (or Path of Exile 2) → Properties → Launch Options. Pressing Play then opens ExileWorth too.'}
+              {steamFeedback ||
+                'Copy this option for PoE 1 or PoE 2. Paste it into Steam → Properties → Launch Options for each game. Copy again if you move ExileWorth.'}
             </Text>
           </View>
           <Pressable
             style={styles.smallButton}
             accessibilityLabel="Copy Steam launch option"
-            onPress={() => {
-              writeClipboardText(STEAM_LAUNCH_OPTION);
-              setSteamCopied(true);
+            onPress={async () => {
+              try {
+                await copySteamLaunchOption();
+                setSteamFeedback(
+                  'Copied. Paste into Steam → Properties → Launch Options for each game. Replace the old ExileWorth command. Copy again if you move the app.',
+                );
+              } catch (error) {
+                setSteamFeedback(
+                  error instanceof Error
+                    ? error.message
+                    : 'Could not copy the Steam launch option.',
+                );
+              }
             }}
           >
             <Text style={styles.smallButtonText}>Copy launch option</Text>
@@ -527,7 +536,7 @@ export function SettingsScreen() {
           <View style={styles.labelBlock}>
             <Text style={styles.label}>Debug logging</Text>
             <Text style={styles.hint}>
-              Includes full item text in local logs. Never uploaded anywhere.
+              Includes game items copied by the price-check shortcut in local logs.
             </Text>
           </View>
           <Switch

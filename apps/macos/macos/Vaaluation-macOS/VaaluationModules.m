@@ -144,6 +144,9 @@ RCT_EXTERN_METHOD(readText : (RCTPromiseResolveBlock)resolve
 RCT_EXTERN_METHOD(isGameRunning : (RCTPromiseResolveBlock)resolve
                   rejecter : (RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(copySteamLaunchOption : (RCTPromiseResolveBlock)resolve
+                  rejecter : (RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(writeText : (NSString *)text)
 
 RCT_EXTERN_METHOD(triggerGameCopyAndRead : (nonnull NSNumber *)timeoutMs

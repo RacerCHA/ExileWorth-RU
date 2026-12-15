@@ -19,6 +19,7 @@
 		2B441AAAE31406CA5025D7C9 /* OverlayPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9540FB40722B840FA36ECE3 /* OverlayPanel.swift */; };
 		44F66BE01C838CB17E5A008E /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 05FB2875FA02863ABD5660CE /* PrivacyInfo.xcprivacy */; };
 		514201522437B4B40078DB4F /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 514201512437B4B40078DB4F /* Assets.xcassets */; };
+		001CCE47FAD41103895A2222 /* steam-launch.sh in Resources */ = {isa = PBXBuildFile; fileRef = 001CCE47FAD41103895A1111 /* steam-launch.sh */; };
 		5AEDD58F321DBF22A2CB33AA /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42FBA26AFA2667DACACED3C1 /* AppDelegate.swift */; };
 		6E526165CA984283929EBC11 /* HomeActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = C173986511B84C68AB655312 /* HomeActivity.swift */; };
 		5F468021CB5B978730AE2573 /* StatusItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B80B8C60BF70F37758656B6 /* StatusItemController.swift */; };
@@ -72,6 +73,7 @@
 		514201492437B4B30078DB4F /* ExileWorth.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ExileWorth.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		514201512437B4B40078DB4F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		514201562437B4B40078DB4F /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		001CCE47FAD41103895A1111 /* steam-launch.sh */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = steam-launch.sh; sourceTree = "<group>"; };
 		514201592437B4B40078DB4F /* Vaaluation.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Vaaluation.entitlements; sourceTree = "<group>"; };
 		5D7D9F64AC2C307672F54D7A /* libPods-Vaaluation-macOS.a */ = {isa = PBXFileReference; explicitFileType = archive.ar; includeInIndex = 0; path = "libPods-Vaaluation-macOS.a"; sourceTree = BUILT_PRODUCTS_DIR; };
 		6C38B0A1F206AF0D81CE5D7C /* VLEventsModule.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = VLEventsModule.swift; sourceTree = "<group>"; };
@@ -139,6 +141,7 @@
 			children = (
 				514201512437B4B40078DB4F /* Assets.xcassets */,
 				514201562437B4B40078DB4F /* Info.plist */,
+				001CCE47FAD41103895A1111 /* steam-launch.sh */,
 				514201592437B4B40078DB4F /* Vaaluation.entitlements */,
 				38529207DCF185CF25959008 /* main.swift */,
 				42FBA26AFA2667DACACED3C1 /* AppDelegate.swift */,
@@ -306,6 +309,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				514201522437B4B40078DB4F /* Assets.xcassets in Resources */,
+				001CCE47FAD41103895A2222 /* steam-launch.sh in Resources */,
 				44F66BE01C838CB17E5A008E /* PrivacyInfo.xcprivacy in Resources */,
 				95949F5911B46F7C680A0552 /* Fonts in Resources */,
 			);

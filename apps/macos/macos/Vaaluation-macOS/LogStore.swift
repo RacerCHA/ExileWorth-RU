@@ -2,7 +2,7 @@ import Foundation
 
 /// Local-only application log: a bounded in-memory ring plus a rotated file in
 /// ~/Library/Logs/Vaaluation. Never contains item text unless the user
-/// explicitly enables debug logging on the TypeScript side.
+/// explicitly enables debug logging in Settings.
 final class LogStore {
   static let shared = LogStore()
 

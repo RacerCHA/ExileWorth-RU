@@ -16,6 +16,29 @@ final class VLClipboardModule: NSObject {
     }
   }
 
+  @objc(copySteamLaunchOption:rejecter:)
+  func copySteamLaunchOption(
+    _ resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    DispatchQueue.main.async {
+      guard let path = Bundle.main.path(forResource: "steam-launch", ofType: "sh"),
+        path.rangeOfCharacter(from: CharacterSet(charactersIn: "\"%\r\n")) == nil
+      else {
+        reject("steam_path", "Move ExileWorth to Applications and try again.", nil)
+        return
+      }
+      let option = "/bin/sh \"\(path)\" %command%"
+      let board = NSPasteboard.general
+      board.clearContents()
+      guard board.setString(option, forType: .string) else {
+        reject("clipboard", "Could not copy the Steam launch option.", nil)
+        return
+      }
+      resolve(true)
+    }
+  }
+
   @objc(writeText:)
   func writeText(_ text: String) {
     DispatchQueue.main.async {

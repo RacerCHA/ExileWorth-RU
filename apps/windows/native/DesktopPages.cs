@@ -445,6 +445,9 @@ internal sealed class DesktopPages : IDisposable
             }
             catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
             {
+                syncingStartup = true;
+                try { startup.Checked = !startup.Checked; }
+                finally { syncingStartup = false; }
                 ShowFeedback("Windows did not allow changing the startup setting.", error: true);
             }
         };
@@ -454,7 +457,7 @@ internal sealed class DesktopPages : IDisposable
             try
             {
                 Clipboard.SetText(SteamLaunchOption(Application.ExecutablePath));
-                ShowFeedback("Copied. In Steam: right-click Path of Exile → Properties → Launch Options, and paste.");
+                ShowFeedback("Copied. Paste in Steam → Properties → Launch Options for each game. Copy again if you move ExileWorth.");
             }
             catch (System.Runtime.InteropServices.ExternalException)
             {
@@ -568,7 +571,7 @@ internal sealed class DesktopPages : IDisposable
     /// ExileWorth in the tray without waiting for it and then runs the game (<c>%command%</c>). When
     /// ExileWorth is already open, the second copy exits silently (<see cref="Program.WithGameArgument"/>).
     /// </summary>
-    internal static string SteamLaunchOption(string exePath) => $"cmd /c start \"\" \"{exePath}\" --tray {Program.WithGameArgument} & %command%";
+    internal static string SteamLaunchOption(string exePath) => $"cmd /d /v:off /c start \"\" \"{exePath}\" --tray {Program.WithGameArgument} & %command%";
 
     private void Apply(DesktopPreferences next, Action? then = null)
     {

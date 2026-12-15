@@ -109,6 +109,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     UpdateController.shared.start()
     UsageCounter.shared.start()
 
+    if CommandLine.arguments.contains("--with-game") && SettingsStore.shared.onboardingCompleted {
+      return
+    }
     let route = SettingsStore.shared.onboardingCompleted ? "home" : "onboarding"
     showSettingsWindow(route: route)
   }
@@ -181,6 +184,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             )
             AppDelegate.syncLogWatcher()
             VLEventsModule.emitSettings(json: json)
+          }
+          if SettingsStore.shared.debugLogging {
+            LogStore.shared.append(level: "debug", scope: "price-check", message: copied.text)
           }
           HomeActivity.shared.checked(copied.game)
           VLEventsModule.emitItemCopied(

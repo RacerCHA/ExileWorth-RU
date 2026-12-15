@@ -78,6 +78,8 @@ final class SettingsStore {
     boolField("tradeWhispersEnabled")
   }
 
+  var debugLogging: Bool { boolField("debugLogging") }
+
   private func boolField(_ key: String) -> Bool {
     guard
       let json = settingsJSON,
