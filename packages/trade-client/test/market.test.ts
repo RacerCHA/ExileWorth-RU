@@ -3,6 +3,7 @@ import {
   CHAOS_ID,
   DIVINE_ID,
   MarketCatalog,
+  POE2_MARKET_CATEGORIES,
   inUnit,
   loadItemHistory,
   loadMarket,
@@ -150,5 +151,78 @@ describe('market pricing from completed exchange trades', () => {
     const week = await loadItemHistory(history, 'Covens', ESSENCE, DIVINE_ID, '7d');
     expect(week.points).toHaveLength(7);
     expect(week.points.at(-1)!.value).toBeGreaterThan(week.points[0]!.value!);
+  });
+});
+
+describe('Currency page artwork', () => {
+  const id = 'Metadata/Items/Gem/SupportGemUulNetolsEmbrace';
+  const gem = {
+    name: "Uul-Netol's Embrace",
+    item_class: 'Support Skill Gem',
+    visual_identity: {
+      dds_file: 'Art/2DItems/Gems/New/NewSupport/Lineage/LineageUulNetol.dds',
+    },
+  };
+
+  it('uses inventory art for missing PoE 2 gems without inventing a trade id', () => {
+    const items = new MarketCatalog(
+      { [id]: gem },
+      { result: [] },
+      POE2_MARKET_CATEGORIES,
+    );
+    expect(items.item(id)).toMatchObject({
+      name: gem.name,
+      category: 'LineageSupportGems',
+      tradeId: null,
+      icon: 'https://assets.poe.ninja/poe2/items/supportskillgem/lineageuulnetol.webp',
+    });
+  });
+
+  it('prefers official images even when the first matching entry lacks one', () => {
+    const entries = [
+      { id: 'first', text: gem.name },
+      { id: 'second', text: gem.name, image: '/gen/image/gem.png' },
+    ];
+    const items = new MarketCatalog(
+      { [id]: gem },
+      { result: [{ id: 'LineageSupportGems', entries }] },
+      POE2_MARKET_CATEGORIES,
+    );
+    expect(items.item(id)).toMatchObject({
+      tradeId: 'first',
+      icon: 'https://web.poecdn.com/gen/image/gem.png',
+    });
+  });
+
+  it.each(['SoulCore', 'MapFragment', 'StackableCurrency'])(
+    'handles missing %s artwork only in PoE 2',
+    (itemClass) => {
+      const data = {
+        test: {
+          name: 'Example',
+          item_class: itemClass,
+          visual_identity: { dds_file: 'Art/2DItems/Currency/ExampleArt.dds' },
+        },
+      };
+      expect(new MarketCatalog(data, {}).item('test').icon).toBeNull();
+      expect(new MarketCatalog(data, {}, POE2_MARKET_CATEGORIES).item('test').icon).toBe(
+        'https://assets.poe.ninja/poe2/items/' +
+          itemClass.toLowerCase() +
+          '/exampleart.webp',
+      );
+    },
+  );
+
+  it('rejects unexpected inventory paths and unsupported classes', () => {
+    const items = new MarketCatalog(
+      {
+        bad: { ...gem, visual_identity: { dds_file: 'Art/2DItems/../Bad.dds' } },
+        other: { ...gem, item_class: 'Unknown' },
+      },
+      {},
+      POE2_MARKET_CATEGORIES,
+    );
+    expect(items.item('bad').icon).toBeNull();
+    expect(items.item('other').icon).toBeNull();
   });
 });

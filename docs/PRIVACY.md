@@ -33,7 +33,7 @@ usage. See the [website privacy notice](https://wild-butterfly.github.io/ExileWo
 
 ## Network requests
 
-ExileWorth talks to official Path of Exile services, one community data file for item names, and GitHub to look for updates:
+ExileWorth talks to official Path of Exile services, RePoE for item metadata, poe.ninja for some PoE 2 icons, and GitHub to look for updates:
 
 | Request          | When                                                                                                                 | What is sent                                                                                                                                                                                                          |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,6 +41,7 @@ ExileWorth talks to official Path of Exile services, one community data file for
 | Trade search     | Only when you run a price check search                                                                               | The item filters you confirmed (base type, modifiers, ranges) and the selected league.                                                                                                                                |
 | Currency history | When you open Currency or change its history period                                                                  | Completed-hour timestamps requested from GGG's public `web.poecdn.com/api/currency-exchange` feed. Currency and league selection are applied locally.                                                                 |
 | Item names       | The first time you open Currency in a session                                                                        | A plain GET for `repoe-fork.github.io/base_items.min.json`, the community RePoE table of item names extracted from the game (data owned by GGG). Nothing personal is sent.                                            |
+| Currency icons   | When loading item images                                                                                             | Image requests to GGG or, for missing PoE 2 artwork, assets.poe.ninja.                                                                                                                                                |
 | Update check     | On launch and every 15 minutes while running, unless turned off in Settings → Updates; also when you press Check now | Windows: a plain GET for the public GitHub releases list (`api.github.com/repos/wild-butterfly/ExileWorth/releases`). Mac: Sparkle reads `wild-butterfly.github.io/ExileWorth/appcast.xml`. Nothing personal is sent. |
 | Usage count      | On launch and every ten minutes while open, unless turned off in Settings                                            | A random id, the platform, the selected game and the app version, as described above. No IP address is stored.                                                                                                        |
 | Update download  | Only when you choose to update                                                                                       | A plain GET for the release ZIP from GitHub Releases. Windows checks its SHA-256 checksum; on Mac, Sparkle checks its signature before installing.                                                                    |
@@ -62,11 +63,12 @@ required by Grinding Gear Games' developer policy.
 
 ## Currency icons
 
-The Currency page shows Path of Exile's own orb art, loaded on demand from
-Grinding Gear Games' content network (`web.poecdn.com`) using the image paths
-their trade API publishes. The art is theirs and is never redistributed with
-ExileWorth. These requests carry no identifying information beyond a normal
-image fetch.
+The Currency page loads icons from GGG's trade catalogue when available.
+For some PoE 2 items without a catalogue image, the app requests the artwork
+from `assets.poe.ninja`. The host receives the item class and image filename
+in the URL and standard network information such as your IP address. These
+requests include no game account, session token or clipboard text. Prices
+still come from GGG. ExileWorth does not bundle the artwork.
 
 ## Clipboard
 

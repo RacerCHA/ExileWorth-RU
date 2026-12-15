@@ -11,7 +11,8 @@ import { absoluteIconUrl } from './icons';
  * volumes, per league), keyed by internal item ids such as
  * "Metadata/Items/Currency/CurrencyRerollRare". Names for those ids come from
  * the community RePoE data (game-file data owned by GGG), fetched at runtime
- * and never bundled; categories and icons come from GGG's own trade catalogue.
+ * and never bundled. Icons prefer GGG's trade catalogue, with poe.ninja artwork
+ * for missing PoE 2 exchange images.
  */
 
 export const CHAOS_ID = 'Metadata/Items/Currency/CurrencyRerollRare';
@@ -115,7 +116,7 @@ export interface MarketItem {
   readonly name: string;
   /** One of the game's market category ids. */
   readonly category: string;
-  /** Absolute icon URL on GGG's CDN, when the trade catalogue has one. */
+  /** Absolute inventory image URL, preferring the official trade catalogue. */
   readonly icon: string | null;
   /** The trade site's exchange id ("chaos", "divine", …), when known. */
   readonly tradeId: string | null;
@@ -137,9 +138,32 @@ function fallbackName(id: string): string {
     .trim();
 }
 
+// PoE 2 exchange-only items can be absent from the static trade list.
+// Inventory filenames are stable even when the displayed name is different.
+function exchangeArt(entry: Record<string, unknown>): string | null {
+  const itemClass = entry.item_class;
+  if (
+    itemClass !== 'Support Skill Gem' &&
+    itemClass !== 'SoulCore' &&
+    itemClass !== 'MapFragment' &&
+    itemClass !== 'StackableCurrency'
+  )
+    return null;
+  const visual = entry.visual_identity;
+  if (!record(visual) || typeof visual.dds_file !== 'string') return null;
+  const file = /^Art\/2DItems\/(?:[a-z0-9_-]+\/)*([a-z0-9_-]+)\.dds$/i.exec(
+    visual.dds_file,
+  )?.[1];
+  if (!file) return null;
+  return `https://assets.poe.ninja/poe2/items/${itemClass.replace(/ /g, '').toLowerCase()}/${file.toLowerCase()}.webp`;
+}
+
 /** Names and categories for exchange item ids. */
 export class MarketCatalog {
-  private readonly names = new Map<string, { name: string; itemClass: string }>();
+  private readonly names = new Map<
+    string,
+    { name: string; itemClass: string; art: string | null }
+  >();
   private readonly byName = new Map<
     string,
     { category: string; icon: string | null; tradeId: string }
@@ -157,15 +181,17 @@ export class MarketCatalog {
     categories: readonly { id: string }[] = MARKET_CATEGORIES,
   ) {
     if (!record(baseItems)) throw new Error('The item name table could not be read.');
+    const known = new Set(categories.map((category) => category.id));
+    const poe2 = known.has('LineageSupportGems');
     for (const [id, entry] of Object.entries(baseItems)) {
       if (!record(entry) || typeof entry.name !== 'string' || entry.name.trim() === '')
         continue;
       this.names.set(id, {
         name: entry.name.trim(),
+        art: poe2 ? exchangeArt(entry) : null,
         itemClass: typeof entry.item_class === 'string' ? entry.item_class : '',
       });
     }
-    const known = new Set(categories.map((category) => category.id));
     if (record(staticData) && Array.isArray(staticData.result)) {
       for (const group of staticData.result) {
         if (
@@ -183,7 +209,12 @@ export class MarketCatalog {
           )
             continue;
           const key = normal(entry.text);
-          if (this.byName.has(key)) continue;
+          const existing = this.byName.get(key);
+          if (existing) {
+            if (!existing.icon && typeof entry.image === 'string' && entry.image)
+              existing.icon = absoluteIconUrl(entry.image);
+            continue;
+          }
           this.byName.set(key, {
             category,
             icon:
@@ -219,6 +250,7 @@ export class MarketCatalog {
       // GGG omits images for Cards. They share one inventory icon in the game.
       icon:
         official?.icon ??
+        named?.art ??
         (category === 'Cards'
           ? absoluteIconUrl('/image/Art/2DItems/Divination/InventoryIcon.png')
           : null),
