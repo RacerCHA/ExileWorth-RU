@@ -1,10 +1,45 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { colors, radii, spacing, typography } from '@vaaluation/ui';
+import { alpha, useTheme, colors, radii, spacing, typography } from '@vaaluation/ui';
 
 export interface Choice {
   readonly id: string;
   readonly label: string;
+}
+
+export function ChoiceRow({
+  label,
+  active,
+  onPress,
+  artwork = false,
+}: {
+  label: string;
+  active: boolean;
+  onPress: () => void;
+  artwork?: boolean;
+}) {
+  const theme = useTheme();
+  const [hovered, hover] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole={artwork ? 'button' : 'menuitem'}
+      accessibilityLabel={label}
+      accessibilityState={{ selected: active }}
+      onHoverIn={() => hover(true)}
+      onHoverOut={() => hover(false)}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.option,
+        artwork && styles.artwork,
+        hovered && styles.hover,
+        active && { backgroundColor: alpha(theme.accent, hovered ? 0.34 : 0.24) },
+        pressed && { opacity: 0.75 },
+      ]}
+    >
+      <Text style={[styles.tick, { color: theme.accentText }]}>{active ? '✓' : ''}</Text>
+      <Text style={[styles.text, active && styles.current]}>{label}</Text>
+    </Pressable>
+  );
 }
 
 /**
@@ -73,22 +108,15 @@ export function ChoiceMenu({
           {choices.map((choice) => {
             const active = choice.id === selected;
             return (
-              <Pressable
+              <ChoiceRow
                 key={choice.id}
-                accessibilityRole="menuitem"
-                accessibilityLabel={choice.label}
-                accessibilityState={{ selected: active }}
-                style={[styles.option, active && styles.optionActive]}
+                label={choice.label}
+                active={active}
                 onPress={() => {
                   setOpen(false);
                   if (!active) onChange(choice.id);
                 }}
-              >
-                <Text style={styles.text}>
-                  {active ? '✓  ' : '    '}
-                  {choice.label}
-                </Text>
-              </Pressable>
+              />
             );
           })}
           {note ? <Text style={styles.note}>{note}</Text> : null}
@@ -111,15 +139,15 @@ const styles = StyleSheet.create({
   pageButton: { paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
   pageText: { fontSize: typography.sizeBody },
   off: { opacity: 0.45 },
-  text: { color: colors.textPrimary, fontSize: typography.sizeCaption },
+  text: { flexShrink: 1, color: colors.textPrimary, fontSize: typography.sizeCaption },
   menu: {
     position: 'absolute',
     left: 0,
 
     maxWidth: 300,
     padding: spacing.xs,
-    backgroundColor: '#1b1416',
-    borderColor: 'rgba(255,255,255,0.18)',
+    backgroundColor: '#211c1e',
+    borderColor: '#403539',
     borderWidth: 1,
     borderRadius: radii.sm,
     shadowColor: '#000',
@@ -131,8 +159,18 @@ const styles = StyleSheet.create({
   alignRight: { left: undefined, right: 0 },
   pageDown: { top: 36 },
   up: { bottom: 28 },
-  option: { paddingHorizontal: spacing.sm, paddingVertical: 5, borderRadius: radii.sm },
-  optionActive: { backgroundColor: colors.vaalRed },
+  option: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 5,
+    borderRadius: radii.sm,
+  },
+  tick: { width: 18, fontSize: 12, fontWeight: '700' },
+  current: { fontWeight: '600' },
+  hover: { backgroundColor: '#32282c' },
+  artwork: { minWidth: 130, flexGrow: 1, flexBasis: '30%', paddingVertical: 7 },
+
   note: {
     color: colors.textSecondary,
     fontSize: typography.sizeCaption,

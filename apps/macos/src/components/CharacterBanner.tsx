@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import type { Game } from '@vaaluation/shared-types';
+import { ChoiceRow } from './ChoiceMenu';
 import { duration } from '../state/duration';
 import type { Activity } from '../native/VLTrade';
 import {
@@ -340,13 +341,14 @@ export function CharacterBanner({
             Automatic follows your character or rotates class artwork when no character is
             detected.
           </Text>
-          <View style={s.row}>
+          <View style={s.artworkMenu}>
             {['', ...portraits].map((base) => (
-              <Action
+              <ChoiceRow
+                artwork
                 key={base}
                 label={base || 'Automatic'}
                 active={base === chosen}
-                press={() => {
+                onPress={() => {
                   Settings.set({ [artworkKey]: base });
                   choose(base);
                 }}
@@ -464,6 +466,16 @@ const s = StyleSheet.create({
   },
   active: { backgroundColor: '#ae1728', borderColor: '#da3b4b' },
   action: { fontSize: 12, fontWeight: '500', color: '#fff4ee' },
+  artworkMenu: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    padding: 5,
+    borderRadius: 9,
+    backgroundColor: '#211c1e',
+    borderWidth: 1,
+    borderColor: '#403539',
+  },
   editor: { padding: 16, gap: 11 },
   field: {
     padding: 7,

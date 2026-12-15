@@ -257,9 +257,12 @@ internal sealed class DarkMenuRenderer() : ToolStripProfessionalRenderer(new Dar
 
     protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
     {
-        if (!e.Item.Selected || !e.Item.Enabled) return;
+        bool current = e.Item is ToolStripMenuItem { Checked: true };
+        if (!e.Item.Enabled || (!current && !e.Item.Selected)) return;
         var bounds = new Rectangle(2, 0, e.Item.Width - 4, e.Item.Height - 1);
-        WindowTheme.FillRounded(e.Graphics, bounds, 5, WindowTheme.AccentFill);
+        var fill = current ? (e.Item.Selected ? WindowTheme.AccentFillHover : WindowTheme.AccentFill)
+            : WindowTheme.Hover;
+        WindowTheme.FillRounded(e.Graphics, bounds, 5, fill);
     }
 
     private sealed class DarkMenuColors : ProfessionalColorTable

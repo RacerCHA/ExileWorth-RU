@@ -20,7 +20,7 @@ internal sealed class HomeBanner : Panel
     private readonly Action save;
     private readonly FlatButton choose = new(ButtonKind.Secondary, "Choose artwork ▾");
     private readonly FlatButton compact = new(ButtonKind.Chip);
-    private readonly ContextMenuStrip menu = new();
+    private readonly ContextMenuStrip menu = WindowTheme.Menu();
     private readonly Font heading = new("Georgia", 20, FontStyle.Bold);
     private string game = "poe1", portrait = "", title = "", subtitle = "";
     private string[] Classes => game == "poe1" ? First : Second;
@@ -41,11 +41,16 @@ internal sealed class HomeBanner : Panel
         Controls.AddRange([choose, compact]);
         choose.Click += (_, _) =>
         {
-            menu.Items.Clear();
+            while (menu.Items.Count > 0) menu.Items[0].Dispose();
+            menu.MinimumSize = new Size(Math.Max(choose.Width, this.Px(164)), 0);
             string selected = data.Artwork.GetValueOrDefault(game) ?? "Automatic";
             foreach (string name in Classes.Prepend("Automatic"))
             {
-                var item = new ToolStripMenuItem(name) { Checked = name == selected };
+                var item = new ToolStripMenuItem(name)
+                {
+                    Checked = name == selected,
+                    Padding = new Padding(0, this.Px(5), this.Px(10), this.Px(5)),
+                };
                 item.Click += (_, _) =>
                 {
                     if (name == "Automatic") data.Artwork.Remove(game);
@@ -55,8 +60,9 @@ internal sealed class HomeBanner : Panel
                     save();
                 };
                 menu.Items.Add(item);
+                if (name == "Automatic") menu.Items.Add(new ToolStripSeparator());
             }
-            menu.Show(choose, new Point(0, choose.Height));
+            menu.Show(choose, new Point(0, choose.Height + this.Px(4)));
         };
         compact.Click += (_, _) => { data.CompactBanner = !data.CompactBanner; Fit(); save(); };
         Fit();

@@ -105,13 +105,21 @@ it.each(['poe1', 'poe2'] as const)(
       expect(copy).toContain(game === 'poe1' ? 'Area level 81' : 'Area level 36');
       expect(copy).toContain('1m 5s this visit');
       act(() => button('Choose artwork').onPress());
+      expect(button('Automatic').accessibilityState.selected).toBe(true);
+      act(() => button('Ranger').onHoverIn());
+      expect(button('Ranger').accessibilityState.selected).toBe(false);
       act(() => button('Ranger').onPress());
+      expect(button('Automatic').accessibilityState.selected).toBe(false);
+      expect(button('Ranger').accessibilityState.selected).toBe(true);
       expect(Settings.set).toHaveBeenCalledWith({ ['ew.artwork.' + game]: 'Ranger' });
       act(() => button('Done').onPress());
       act(() => {
         jest.advanceTimersByTime(60000);
       });
       expect(portrait()).toBe('portrait-Ranger');
+      act(() => button('Choose artwork').onPress());
+      expect(button('Ranger').accessibilityState.selected).toBe(true);
+      act(() => button('Done').onPress());
       expect(button('Find character').disabled).toBe(false);
     } finally {
       await act(async () => tree?.unmount());
