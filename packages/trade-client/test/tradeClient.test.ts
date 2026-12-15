@@ -499,10 +499,48 @@ describe('query building', () => {
     );
   });
 
-  it('searches a unique by name and base type', () => {
+  it('searches an identified unique by name and selected rolls without restricting the base', () => {
     const item = parseFixtureItem('unique-belt.txt');
-    const query = buildQuery(item, []);
-    expect(query.query).toMatchObject({ name: 'Headhunter', type: 'Leather Belt' });
+    const stats = new StatIndex([
+      {
+        label: 'Explicit',
+        entries: [
+          { id: 'explicit.str', type: 'explicit', text: '+# to Strength' },
+          { id: 'explicit.dex', type: 'explicit', text: '+# to Dexterity' },
+        ],
+      },
+    ]);
+    const filters = buildFilters(item, stats).map((f) => ({
+      ...f,
+      selected: f.statId === 'explicit.str',
+      min: 40,
+    }));
+    const { query } = buildQuery(item, filters);
+    expect(query.name).toBe('Headhunter');
+    expect(query).not.toHaveProperty('type');
+    expect(query.stats).toEqual([
+      { type: 'and', filters: [{ id: 'explicit.str', value: { min: 40 } }] },
+    ]);
+  });
+
+  it('limits unidentified uniques to unique items on their known base', () => {
+    const item = parseFixtureItem('unique-belt.txt');
+    if (item.kind !== 'equipment') throw new Error('Expected equipment');
+    const { query } = buildQuery({ ...item, identified: false }, []);
+    expect(query.name).toBeUndefined();
+    expect(query).toMatchObject({
+      type: 'Leather Belt',
+      filters: { type_filters: { filters: { rarity: { option: 'unique' } } } },
+    });
+  });
+
+  it('keeps the exact map tier without locking the search to Cemetery Map', () => {
+    const { query } = buildQuery(parseFixtureItem('map-rare-t16.txt'), []);
+    expect(query.type).toBeUndefined();
+    expect(query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'map' } } },
+      map_filters: { filters: { map_tier: { min: 16, max: 16 } } },
+    });
   });
 
   it('omits the name for an unidentified item', () => {

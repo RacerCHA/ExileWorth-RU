@@ -16,7 +16,12 @@ import { BaseTypeIndex, parseItemCatalog } from './baseTypes';
 import type { CurrencyRate, ExchangeOffer } from './exchange';
 import { parseExchangeResponse, summarizeBatch, summarizeRates } from './exchange';
 import { parseStaticIcons } from './icons';
-import { ExchangeItemIndex, exchangeQuantity, type ExchangeQuote } from './exchangeItems';
+import {
+  canUseExchange,
+  ExchangeItemIndex,
+  exchangeQuantity,
+  type ExchangeQuote,
+} from './exchangeItems';
 import type { Game } from '@vaaluation/shared-types';
 import { gameProfile, tradeApiUrls, tradeExchangeUrl, type GameProfile } from './game';
 
@@ -359,8 +364,7 @@ export class TradeClient {
     item: ParsedItem,
     league: string,
   ): Promise<ExchangeQuote | null> {
-    if (item.kind === 'gem' || (item.kind === 'equipment' && item.rarity !== 'normal'))
-      return null;
+    if (!canUseExchange(item)) return null;
     this.exchangeItems ??= new ExchangeItemIndex(await this.getStaticData());
     const entry = this.exchangeItems.resolve(item);
     if (!entry) return null;

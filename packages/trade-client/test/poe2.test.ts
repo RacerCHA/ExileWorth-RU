@@ -417,3 +417,66 @@ it('compares Agony Cry across staff bases with all four selected rolls', () => {
     ],
   });
 });
+
+it('keeps both Tier 1 waystone modifiers with only Monster Life bounded', () => {
+  const parsed = parseItemText(
+    'Item Class: Waystones\nRarity: Rare\nDread Path\nWaystone (Tier 1)\n--------\nWaystone Tier: 1\n--------\n10% more Monster Life\nArea has patches of Shocked Ground',
+  );
+  if (!parsed.ok) throw new Error(parsed.message);
+  const index = new StatIndex(
+    [
+      {
+        label: 'Explicit',
+        entries: [
+          {
+            id: 'explicit.stat_95249895',
+            text: '#% more Monster Life',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_3477720557',
+            text: 'Area has patches of Shocked Ground',
+            type: 'explicit',
+          },
+        ],
+      },
+    ],
+    { game: 'poe2' },
+  );
+  const filters = buildPriceFilters(parsed.item, index).map((f) => ({
+    ...f,
+    selected: true,
+  }));
+  const { query } = buildQuery(parsed.item, filters, { game: 'poe2' });
+  expect(query.filters).toMatchObject({
+    type_filters: { filters: { category: { option: 'map.waystone' } } },
+    map_filters: { filters: { map_tier: { min: 1, max: 1 } } },
+  });
+  expect(query.stats).toEqual([
+    {
+      type: 'and',
+      filters: [
+        { id: 'explicit.stat_95249895', value: { min: 10 } },
+        { id: 'explicit.stat_3477720557' },
+      ],
+    },
+  ]);
+});
+
+it('routes a plain waystone to listed items and recovers the tier from its base', async () => {
+  const parsed = parseItemText(
+    'Item Class: Waystones\nRarity: Normal\nWaystone (Tier 1)\n--------\nItem Level: 65',
+  );
+  if (!parsed.ok) throw new Error(parsed.message);
+  const client = new TradeClient({
+    game: 'poe2',
+    userAgent: UA,
+    fetch: async () => {
+      throw new Error('Unexpected exchange request');
+    },
+  });
+  expect(await client.quoteExchangeItem(parsed.item, 'Standard')).toBeNull();
+  expect(buildQuery(parsed.item, [], { game: 'poe2' }).query.filters).toMatchObject({
+    map_filters: { filters: { map_tier: { min: 1, max: 1 } } },
+  });
+});

@@ -28,6 +28,16 @@ export interface ExchangeQuote {
 const normalized = (text: string) =>
   text.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
 
+// Even plain waystones can appear in the bulk catalogue. Keep their
+// price checks on listed items so that tier and stat filters stay available.
+export function canUseExchange(item: ParsedItem): boolean {
+  return (
+    item.kind !== 'map' &&
+    item.kind !== 'gem' &&
+    (item.kind !== 'equipment' || item.rarity === 'normal')
+  );
+}
+
 /** Uses every named entry in GGG's exchange catalogue, not a currency whitelist. */
 export class ExchangeItemIndex {
   private readonly names = new Map<string, ExchangeItem | null>();
@@ -62,15 +72,7 @@ export class ExchangeItemIndex {
   }
 
   resolve(item: ParsedItem): ExchangeItem | null {
-    // Rolled gear keeps its modifier-aware item search even if a name happens
-    // to collide with a commodity. Gems likewise need level/quality matching.
-    if (item.kind === 'gem' || (item.kind === 'equipment' && item.rarity !== 'normal'))
-      return null;
-    if (
-      item.kind === 'map' &&
-      (item.rarity !== 'normal' || item.corrupted || (item.quality ?? 0) > 0)
-    )
-      return null;
+    if (!canUseExchange(item)) return null;
     return this.names.get(normalized(item.name)) ?? null;
   }
 }

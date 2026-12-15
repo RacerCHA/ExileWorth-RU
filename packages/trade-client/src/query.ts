@@ -435,11 +435,20 @@ export function buildQuery(
     case 'map':
     case 'equipment': {
       if (item.rarity === 'unique') {
-        // Uniques are identified by name; unidentified ones only by base.
+        if (item.identified)
+          return {
+            query: { ...base, name: item.name },
+            sort: { price: 'asc' },
+          };
+        // No name is available on an unidentified unique. Keep its base
+        // and restrict comparisons to other uniques.
         return {
           query: {
             ...base,
-            ...(item.identified ? { name: item.name } : {}),
+            filters: {
+              ...base.filters,
+              type_filters: { filters: { rarity: { option: 'unique' } } },
+            },
             type: resolveType(item.baseType, options),
           },
           sort: { price: 'asc' },
@@ -456,7 +465,16 @@ export function buildQuery(
       // comparable gear to the same base in the request or trade website.
       const resolved = resolveType(item.baseType, options);
       const category = tradeCategory(options.game ?? 'poe1', item.itemClass, resolved);
-      const tier = item.kind === 'map' ? item.mapTier : undefined;
+      const tier =
+        item.kind === 'map'
+          ? (item.mapTier ?? Number(/\(Tier (\d+)\)/i.exec(resolved)?.[1]))
+          : undefined;
+      if (tier !== undefined && (!Number.isSafeInteger(tier) || tier < 1)) {
+        throw new TradeError(
+          'not_searchable',
+          'Missing map or waystone tier. Copy the complete item again.',
+        );
+      }
       return {
         query: {
           ...base,
