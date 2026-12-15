@@ -8,6 +8,8 @@
 
 [**ExileWorth**](https://wild-butterfly.github.io/ExileWorth/) is a free, open-source item price checker and trade overlay for Path of Exile 1 and Path of Exile 2. Hover an item in your inventory and press **Control + D on Mac** or **Alt + D on Windows** to compare asking prices in your league.
 
+Price checks compare gear by category and selected stats, and identified uniques by name and rolls. Maps and waystones match tier, rarity and corruption. Currency, essences and supported fragments use Bulk Item Exchange. If no listings match, adjust the selected filters.
+
 > [!IMPORTANT]
 > **No update alert?** Windows versions before 0.1.29 and Mac versions before 0.1.16 cannot notify you. Quit the old app and install the latest ZIP once. Follow the [Windows upgrade steps](https://wild-butterfly.github.io/ExileWorth/guides/windows/#upgrade) or [Mac upgrade steps](https://wild-butterfly.github.io/ExileWorth/guides/install/#upgrade).
 
@@ -85,9 +87,9 @@ _The Trades screenshot shows a simulated whisper._
 
 ### Does ExileWorth support Path of Exile 2 on Mac and Windows?
 
-Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.38, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
+Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.39, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
 
-On Mac and Windows, Home shows your Watchlist, play time and price checks. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.23 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
+On Mac and Windows, Home shows your Watchlist, play time and price checks. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.24 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
 
 ### Where do ExileWorth's item prices come from?
 
