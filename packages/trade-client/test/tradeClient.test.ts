@@ -465,12 +465,12 @@ describe('query building', () => {
     ).toBeNull();
   });
 
-  it("offers the item's own totals, unticked and prefilled", () => {
+  it("offers the item's own totals, checked and prefilled", () => {
     const boots = parseFixtureItem('rare-advanced-mod-descriptions.txt');
     const rows = buildFilters(boots, index).filter((f) => f.kind === 'property');
 
     const armour = rows.find((row) => row.property === 'ar');
-    expect(armour).toMatchObject({ label: 'Armour', selected: false, min: 66 });
+    expect(armour).toMatchObject({ label: 'Armour', selected: true, min: 66 });
     // Only totals the item actually prints become rows.
     expect(rows.some((row) => row.property === 'pdps')).toBe(false);
   });
@@ -484,7 +484,10 @@ describe('query building', () => {
     const query = buildQuery(boots, filters) as unknown as {
       query: { filters?: { armour_filters?: { filters: Record<string, unknown> } } };
     };
-    expect(query.query.filters?.armour_filters?.filters).toEqual({ ar: { min: 240 } });
+    expect(query.query.filters?.armour_filters?.filters).toEqual({
+      ar: { min: 240 },
+      es: { min: 18 },
+    });
   });
 
   it('keeps a total out of the modifier list it does not belong in', () => {

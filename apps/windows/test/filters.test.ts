@@ -132,3 +132,55 @@ describe('compact combined resistance filter', () => {
     expect(filters).toHaveLength(2);
   });
 });
+
+it.each(['poe1', 'poe2'] as const)(
+  'preselects damage and defence totals in %s, allowing deselection',
+  (game) => {
+    const index = new StatIndex([], { game });
+    for (const [cls, base, lines, expected] of [
+      [
+        'Bows',
+        'Short Bow',
+        ['Physical Damage: 10-30', 'Elemental Damage: 5-15', 'Attacks per Second: 1.50'],
+        { pdps: { min: 30 }, edps: { min: 15 }, dps: { min: 45 } },
+      ],
+      [
+        'Body Armours',
+        'Plate Vest',
+        ['Armour: 201', 'Evasion Rating: 155', 'Energy Shield: 80'],
+        { ar: { min: 201 }, ev: { min: 155 }, es: { min: 80 } },
+      ],
+    ] as const) {
+      const result = parseItemText(
+        [
+          'Item Class: ' + cls,
+          'Rarity: Rare',
+          'Test Item',
+          base,
+          '--------',
+          ...lines,
+          '--------',
+          'Item Level: 80',
+        ].join('\n'),
+      );
+      if (!result.ok) throw new Error(result.message);
+      const filters = windowsFilters(result.item, index);
+      const group =
+        game === 'poe2'
+          ? 'equipment_filters'
+          : cls === 'Bows'
+            ? 'weapon_filters'
+            : 'armour_filters';
+      expect(buildQuery(result.item, filters, { game }).query.filters?.[group]).toEqual({
+        filters: expected,
+      });
+      expect(
+        buildQuery(
+          result.item,
+          filters.map((f) => ({ ...f, selected: false })),
+          { game },
+        ).query.filters?.[group],
+      ).toBeUndefined();
+    }
+  },
+);

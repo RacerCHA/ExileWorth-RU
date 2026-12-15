@@ -199,6 +199,9 @@ describe('PoE 2 queries', () => {
     const filters = buildFilters(item('poe2-rare-spear.txt'), stats());
     const selected = filters.filter((filter) => filter.selected).map((f) => f.label);
     expect(selected).toEqual([
+      'Physical DPS',
+      'Elemental DPS',
+      'Total DPS',
       '+3 to Level of all Melee Skills',
       '120% increased Physical Damage',
       '+25% to Critical Damage Bonus',

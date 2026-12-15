@@ -216,14 +216,18 @@ function mapTotals(
   return [...rows.values()];
 }
 
-/**
- * Rows for the item's own totals.
- *
- * They start unticked with their value already filled in, because the choice
- * belongs to the player: "boots with at least 44 energy shield" is usually
- * the more useful search, but only they know whether they are pricing the
- * defence or the rolls. Ticking one is a single click either way.
- */
+// These totals describe the finished weapon or defence. Keep their floors
+// through automatic retries and let the player change them explicitly.
+const DEFAULT_TOTALS = new Set<PropertyFilterId>([
+  'pdps',
+  'edps',
+  'dps',
+  'ar',
+  'ev',
+  'es',
+  'ward',
+]);
+
 function propertyFilters(item: ParsedItem, game: Game): SelectableFilter[] {
   if (item.kind === 'map') return mapTotals(item, game);
   if (item.kind !== 'equipment') return [];
@@ -240,11 +244,11 @@ function propertyFilters(item: ParsedItem, game: Game): SelectableFilter[] {
         property: row.id,
         statId: '',
         label: (game === 'poe2' ? POE2_PROPERTY_LABELS[row.id] : undefined) ?? row.label,
-        selected: false,
+        selected: DEFAULT_TOTALS.has(row.id),
+        relaxable: false,
         value,
         min: value,
         max: null,
-        // Never preselected, so ranking never has to consider them.
         weight: 0,
       },
     ];
