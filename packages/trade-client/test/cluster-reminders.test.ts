@@ -56,7 +56,10 @@ describe('cluster jewels with copied explanations', () => {
     ],
   ])('searches the Large Cluster Jewel of the Prism (%s)', (_format, name) => {
     const query = search(name);
-    expect(query.query.type).toBe('Large Cluster Jewel');
+    expect(query.query.type).toBeUndefined();
+    expect(query.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'jewel.cluster' } } },
+    });
     expect(query.query.name).toBeUndefined();
     expect(filtersOf(query)).toEqual(LARGE);
   });
@@ -69,7 +72,10 @@ describe('cluster jewels with copied explanations', () => {
     'searches a %s cluster jewel identically in plain and advanced copies',
     (size, plain, other) => {
       const expected = search(plain);
-      expect(expected.query.type).toBe(`${size} Cluster Jewel`);
+      expect(expected.query.type).toBeUndefined();
+      expect(expected.query.filters).toMatchObject({
+        type_filters: { filters: { category: { option: 'jewel.cluster' } } },
+      });
       expect(search(other)).toEqual(expected);
     },
   );
@@ -129,7 +135,10 @@ describe('cluster jewels with copied explanations', () => {
       'Standard',
       null,
     );
-    expect(queries[0]!.query.type).toBe('Large Cluster Jewel');
+    expect(queries[0]!.query.type).toBeUndefined();
+    expect(queries[0]!.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'jewel.cluster' } } },
+    });
     expect(filtersOf(queries[0]!)).toEqual(LARGE);
     expect(first.tradeUrl).toBe(
       'https://www.pathofexile.com/trade/search/Standard/search-1',

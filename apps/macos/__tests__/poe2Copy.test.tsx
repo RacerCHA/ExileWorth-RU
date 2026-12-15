@@ -1,5 +1,6 @@
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
+import { TradeClient, StatIndex, BaseTypeIndex } from '@vaaluation/trade-client';
 import type { Game, ListingStatus } from '@vaaluation/shared-types';
 import type { ItemCopiedPayload } from '../src/native/VLEvents';
 // jest.mock below is hoisted above these imports, so the overlay sees the mocks.
@@ -19,6 +20,7 @@ interface NodePath {
 }
 
 /** Every trade-site call, with the game whose client made it. */
+let mockTrade: TradeClient | undefined;
 const mockCalls: { game: Game; method: string; query?: unknown }[] = [];
 const mockCopy: { handler: ((payload: ItemCopiedPayload) => void) | null } = {
   handler: null,
@@ -47,23 +49,24 @@ jest.mock('../src/services/trade', () => {
     client.parseItemCatalog(fixture('items-response.json')),
   );
   return {
-    getTradeClient: (game: Game) => ({
-      quoteExchangeItem: () => {
-        mockCalls.push({ game, method: 'quote' });
-        return Promise.resolve(null);
+    getTradeClient: (game: Game) =>
+      mockTrade ?? {
+        quoteExchangeItem: () => {
+          mockCalls.push({ game, method: 'quote' });
+          return Promise.resolve(null);
+        },
+        getStatIndex: () => {
+          mockCalls.push({ game, method: 'stats' });
+          return Promise.resolve(stats);
+        },
+        getBaseTypeIndex: () => Promise.resolve(baseTypes),
+        search: (_league: string, query: unknown) => {
+          mockCalls.push({ game, method: 'search', query });
+          return Promise.resolve({ id: 'q', result: [], total: 0 });
+        },
+        fetchListings: () => Promise.resolve([]),
+        currencyRates: () => Promise.resolve(new Map()),
       },
-      getStatIndex: () => {
-        mockCalls.push({ game, method: 'stats' });
-        return Promise.resolve(stats);
-      },
-      getBaseTypeIndex: () => Promise.resolve(baseTypes),
-      search: (_league: string, query: unknown) => {
-        mockCalls.push({ game, method: 'search', query });
-        return Promise.resolve({ id: 'q', result: [], total: 0 });
-      },
-      fetchListings: () => Promise.resolve([]),
-      currencyRates: () => Promise.resolve(new Map()),
-    }),
   };
 });
 jest.mock('../src/native/VLEvents', () => ({
@@ -155,4 +158,102 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     ).toBe(true);
     expect(screenText(tree)).not.toContain('Copied from');
   });
+});
+
+describe('Mac overlay staff cooldown', () => {
+  let tree: ReactTestRenderer;
+  afterEach(() => {
+    act(() => tree.unmount());
+    mockTrade = undefined;
+    jest.useRealTimers();
+  });
+  it.each(['poe1', 'poe2'] as const)(
+    'waits and retries the same category search once in %s',
+    async (game) => {
+      jest.useFakeTimers();
+      const type = game === 'poe2' ? 'Pyrophyte Staff' : 'Gnarled Branch';
+      const path =
+        game === 'poe2'
+          ? '/api/trade2/search/poe2/Standard'
+          : '/api/trade/search/Standard';
+      const requests: string[] = [];
+      const bodies: string[] = [];
+      const client = new TradeClient({
+        game,
+        userAgent: 'test',
+        fetch: async (url, init) => {
+          requests.push(url);
+          bodies.push(init?.body ?? '');
+          const limited = requests.length === 1;
+          return {
+            ok: !limited,
+            status: limited ? 429 : 200,
+            headers: {
+              get: (name: string) => (limited && name === 'retry-after' ? '3' : null),
+            },
+            text: async () => (limited ? '{}' : '{"id":"staff","result":[],"total":1}'),
+          };
+        },
+      });
+      mockTrade = client;
+      jest.spyOn(client, 'quoteExchangeItem').mockResolvedValue(null);
+      jest.spyOn(client, 'currencyRates').mockResolvedValue(new Map());
+      jest
+        .spyOn(client, 'getBaseTypeIndex')
+        .mockResolvedValue(new BaseTypeIndex([{ entries: [{ type }] }]));
+      jest.spyOn(client, 'getStatIndex').mockResolvedValue(
+        new StatIndex(
+          [
+            {
+              label: 'Explicit',
+              entries: [
+                {
+                  type: 'explicit',
+                  text: '#% increased Spell Damage',
+                  id: 'explicit.stat_2974417149',
+                },
+              ],
+            },
+          ],
+          { game },
+        ),
+      );
+      await act(async () => {
+        tree = renderer.create(<Overlay game={game} status="available" />);
+      });
+      const text = [
+        'Item Class: Staves',
+        'Rarity: Rare',
+        'Agony Cry',
+        type,
+        '--------',
+        'Item Level: 80',
+        '--------',
+        '100% increased Spell Damage',
+      ].join('\n');
+      await act(async () => {
+        mockCopy.handler!({ text, persistent: false, game, switched: false });
+      });
+      expect(screenText(tree)).toContain('Refreshing in 3s');
+      expect(client.backgroundDelayMs()).toBeGreaterThanOrEqual(3000);
+      await act(async () => {
+        jest.advanceTimersByTime(2999);
+      });
+      expect(requests).toEqual(['https://www.pathofexile.com' + path]);
+      await act(async () => {
+        jest.advanceTimersByTime(1);
+      });
+      await act(async () => {
+        jest.advanceTimersByTime(10000);
+      });
+      expect(requests).toEqual(Array(2).fill('https://www.pathofexile.com' + path));
+      expect(bodies[1]).toEqual(bodies[0]);
+      const query = JSON.parse(bodies[0]!).query;
+      expect(query.filters.type_filters.filters.category.option).toBe('weapon.staff');
+      expect(query.stats[0].filters[0].id).toBe('explicit.stat_2974417149');
+      for (const field of ['type', 'term', 'name'])
+        expect(query).not.toHaveProperty(field);
+      expect(screenText(tree)).not.toContain('Refreshing');
+    },
+  );
 });

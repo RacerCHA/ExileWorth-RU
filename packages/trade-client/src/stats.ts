@@ -68,6 +68,9 @@ function unsignedForm(key: string): string | null {
 export class StatIndex {
   /** group label → normalized text → entry */
   private readonly byGroup = new Map<string, Map<string, TradeStatEntry>>();
+  // PoE 2 has three identical “more Spell Damage” labels. The hashes on
+  // staff listings identify the staff roll even when catalogue order changes.
+  private readonly staffSpellDamage = new Map<string, TradeStatEntry>();
   /** Which game's catalogue this is; filters built from it follow the game. */
   readonly game: Game;
 
@@ -77,7 +80,14 @@ export class StatIndex {
       const index = new Map<string, TradeStatEntry>();
       for (const entry of group.entries) {
         const key = normalizeStatText(entry.text).toLowerCase();
-        // First entry wins: the catalog lists the canonical stat first.
+        if (
+          this.game === 'poe2' &&
+          key === '#% more spell damage' &&
+          entry.id.endsWith('.stat_2886964002')
+        ) {
+          this.staffSpellDamage.set(group.label, entry);
+        }
+        // Keep the first catalogue match as the general default.
         if (!index.has(key)) index.set(key, entry);
       }
       this.byGroup.set(group.label, index);
@@ -97,7 +107,10 @@ export class StatIndex {
    * Rating" silently matched the global stat and searched for the wrong
    * thing.
    */
-  match(modifier: Modifier, options: { local?: boolean } = {}): StatMatch | null {
+  match(
+    modifier: Modifier,
+    options: { local?: boolean; staff?: boolean } = {},
+  ): StatMatch | null {
     const text = modifier.text.replace(
       /^1 Added Passive Skill is a Jewel Socket$/,
       '1 Added Passive Skills are Jewel Sockets',
@@ -120,6 +133,12 @@ export class StatIndex {
     const plain = [key, positiveForm(key), poe2 ? unsignedForm(key) : null].filter(
       (candidate): candidate is string => candidate !== null,
     );
+    if (poe2) {
+      for (const candidate of [...plain]) {
+        if (/ to Level of all Fire Spells$/i.test(candidate))
+          plain.push(candidate.replace(/Fire Spells$/i, 'Fire Spell Skills'));
+      }
+    }
     const keys =
       options.local === true
         ? [...plain.map((candidate) => `${candidate} (Local)`), ...plain]
@@ -129,7 +148,12 @@ export class StatIndex {
       const group = this.byGroup.get(label);
       if (group === undefined) continue;
       for (const candidate of keys) {
-        const entry = group.get(candidate.toLowerCase());
+        const normalized = candidate.toLowerCase();
+        const staffRoll =
+          options.staff && normalized === '#% more spell damage'
+            ? this.staffSpellDamage.get(label)
+            : undefined;
+        const entry = staffRoll ?? group.get(normalized);
         if (entry !== undefined) {
           // The catalogue encodes enum choices as "stat_id|option". They
           // are identities, not numerical minimums (e.g. minion life = 30).

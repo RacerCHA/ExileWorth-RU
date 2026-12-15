@@ -106,7 +106,10 @@ describe('cluster jewel modifier searches', () => {
     const rows = buildPriceFilters(item, stats);
     const baseTypes = new BaseTypeIndex([{ entries: [{ type: 'Small Cluster Jewel' }] }]);
     const full = buildQuery(item, rows, { baseTypes });
-    expect(full.query.type).toBe('Small Cluster Jewel');
+    expect(full.query.type).toBeUndefined();
+    expect(full.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'jewel.cluster' } } },
+    });
     expect(full.query.name).toBeUndefined();
     expect(queryFilters(full)).toEqual([
       { id: 'enchant.stat_3086156145', value: { min: 3, max: 3 } },
@@ -158,7 +161,10 @@ describe('cluster jewel modifier searches', () => {
     const rows = buildPriceFilters(item, stats);
     const baseTypes = new BaseTypeIndex([{ entries: [{ type: 'Large Cluster Jewel' }] }]);
     const query = buildQuery(item, rows, { baseTypes });
-    expect(query.query.type).toBe('Large Cluster Jewel');
+    expect(query.query.type).toBeUndefined();
+    expect(query.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'jewel.cluster' } } },
+    });
     expect(query.query.name).toBeUndefined();
     expect(queryFilters(query)).toEqual([
       { id: 'enchant.stat_3086156145', value: { min: 8, max: 8 } },

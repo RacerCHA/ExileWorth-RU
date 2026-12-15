@@ -217,23 +217,30 @@ describe('PoE 2 queries', () => {
       parseItemCatalog(poe2Fixture('items-response.json')),
     );
     const query = buildQuery(spear, filters, { baseTypes, game: 'poe2' });
-    expect(query.query.type).toBe('Hunting Spear');
-    expect(query.query.filters).toEqual({
+    expect(query.query.type).toBeUndefined();
+    expect(query.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'weapon.spear' } } },
+    });
+    expect(query.query.filters).toMatchObject({
       equipment_filters: { filters: { pdps: { min: 103.2 }, crit: { min: 6.5 } } },
     });
     // PoE 1 keeps its separate groups.
-    expect(buildQuery(spear, filters, { baseTypes }).query.filters).toEqual({
+    if (spear.kind !== 'equipment') throw new Error('Expected weapon');
+    expect(
+      buildQuery({ ...spear, itemClass: 'Wands', baseType: 'Driftwood Wand' }, filters)
+        .query.filters,
+    ).toMatchObject({
       weapon_filters: { filters: { pdps: { min: 103.2 }, crit: { min: 6.5 } } },
     });
   });
 
   it('counts Instant Buyout sellers by default on PoE 2, both kinds on PoE 1', () => {
-    const spear = item('poe2-rare-spear.txt');
+    const ring = item('poe2-rare-ring.txt');
     const baseTypes = new BaseTypeIndex(
       parseItemCatalog(poe2Fixture('items-response.json')),
     );
     const status = (options: Parameters<typeof buildQuery>[2]) =>
-      buildQuery(spear, [], { baseTypes, ...options }).query.status.option;
+      buildQuery(ring, [], { baseTypes, ...options }).query.status.option;
     expect(status({ game: 'poe2' })).toBe('securable');
     expect(status({})).toBe('available');
     expect(status({ game: 'poe2', status: 'online' })).toBe('online');
@@ -243,7 +250,7 @@ describe('PoE 2 queries', () => {
     expect(status({ game: 'poe2', status: 'online', onlineOnly: false })).toBe('any');
   });
 
-  it('searches rare waystones by their tiered base type', () => {
+  it('searches rare waystones by category and tier', () => {
     const baseTypes = new BaseTypeIndex(
       parseItemCatalog(poe2Fixture('items-response.json')),
     );
@@ -251,7 +258,11 @@ describe('PoE 2 queries', () => {
       baseTypes,
       game: 'poe2',
     });
-    expect(query.query.type).toBe('Waystone (Tier 15)');
+    expect(query.query.type).toBeUndefined();
+    expect(query.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'map.waystone' } } },
+      map_filters: { filters: { map_tier: { min: 15, max: 15 } } },
+    });
   });
 });
 
@@ -275,7 +286,10 @@ describe('PoE 2 trade client', () => {
     const sent = JSON.parse(
       calls.find((call) => call.url.includes('/search/'))?.body ?? '{}',
     );
-    expect(sent.query.type).toBe('Sapphire Ring');
+    expect(sent.query.type).toBeUndefined();
+    expect(sent.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'accessory.ring' } } },
+    });
     expect(sent.query.stats[0].filters.map((f: { id: string }) => f.id)).toContain(
       'explicit.stat_3299347043',
     );
@@ -318,5 +332,88 @@ describe('PoE 2 trade client', () => {
     const quote = await client.quoteExchangeItem(exalted.item, 'Standard');
     expect(quote).toMatchObject({ unit: 'exalted', perItemChaos: 1, stackChaos: 5 });
     expect(calls.some((call) => call.url.includes('/exchange/'))).toBe(false);
+  });
+});
+
+it('compares Agony Cry across staff bases with all four selected rolls', () => {
+  const parsed = parseItemText(
+    [
+      'Item Class: Staves',
+      'Rarity: Rare',
+      'Agony Cry',
+      'Pyrophyte Staff',
+      '--------',
+      'Item Level: 80',
+      '--------',
+      '100% increased Spell Damage (rune)',
+      '--------',
+      '+4 to Level of all Fire Spells',
+      '25% more Spell Damage',
+      '+65 to maximum Mana',
+    ].join('\n'),
+  );
+  if (!parsed.ok) throw new Error(parsed.message);
+  const index = new StatIndex(
+    [
+      {
+        label: 'Augment',
+        entries: [
+          { type: 'rune', text: '#% increased Spell Damage', id: 'rune.stat_2974417149' },
+        ],
+      },
+      {
+        label: 'Explicit',
+        entries: [
+          {
+            type: 'explicit',
+            text: '#% increased Spell Damage',
+            id: 'explicit.stat_2974417149',
+          },
+          {
+            type: 'explicit',
+            text: '# to Level of all Fire Spell Skills',
+            id: 'explicit.stat_591105508',
+          },
+          ...['586295982', '2886964002', '3217704906'].map((id) => ({
+            type: 'explicit',
+            text: '#% more Spell Damage',
+            id: 'explicit.stat_' + id,
+          })),
+          { type: 'explicit', text: '# to maximum Mana', id: 'explicit.stat_1050105434' },
+        ],
+      },
+    ],
+    { game: 'poe2' },
+  );
+  const filters = buildPriceFilters(parsed.item, index).map((f) => ({
+    ...f,
+    selected: true,
+    min: f.value,
+  }));
+  const { query } = buildQuery(parsed.item, filters, {
+    game: 'poe2',
+    status: 'available',
+  });
+  expect(query).toEqual({
+    status: { option: 'available' },
+    filters: {
+      type_filters: {
+        filters: {
+          category: { option: 'weapon.staff' },
+          rarity: { option: 'nonunique' },
+        },
+      },
+    },
+    stats: [
+      {
+        type: 'and',
+        filters: [
+          { id: 'rune.stat_2974417149', value: { min: 100 } },
+          { id: 'explicit.stat_591105508', value: { min: 4 } },
+          { id: 'explicit.stat_2886964002', value: { min: 25 } },
+          { id: 'explicit.stat_1050105434', value: { min: 65 } },
+        ],
+      },
+    ],
   });
 });

@@ -509,7 +509,10 @@ describe('query building', () => {
     const item = parseFixtureItem('rare-unidentified.txt');
     const query = buildQuery(item, []);
     expect(query.query.name).toBeUndefined();
-    expect(query.query.type).toBe('Astral Plate');
+    expect(query.query.type).toBeUndefined();
+    expect(query.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'armour.chest' } } },
+    });
   });
 
   it('searches currency and divination cards by name', () => {
@@ -624,9 +627,11 @@ describe('base type resolution', () => {
     );
     if (!parsed.ok) throw new Error('fixture failed to parse');
     const baseTypes = new BaseTypeIndex([{ entries: [{ type: 'Harlequin Mask' }] }]);
-    expect(buildQuery(parsed.item, [], { game: 'poe1', baseTypes }).query.type).toBe(
-      'Harlequin Mask',
-    );
+    expect(
+      buildQuery(parsed.item, [], { game: 'poe1', baseTypes }).query.filters,
+    ).toMatchObject({
+      type_filters: { filters: { category: { option: 'armour.helmet' } } },
+    });
     expect(() => buildQuery(parsed.item, [], { game: 'poe2', baseTypes: index })).toThrow(
       /Harlequin Mask.*PoE 2.*game selector/,
     );
@@ -658,7 +663,7 @@ describe('base type resolution', () => {
     expect(index.resolve('Completely Invented Item')).toBeNull();
   });
 
-  it('builds a query with the resolved base type', () => {
+  it('uses the flask category after validating a magic base', () => {
     const raw = readFileSync(
       join(__dirname, '..', '..', 'item-parser', 'test', 'fixtures', 'magic-flask.txt'),
       'utf8',
@@ -666,7 +671,10 @@ describe('base type resolution', () => {
     const parsed = parseItemText(raw);
     if (!parsed.ok) throw new Error('fixture failed to parse');
     const query = buildQuery(parsed.item, [], { baseTypes: index });
-    expect(query.query.type).toBe('Silver Flask');
+    expect(query.query.type).toBeUndefined();
+    expect(query.query.filters).toMatchObject({
+      type_filters: { filters: { category: { option: 'flask' } } },
+    });
   });
 
   it('fails with a clear message instead of sending an unknown base type', () => {

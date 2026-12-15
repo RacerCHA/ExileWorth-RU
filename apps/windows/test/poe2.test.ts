@@ -40,7 +40,10 @@ describe('Windows price check on Path of Exile 2', () => {
       } else if (pathname === '/api/trade2/search/poe2/Vaal%20Ascent') {
         const query = JSON.parse(init?.body ?? '{}');
         statuses.push(query.query.status.option);
-        expect(query.query.type).toBe('Sapphire Ring');
+        expect(query.query.type).toBeUndefined();
+        expect(query.query.filters).toMatchObject({
+          type_filters: { filters: { category: { option: 'accessory.ring' } } },
+        });
         expect(query.query.stats[0].filters).toEqual([
           { id: 'explicit.stat_3299347043', value: { min: 70 } },
         ]);

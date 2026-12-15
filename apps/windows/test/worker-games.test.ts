@@ -118,7 +118,17 @@ describe('Windows worker keeps each game apart', () => {
     expect(result).toMatchObject({
       itemName: 'Hypnotic Implement',
       total: 2,
-      watch: { query: { query: { type: 'Urn Trap' } }, price: 10, currency: 'exalted' },
+      watch: {
+        query: {
+          query: {
+            filters: {
+              type_filters: { filters: { category: { option: 'weapon.trap' } } },
+            },
+          },
+        },
+        price: 10,
+        currency: 'exalted',
+      },
     });
   });
 

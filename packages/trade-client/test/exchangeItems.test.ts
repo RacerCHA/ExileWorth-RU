@@ -246,3 +246,59 @@ describe('exchange item quotes', () => {
     expect(quote?.stackChaos).toBe(4);
   });
 });
+
+it.each([
+  [
+    'poe1',
+    'Deafening Essence of Hatred',
+    'deafening-essence-of-hatred',
+    'chaos',
+    'trade/exchange/Standard',
+  ],
+  [
+    'poe2',
+    'Greater Essence of the Body',
+    'greater-essence-of-the-body',
+    'exalted',
+    'trade2/exchange/poe2/Standard',
+  ],
+] as const)(
+  'uses one bulk query for repeated %s essence checks and returns the matching website tab',
+  async (game, name, id, unit, path) => {
+    const calls: string[] = [];
+    const client = new TradeClient({
+      game,
+      userAgent: 'test',
+      fetch: async (url, init) => {
+        calls.push(new URL(url).pathname);
+        const body = init?.body ? JSON.parse(init.body) : null;
+        if (body) expect(body.query).toMatchObject({ want: [id], have: [unit] });
+        const seller = offer(id, 2, 5);
+        seller.listing.offers[0]!.exchange.currency = unit;
+        const response = body
+          ? { id: 'bulk-id', result: { seller } }
+          : { result: [{ entries: [{ id, text: name }] }] };
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify(response),
+        };
+      },
+    });
+    const check = () => client.quoteExchangeItem(item(name, 4), 'Standard');
+    const quotes = await Promise.all([check(), check()]);
+    quotes.push(await check());
+    for (const quote of quotes)
+      expect(quote).toMatchObject({
+        source: 'bulk-exchange',
+        unit,
+        stackChaos: 10,
+        url: 'https://www.pathofexile.com/' + path + '/bulk-id',
+      });
+    expect(calls).toEqual([
+      game === 'poe2' ? '/api/trade2/data/static' : '/api/trade/data/static',
+      '/api/' + path,
+    ]);
+  },
+);

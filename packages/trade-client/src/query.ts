@@ -1,3 +1,4 @@
+import { tradeCategory } from './category';
 import type { ItemProperties, Modifier, ParsedItem } from '@vaaluation/shared-types';
 import { isModifierReminder } from '@vaaluation/item-parser';
 import type { StatFilter, TradeQuery } from './types';
@@ -219,6 +220,10 @@ export function buildFilters(
   const preselectAllowed =
     !catalogueItem && (item.rarity === 'rare' || item.rarity === 'magic');
   const local = usesLocalStats(item);
+  const staff =
+    game === 'poe2' &&
+    item.kind === 'equipment' &&
+    /^(?:staves|staffs?)$/i.test(item.itemClass.trim());
   const cluster =
     item.kind === 'equipment' &&
     item.rarity !== 'unique' &&
@@ -247,7 +252,7 @@ export function buildFilters(
       implicitCatalogue && modifier.type === 'explicit' && !modifier.annotation
         ? { ...modifier, type: 'implicit' }
         : modifier,
-      { local },
+      { local, staff },
     );
     if (match === null) {
       if (catalogueItem) {
@@ -428,11 +433,6 @@ export function buildQuery(
       return { query: { ...base, type: item.name }, sort: { price: 'asc' } };
 
     case 'map':
-      return {
-        query: { ...base, type: resolveType(item.baseType, options) },
-        sort: { price: 'asc' },
-      };
-
     case 'equipment': {
       if (item.rarity === 'unique') {
         // Uniques are identified by name; unidentified ones only by base.
@@ -452,8 +452,27 @@ export function buildQuery(
           query: { ...base, ...catalogueIdentity(item.baseType, baseTypes) },
           sort: { price: 'asc' },
         };
+      // Validate the game when we have a catalogue, without restricting
+      // comparable gear to the same base in the request or trade website.
+      const resolved = resolveType(item.baseType, options);
+      const category = tradeCategory(options.game ?? 'poe1', item.itemClass, resolved);
+      const tier = item.kind === 'map' ? item.mapTier : undefined;
       return {
-        query: { ...base, type: resolveType(item.baseType, options) },
+        query: {
+          ...base,
+          filters: {
+            ...base.filters,
+            type_filters: {
+              filters: {
+                category: { option: category },
+                rarity: { option: 'nonunique' },
+              },
+            },
+            ...(tier === undefined
+              ? {}
+              : { map_filters: { filters: { map_tier: { min: tier, max: tier } } } }),
+          },
+        },
         sort: { price: 'asc' },
       };
     }
