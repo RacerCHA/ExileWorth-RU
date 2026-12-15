@@ -34,19 +34,21 @@ try {
     target: 'node22',
     outfile: 'apps/windows/dist/worker.cjs',
   });
-  run('dotnet', [
-    'publish',
-    'apps/windows/native/Vaaluation.Windows.csproj',
-    '-c',
-    'Release',
-    '-r',
-    'win-x64',
-    '--self-contained',
-    'true',
-    '-p:DebugType=None',
-    '-o',
-    bundle,
-  ]);
+  for (const project of ['steam/SteamLauncher', 'native/Vaaluation.Windows']) {
+    run('dotnet', [
+      'publish',
+      `apps/windows/${project}.csproj`,
+      '-c',
+      'Release',
+      '-r',
+      'win-x64',
+      '--self-contained',
+      'true',
+      '-p:DebugType=None',
+      '-o',
+      bundle,
+    ]);
+  }
   const response = await fetch(
     `https://nodejs.org/dist/v${nodeVersion}/${nodeArchive}.zip`,
     {

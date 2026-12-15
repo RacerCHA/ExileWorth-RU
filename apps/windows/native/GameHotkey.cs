@@ -85,9 +85,6 @@ internal sealed class GameHotkey : IDisposable
         }
     }
 
-    private static readonly string[] GameProcesses =
-        ["PathOfExile", "PathOfExile_x64", "PathOfExileSteam", "PathOfExile_x64Steam", "PathOfExile2", "PathOfExile2Steam"];
-
     public static string? ClientLog(nint game)
     {
         GetWindowThreadProcessId(game, out uint pid);
@@ -123,7 +120,7 @@ internal sealed class GameHotkey : IDisposable
     /// <summary>Finds Client.txt of a running game process, for the desktop window; with a game, only that game's.</summary>
     public static string? FindClientLog(string? game = null)
     {
-        foreach (string name in GameProcesses)
+        foreach (string name in GameClients.Names)
         {
             foreach (var process in Process.GetProcessesByName(name))
             {
@@ -147,7 +144,7 @@ internal sealed class GameHotkey : IDisposable
     {
         nint front = ForegroundGame();
         if (front != 0 && logPath is null) return front;
-        foreach (string name in GameProcesses)
+        foreach (string name in GameClients.Names)
         {
             foreach (var process in Process.GetProcessesByName(name))
             {

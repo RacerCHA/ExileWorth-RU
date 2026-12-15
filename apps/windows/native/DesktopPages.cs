@@ -456,7 +456,13 @@ internal sealed class DesktopPages : IDisposable
         {
             try
             {
-                Clipboard.SetText(SteamLaunchOption(Application.ExecutablePath));
+                string launcher = Path.Combine(AppContext.BaseDirectory, "ExileWorthSteam.exe");
+                if (!File.Exists(launcher))
+                {
+                    ShowFeedback("Extract the entire ExileWorth ZIP to include ExileWorthSteam.exe.", error: true);
+                    return;
+                }
+                Clipboard.SetText($"\"{launcher}\" %command%");
                 ShowFeedback("Copied. Paste in Steam → Properties → Launch Options for each game. Copy again if you move ExileWorth.");
             }
             catch (System.Runtime.InteropServices.ExternalException)
@@ -565,13 +571,6 @@ internal sealed class DesktopPages : IDisposable
         row.Controls.Add(Ui.Label(detail, WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true), 1, 1);
         return row;
     }
-
-    /// <summary>
-    /// The Steam launch option that opens ExileWorth with the game: Steam runs it through cmd, which starts
-    /// ExileWorth in the tray without waiting for it and then runs the game (<c>%command%</c>). When
-    /// ExileWorth is already open, the second copy exits silently (<see cref="Program.WithGameArgument"/>).
-    /// </summary>
-    internal static string SteamLaunchOption(string exePath) => $"cmd /d /v:off /c start \"\" \"{exePath}\" --tray {Program.WithGameArgument} & %command%";
 
     private void Apply(DesktopPreferences next, Action? then = null)
     {

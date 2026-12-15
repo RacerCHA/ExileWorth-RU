@@ -41,6 +41,8 @@ npm-debug.log*
 # Windows native build
 /apps/windows/native/bin/
 /apps/windows/native/obj/
+/apps/windows/steam/bin/
+/apps/windows/steam/obj/
 
 /apps/windows/test/desktop/bin/
 /apps/windows/test/desktop/obj/
