@@ -6,15 +6,15 @@
     <description>Signed, notarized updates for ExileWorth on macOS. Sparkle reads this feed; Windows updates come from GitHub releases.</description>
     <language>en</language>
     <item>
-      <title>ExileWorth 0.1.24</title>
-      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.24-macos</link>
-      <pubDate>Tue, 15 Dec 2026 04:40:47 GMT</pubDate>
-      <sparkle:version>24</sparkle:version>
-      <sparkle:shortVersionString>0.1.24</sparkle:shortVersionString>
+      <title>ExileWorth 0.1.25</title>
+      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.25-macos</link>
+      <pubDate>Tue, 15 Dec 2026 09:46:13 GMT</pubDate>
+      <sparkle:version>25</sparkle:version>
+      <sparkle:shortVersionString>0.1.25</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.24-macos</sparkle:fullReleaseNotesLink>
-      <description><![CDATA[<p>Price checks now compare similar equipment across bases in Path of Exile 1 and 2.</p><ul><li>Normal, magic and rare gear use category and selected stats. Identified uniques use their name and recognized numeric rolls.</li><li>Maps and waystones keep their tier, rarity, corruption and selected modifiers. Adjust the endgame filters to widen a strict search.</li><li>Supported currency, essences and fragments use Bulk Item Exchange. Missing offers are shown separately from zero prices.</li><li>Repeated checks share requests. Manual searches take priority over background refreshes, and a cooldown countdown shows when a pending check will retry. Recent cached prices are labeled.</li><li>Physical, elemental and total DPS, armour, evasion, energy shield, ward, block, PoE 2 Spirit and PoE 2 augment socket totals start checked when present. You can still edit or clear them.</li></ul>]]></description>
-      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.24-macos/ExileWorth-0.1.24-macOS.zip" length="22497896" type="application/octet-stream" sparkle:edSignature="jguIUS7BBcQM7P9SMY/UHPA+63ShJlMzAUBYxcrPoAXfuupXdeGvLXu3knxLDataHj6uOOGGiPbuzHe8a59FBw=="/>
+      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.25-macos</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>ExileWorth can start quietly when you launch Path of Exile or Path of Exile 2 through Steam.</p><ul><li>In Settings → Startup, copy the Steam launch option and paste it into each game's Properties → Launch Options. If you used an earlier option, replace it. Copy it again if you move the app.</li><li>Time by map now scrolls within Home and lists the areas where you spent the most time first.</li><li>The artwork menu matches the app theme, and the Trades shortcut is easier to see.</li><li>Unique item searches match names and bases more accurately and handle modifiers with multiple numbers.</li><li>More Path of Exile 2 currency items display their artwork.</li></ul>]]></description>
+      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.25-macos/ExileWorth-0.1.25-macOS.zip" length="22552213" type="application/octet-stream" sparkle:edSignature="u5adUZDZ6WFHCYvZ3SpDvWHnn6HCxvNOBaGCGNgCTrsPvklQ5iNJ+My0cB04Lyd3mQ1jmsY8KlZUAILjNQkQBQ=="/>
     </item>
   </channel>
 </rss>
