@@ -22,21 +22,13 @@ catch (Exception e) when (e is Win32Exception or IOException or InvalidOperation
 if (client is null) return 3;
 using (client)
 {
-    try
+    if (OperatingSystem.IsWindows())
     {
-        // The app handles duplicate tray starts silently. Always pass fixed
-        // arguments here so the game's flags can't trigger app commands.
-        using var tray = Process.Start(new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "ExileWorth.exe"))
-        {
-            WorkingDirectory = AppContext.BaseDirectory,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            ArgumentList = { "--tray", "--with-game" },
-        });
-    }
-    catch (Exception e) when (e is Win32Exception or IOException or InvalidOperationException)
-    {
-        // An unavailable overlay must never prevent the game from running.
+        // Keep COM on its own apartment. A stalled desktop must never hold
+        // the Steam session open after the client exits.
+        var launch = new Thread(DesktopLaunch.StartTray) { IsBackground = true };
+        launch.SetApartmentState(ApartmentState.STA);
+        launch.Start();
     }
     client.WaitForExit();
     return client.ExitCode;

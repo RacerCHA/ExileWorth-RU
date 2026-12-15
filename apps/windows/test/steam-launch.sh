@@ -26,8 +26,8 @@ GAME
   test "$code" = 17
   unset code
   test "$(cat "$dir/game.txt")" = "$(printf '%s\n' --steam 'a & b' 'say "ok"' --tray)"
-  test "$(cat "$bin/tray.txt")" = "$(printf '%s\n' --tray --with-game)"
-  rm "$bin/tray.txt"
+  # Explorer is absent here. Never fall back to a persistent child.
+  test ! -e "$bin/tray.txt"
   echo "PASS $name paths, arguments, working directories, exit code"
 done
 dotnet "$bin/ExileWorthSteam.dll" "$bin/ExileWorth.exe" || code=$?

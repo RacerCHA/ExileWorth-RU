@@ -135,6 +135,7 @@ echo "==> Signing"
 # app that contains it produces a "different Team IDs" library-validation
 # failure at launch. This also signs Sparkle.framework's Autoupdate and
 # Updater.app; its XPC services are only used by sandboxed apps.
+bash "$REPO_ROOT/scripts/build-steam-helper.sh" "$APP"
 codesign --force --deep --options runtime --timestamp \
   --sign "$IDENTITY" "$APP"
 codesign --verify --deep --strict --verbose=2 "$APP"

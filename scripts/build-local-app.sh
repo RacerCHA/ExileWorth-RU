@@ -59,6 +59,7 @@ else
   IDENTITY="-"
 fi
 
+bash "$REPO_ROOT/scripts/build-steam-helper.sh" "$APP"
 codesign --force --deep --sign "$IDENTITY" --timestamp=none "$APP"
 codesign --verify --deep --strict "$APP"
 

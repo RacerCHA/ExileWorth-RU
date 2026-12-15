@@ -22,13 +22,15 @@ final class VLClipboardModule: NSObject {
     rejecter reject: @escaping RCTPromiseRejectBlock
   ) {
     DispatchQueue.main.async {
-      guard let path = Bundle.main.path(forResource: "steam-launch", ofType: "sh"),
+      let path = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/ExileWorthSteam.app").path
+      guard FileManager.default.isExecutableFile(atPath: path + "/Contents/MacOS/ExileWorthSteam"),
+        Bundle.main.path(forResource: "steam-launch", ofType: "sh") != nil,
         path.rangeOfCharacter(from: CharacterSet(charactersIn: "\"%\r\n")) == nil
       else {
         reject("steam_path", "Move ExileWorth to Applications and try again.", nil)
         return
       }
-      let option = "/bin/sh \"\(path)\" %command%"
+      let option = "\"\(path)\" %command%"
       let board = NSPasteboard.general
       board.clearContents()
       guard board.setString(option, forType: .string) else {

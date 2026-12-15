@@ -4,6 +4,11 @@ set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 script=${1:-"$(dirname "$0")/../macos/Vaaluation-macOS/steam-launch.sh"}
+fixture="$tmp/ExileWorth TEST.app"
+mkdir -p "$fixture/Contents/Resources"
+cp "$script" "$fixture/Contents/Resources/steam-launch.sh"
+bash "$(dirname "$0")/../../../scripts/build-steam-helper.sh" "$fixture"
+helper="$fixture/Contents/Helpers/ExileWorthSteam.app/Contents/MacOS/ExileWorthSteam"
 for name in 'Path of Exile' 'Path of Exile 2'; do
   game="$tmp/$name/PathOfExileClient.app"
   mkdir -p "$game/Contents/MacOS"
@@ -20,5 +25,8 @@ CLIENT
     output=$(/bin/sh "$script" "$target" --steam "$arg")
     test "$output" = "$(printf '%s\n' "$binary" --steam "$arg")"
   done
+  output=$("$helper" "$game" --steam "$arg")
+  test "$output" = "$(printf '%s\n' "$binary" --steam "$arg")"
+  if "$helper" "$game"; then exit 1; else test "$?" = 64; fi
   echo "Passed $name bundle, executable and argument forwarding"
 done
