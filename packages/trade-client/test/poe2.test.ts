@@ -10,6 +10,7 @@ import {
   buildFilters,
   buildPriceFilters,
   buildQuery,
+  relaxWeakest,
   parseItemCatalog,
   tradeApiUrls,
   tradeExchangeUrl,
@@ -443,13 +444,14 @@ it('keeps both Tier 1 waystone modifiers with only Monster Life bounded', () => 
     ],
     { game: 'poe2' },
   );
-  const filters = buildPriceFilters(parsed.item, index).map((f) => ({
-    ...f,
-    selected: true,
-  }));
+  const filters = buildPriceFilters(parsed.item, index);
+  expect(relaxWeakest(filters)).toBeNull();
   const { query } = buildQuery(parsed.item, filters, { game: 'poe2' });
   expect(query.filters).toMatchObject({
-    type_filters: { filters: { category: { option: 'map.waystone' } } },
+    type_filters: {
+      filters: { category: { option: 'map.waystone' }, rarity: { option: 'rare' } },
+    },
+    misc_filters: { filters: { corrupted: { option: 'false' } } },
     map_filters: { filters: { map_tier: { min: 1, max: 1 } } },
   });
   expect(query.stats).toEqual([
@@ -478,5 +480,51 @@ it('routes a plain waystone to listed items and recovers the tier from its base'
   expect(await client.quoteExchangeItem(parsed.item, 'Standard')).toBeNull();
   expect(buildQuery(parsed.item, [], { game: 'poe2' }).query.filters).toMatchObject({
     map_filters: { filters: { map_tier: { min: 1, max: 1 } } },
+  });
+});
+
+it('preserves corruption, exact rarity and tier when editing waystone totals', () => {
+  const waystone = item('poe2-waystone-rare.txt');
+  const filters = buildPriceFilters(waystone, stats());
+  expect(relaxWeakest(filters)).toBeNull();
+  const query = (rows: typeof filters) =>
+    buildQuery(waystone, rows, { game: 'poe2' }).query;
+  expect(query(filters).filters).toMatchObject({
+    type_filters: { filters: { rarity: { option: 'rare' } } },
+    misc_filters: { filters: { corrupted: { option: 'true' } } },
+    map_filters: {
+      filters: {
+        map_tier: { min: 15, max: 15 },
+        map_packsize: { min: 22 },
+        map_iir: { min: 40 },
+      },
+    },
+  });
+  const changed = filters.map((f) =>
+    f.property === 'map_iir'
+      ? { ...f, selected: false }
+      : f.property === 'map_packsize'
+        ? { ...f, min: 18 }
+        : f,
+  );
+  expect(query(changed).filters?.map_filters).toEqual({
+    filters: { map_tier: { min: 15, max: 15 }, map_packsize: { min: 18 } },
+  });
+});
+
+it('retains the twice corrupted flag on magic waystones', () => {
+  const p = parseItemText(
+    'Item Class: Waystones\nRarity: Magic\nWaystone (Tier 10) of Danger\n--------\nWaystone Tier: 10\nRevives Available: 2\n--------\nTwice Corrupted',
+  );
+  if (!p.ok) throw new Error(p.message);
+  const q = buildQuery(p.item, buildPriceFilters(p.item, stats()), {
+    game: 'poe2',
+  }).query;
+  expect(q.filters).toMatchObject({
+    type_filters: { filters: { rarity: { option: 'magic' } } },
+    misc_filters: {
+      filters: { corrupted: { option: 'true' }, twice_corrupted: { option: 'true' } },
+    },
+    map_filters: { filters: { map_revives: { min: 2 }, map_tier: { min: 10, max: 10 } } },
   });
 });

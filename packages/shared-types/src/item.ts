@@ -134,6 +134,7 @@ export interface EquipmentItem extends ItemBase {
   readonly baseType: string;
   readonly identified: boolean;
   readonly corrupted: boolean;
+  readonly twiceCorrupted?: boolean;
   readonly mirrored: boolean;
   readonly itemLevel?: number;
   readonly quality?: number;
@@ -153,6 +154,7 @@ export interface MapItem extends ItemBase {
   readonly mapTier?: number;
   readonly identified: boolean;
   readonly corrupted: boolean;
+  readonly twiceCorrupted?: boolean;
   readonly itemLevel?: number;
   readonly quality?: number;
   readonly modifiers: readonly Modifier[];

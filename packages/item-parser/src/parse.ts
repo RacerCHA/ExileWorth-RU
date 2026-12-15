@@ -63,6 +63,7 @@ const MOD_SUFFIXES: ReadonlyArray<{ suffix: string; type: ModifierType }> = [
 /** Section-level flag lines that are not modifiers. */
 const FLAG_LINES = new Set([
   'Corrupted',
+  'Twice Corrupted',
   'Unidentified',
   'Mirrored',
   'Split',
@@ -219,6 +220,7 @@ interface ScanState {
   sockets?: Sockets | undefined;
   requirements?: Requirements | undefined;
   corrupted: boolean;
+  twiceCorrupted?: boolean;
   mirrored: boolean;
   unidentified: boolean;
   fractured: boolean;
@@ -325,7 +327,10 @@ function scanSections(
       if (FLAG_LINES.has(trimmed)) {
         sectionHadStructure = true;
         if (trimmed === 'Corrupted') state.corrupted = true;
-        else if (trimmed === 'Mirrored') state.mirrored = true;
+        else if (trimmed === 'Twice Corrupted') {
+          state.corrupted = true;
+          state.twiceCorrupted = true;
+        } else if (trimmed === 'Mirrored') state.mirrored = true;
         else if (trimmed === 'Unidentified') state.unidentified = true;
         else if (trimmed === 'Fractured Item') state.fractured = true;
         else {
@@ -633,6 +638,7 @@ function buildItem(
       ...(state.mapTier !== undefined ? { mapTier: state.mapTier } : {}),
       identified,
       corrupted: state.corrupted,
+      ...(state.twiceCorrupted ? { twiceCorrupted: true } : {}),
       ...(state.itemLevel !== undefined ? { itemLevel: state.itemLevel } : {}),
       ...(state.quality !== undefined ? { quality: state.quality } : {}),
       modifiers: selectModifiers(state, rarity, identified),
@@ -653,6 +659,7 @@ function buildItem(
     baseType,
     identified,
     corrupted: state.corrupted,
+    ...(state.twiceCorrupted ? { twiceCorrupted: true } : {}),
     mirrored: state.mirrored,
     ...(state.itemLevel !== undefined ? { itemLevel: state.itemLevel } : {}),
     ...(state.quality !== undefined ? { quality: state.quality } : {}),

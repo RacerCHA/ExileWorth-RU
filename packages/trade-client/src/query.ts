@@ -22,7 +22,23 @@ import { gameProfile } from './game';
  * the live search before being listed here.
  */
 export type PropertyFilterId =
-  'ar' | 'ev' | 'es' | 'ward' | 'block' | 'pdps' | 'edps' | 'dps' | 'aps' | 'crit';
+  | 'ar'
+  | 'ev'
+  | 'es'
+  | 'ward'
+  | 'block'
+  | 'pdps'
+  | 'edps'
+  | 'dps'
+  | 'aps'
+  | 'crit'
+  | 'map_packsize'
+  | 'map_iiq'
+  | 'map_iir'
+  | 'map_revives'
+  | 'map_bonus'
+  | 'map_magic_monsters'
+  | 'map_rare_monsters';
 
 export interface SelectableFilter {
   /** Stable key for UI selection. */
@@ -47,7 +63,7 @@ export interface SelectableFilter {
   readonly option?: number;
   /** Passive/socket counts must match exactly, including after edits. */
   readonly exact?: boolean;
-  /** Cluster identities and rolls must not disappear in automatic retries. */
+  /** Preserve checked rolls and identity filters during automatic retries. */
   readonly relaxable?: boolean;
   /**
    * How strongly this modifier argued for being searched on. Carried through
@@ -151,6 +167,55 @@ const POE2_PROPERTY_LABELS: Partial<Record<PropertyFilterId, string>> = {
   crit: 'Critical Hit Chance',
 };
 
+// Map totals are printed separately from the individual modifiers.
+// The same trade key can mean a different thing in each game.
+const MAP_TOTALS: Record<Game, Record<string, PropertyFilterId>> = {
+  poe1: {
+    'Monster Pack Size': 'map_packsize',
+    'Item Quantity': 'map_iiq',
+    'Item Rarity': 'map_iir',
+    'Atlas Drops': 'map_bonus',
+  },
+  poe2: {
+    'Monster Pack Size': 'map_packsize',
+    'Item Rarity': 'map_iir',
+    'Revives Available': 'map_revives',
+    'Waystone Drop Chance': 'map_bonus',
+    'Monster Effectiveness': 'map_magic_monsters',
+    'Monster Rarity': 'map_rare_monsters',
+  },
+};
+
+function mapTotals(
+  item: Extract<ParsedItem, { kind: 'map' }>,
+  game: Game,
+): SelectableFilter[] {
+  const rows = new Map<PropertyFilterId, SelectableFilter>();
+  for (const line of item.unknownProperties) {
+    const match = /^([^:]+):\s*\+?(\d+)(%?)(?:\s+\(augmented\))?$/i.exec(line);
+    if (!match) continue;
+    const label = match[1]!;
+    const property = MAP_TOTALS[game][label];
+    const value = Number(match[2]);
+    if (typeof property !== 'string' || !Number.isSafeInteger(value) || value <= 0)
+      continue;
+    rows.set(property, {
+      key: 'property:' + property,
+      kind: 'property',
+      property,
+      statId: '',
+      label: label + (match[3] ? ' (%)' : ''),
+      selected: true,
+      value,
+      min: value,
+      max: null,
+      weight: 0,
+      relaxable: false,
+    });
+  }
+  return [...rows.values()];
+}
+
 /**
  * Rows for the item's own totals.
  *
@@ -160,6 +225,7 @@ const POE2_PROPERTY_LABELS: Partial<Record<PropertyFilterId, string>> = {
  * defence or the rolls. Ticking one is a single click either way.
  */
 function propertyFilters(item: ParsedItem, game: Game): SelectableFilter[] {
+  if (item.kind === 'map') return mapTotals(item, game);
   if (item.kind !== 'equipment') return [];
   const properties = item.properties ?? {};
   return PROPERTY_ROWS.flatMap((row) => {
@@ -201,8 +267,7 @@ function preselectWeight(modifier: Modifier): number {
 }
 
 /**
- * Turns an item's modifiers into selectable filters. Uniques and currency
- * are identified by name, so their modifiers start unselected.
+ * Select rolled unique stats and map modifiers before ranking ordinary gear.
  */
 export function buildFilters(
   item: ParsedItem,
@@ -214,6 +279,8 @@ export function buildFilters(
     return [];
 
   const catalogueItem = item.kind === 'catalogue';
+  const isMap = item.kind === 'map';
+  const unique = !catalogueItem && item.rarity === 'unique';
   const normalItem = item.kind === 'equipment' && item.rarity === 'normal';
   const implicitCatalogue =
     (catalogueItem || normalItem) && /^Viscera$/i.test(item.itemClass);
@@ -307,6 +374,8 @@ export function buildFilters(
       const selected =
         catalogueItem ||
         normalItem ||
+        isMap ||
+        (unique && candidate.value !== null) ||
         (cluster ? preselectAllowed : chosen.has(candidate.key));
       return {
         key: candidate.key,
@@ -319,7 +388,9 @@ export function buildFilters(
         max: candidate.exact ? candidate.value : null,
         ...(candidate.option !== undefined ? { option: candidate.option } : {}),
         ...(candidate.exact ? { exact: true } : {}),
-        ...(cluster || catalogueItem || normalItem ? { relaxable: false } : {}),
+        ...(isMap || unique || cluster || catalogueItem || normalItem
+          ? { relaxable: false }
+          : {}),
         weight: candidate.weight,
         kind: 'stat' as const,
       };
@@ -416,7 +487,7 @@ export function buildQuery(
         : ('any' as const),
     },
     stats: [{ type: 'and' as const, filters: stats }],
-    ...propertyQuery(filters, options.game ?? 'poe1'),
+    ...propertyQuery(filters, options.game ?? 'poe1', item),
   };
 
   switch (item.kind) {
@@ -434,22 +505,32 @@ export function buildQuery(
 
     case 'map':
     case 'equipment': {
-      if (item.rarity === 'unique') {
-        if (item.identified)
-          return {
-            query: { ...base, name: item.name },
-            sort: { price: 'asc' },
-          };
-        // No name is available on an unidentified unique. Keep its base
-        // and restrict comparisons to other uniques.
+      const map = item.kind === 'map';
+      const unique = item.rarity === 'unique';
+      const comparisonFilters =
+        map || unique
+          ? {
+              ...base.filters,
+              misc_filters: {
+                filters: {
+                  corrupted: { option: String(item.corrupted) },
+                  ...(item.twiceCorrupted ? { twice_corrupted: { option: 'true' } } : {}),
+                },
+              },
+            }
+          : base.filters;
+      if (unique) {
+        // Without a unique name, compare only unique items on that base.
         return {
           query: {
             ...base,
+            ...(item.identified
+              ? { name: item.name }
+              : { type: resolveType(item.baseType, options) }),
             filters: {
-              ...base.filters,
+              ...comparisonFilters,
               type_filters: { filters: { rarity: { option: 'unique' } } },
             },
-            type: resolveType(item.baseType, options),
           },
           sort: { price: 'asc' },
         };
@@ -465,32 +546,17 @@ export function buildQuery(
       // comparable gear to the same base in the request or trade website.
       const resolved = resolveType(item.baseType, options);
       const category = tradeCategory(options.game ?? 'poe1', item.itemClass, resolved);
-      // The PoE 1 catalogue can reduce "Map (Tier 16)" to "Map".
-      // Read the tier from the original clipboard base before losing it.
-      const tier =
-        item.kind === 'map'
-          ? (item.mapTier ?? Number(/\(Tier (\d+)\)/i.exec(item.baseType)?.[1]))
-          : undefined;
-      if (tier !== undefined && (!Number.isSafeInteger(tier) || tier < 1)) {
-        throw new TradeError(
-          'not_searchable',
-          'Missing map or waystone tier. Copy the complete item again.',
-        );
-      }
       return {
         query: {
           ...base,
           filters: {
-            ...base.filters,
+            ...comparisonFilters,
             type_filters: {
               filters: {
                 category: { option: category },
-                rarity: { option: 'nonunique' },
+                rarity: { option: map ? item.rarity : 'nonunique' },
               },
             },
-            ...(tier === undefined
-              ? {}
-              : { map_filters: { filters: { map_tier: { min: tier, max: tier } } } }),
           },
         },
         sort: { price: 'asc' },
@@ -555,11 +621,13 @@ export function relaxWeakest(
 
 /**
  * The filter groups a query needs for item totals, if any: `armour_filters`
- * and `weapon_filters` on PoE 1, a single `equipment_filters` on PoE 2.
+ * and `weapon_filters` on PoE 1, `equipment_filters` on PoE 2, and
+ * `map_filters` for tier and map totals on both.
  */
 function propertyQuery(
   filters: readonly SelectableFilter[],
   game: Game,
+  item: ParsedItem,
 ): {
   filters?: Record<string, unknown>;
 } {
@@ -567,6 +635,19 @@ function propertyQuery(
   const armour: Record<string, { min?: number; max?: number }> = {};
   const weapon: Record<string, { min?: number; max?: number }> = {};
 
+  const map: Record<string, { min?: number; max?: number }> = {};
+  if (item.kind === 'map') {
+    // The catalogue may reduce "Map (Tier 16)" to "Map".
+    const printed = /\(Tier (\d+)\)/i.exec(item.baseType);
+    const tier = item.mapTier ?? (printed ? Number(printed[1]) : undefined);
+    if (tier !== undefined && Number.isSafeInteger(tier) && tier > 0)
+      map.map_tier = { min: tier, max: tier };
+    else if (item.rarity !== 'unique')
+      throw new TradeError(
+        'not_searchable',
+        'Missing map or waystone tier. Copy the complete item again.',
+      );
+  }
   for (const filter of filters) {
     if (!filter.selected || filter.kind !== 'property' || filter.property === undefined) {
       continue;
@@ -576,7 +657,11 @@ function propertyQuery(
     if (filter.max !== null) bound.max = filter.max;
     if (Object.keys(bound).length === 0) continue;
 
-    const group = ARMOUR_PROPERTIES.has(filter.property) ? armour : weapon;
+    const group = filter.property.startsWith('map_')
+      ? map
+      : ARMOUR_PROPERTIES.has(filter.property)
+        ? armour
+        : weapon;
     group[filter.property] = bound;
   }
 
@@ -585,6 +670,7 @@ function propertyQuery(
     if (Object.keys(values).length === 0) return;
     groups[group] = { filters: { ...groups[group]?.filters, ...values } };
   };
+  add('map_filters', map);
   add(profile.armourFilterGroup, armour);
   add(profile.weaponFilterGroup, weapon);
   return Object.keys(groups).length > 0 ? { filters: groups } : {};

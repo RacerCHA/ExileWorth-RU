@@ -510,7 +510,17 @@ describe('query building', () => {
         ],
       },
     ]);
-    const filters = buildFilters(item, stats).map((f) => ({
+    const defaults = buildFilters(item, stats);
+    expect(relaxWeakest(defaults)).toBeNull();
+    const initial = buildQuery(item, defaults).query;
+    expect(initial.stats[0]?.filters).toEqual([
+      { id: 'explicit.str', value: { min: 55 } },
+      { id: 'explicit.dex', value: { min: 50 } },
+    ]);
+    expect(initial.filters).toMatchObject({
+      misc_filters: { filters: { corrupted: { option: 'false' } } },
+    });
+    const filters = defaults.map((f) => ({
       ...f,
       selected: f.statId === 'explicit.str',
       min: 40,
