@@ -209,6 +209,7 @@ interface ScanState {
   energyShield?: number | undefined;
   ward?: number | undefined;
   block?: number | undefined;
+  spirit?: number | undefined;
   attacksPerSecond?: number | undefined;
   criticalChance?: number | undefined;
   physicalAverage?: number | undefined;
@@ -392,9 +393,14 @@ function scanSections(
           case 'Energy Shield':
             state.energyShield = parseInteger(kv.value) ?? undefined;
             break;
+          case 'Spirit':
+            state.spirit = parseInteger(kv.value) ?? undefined;
+            break;
+          case 'Runic Ward':
           case 'Ward':
             state.ward = parseInteger(kv.value) ?? undefined;
             break;
+          case 'Block Chance':
           case 'Chance to Block':
             state.block = parseDecimal(kv.value) ?? undefined;
             break;
@@ -685,6 +691,7 @@ function itemProperties(state: {
   energyShield?: number | undefined;
   ward?: number | undefined;
   block?: number | undefined;
+  spirit?: number | undefined;
   attacksPerSecond?: number | undefined;
   criticalChance?: number | undefined;
   physicalAverage?: number | undefined;
@@ -711,6 +718,7 @@ function itemProperties(state: {
     ...(state.evasion !== undefined ? { evasion: state.evasion } : {}),
     ...(state.energyShield !== undefined ? { energyShield: state.energyShield } : {}),
     ...(state.ward !== undefined ? { ward: state.ward } : {}),
+    ...(state.spirit !== undefined ? { spirit: state.spirit } : {}),
     ...(state.block !== undefined ? { block: state.block } : {}),
     ...(aps !== undefined ? { attacksPerSecond: aps } : {}),
     ...(state.criticalChance !== undefined

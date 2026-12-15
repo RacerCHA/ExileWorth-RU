@@ -117,6 +117,7 @@ export interface ItemProperties {
   readonly ward?: number;
   /** Chance to block, as a percentage. */
   readonly block?: number;
+  readonly spirit?: number;
   readonly attacksPerSecond?: number;
   /** Critical strike chance, as a percentage. */
   readonly criticalChance?: number;

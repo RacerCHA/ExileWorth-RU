@@ -27,6 +27,8 @@ export type PropertyFilterId =
   | 'es'
   | 'ward'
   | 'block'
+  | 'spirit'
+  | 'total_augment_sockets'
   | 'pdps'
   | 'edps'
   | 'dps'
@@ -148,12 +150,18 @@ const GLOBAL_ONLY_CLASSES = new Set([
 const PROPERTY_ROWS: ReadonlyArray<{
   id: PropertyFilterId;
   label: string;
-  read: (properties: ItemProperties) => number | undefined;
+  read: (properties: ItemProperties, sockets?: number) => number | undefined;
 }> = [
   { id: 'ar', label: 'Armour', read: (p) => p.armour },
   { id: 'ev', label: 'Evasion Rating', read: (p) => p.evasion },
   { id: 'es', label: 'Energy Shield', read: (p) => p.energyShield },
   { id: 'ward', label: 'Ward', read: (p) => p.ward },
+  { id: 'spirit', label: 'Spirit', read: (p) => p.spirit },
+  {
+    id: 'total_augment_sockets',
+    label: 'Total Augment Sockets',
+    read: (_, sockets) => sockets,
+  },
   { id: 'block', label: 'Chance to Block', read: (p) => p.block },
   { id: 'pdps', label: 'Physical DPS', read: (p) => p.physicalDps },
   { id: 'edps', label: 'Elemental DPS', read: (p) => p.elementalDps },
@@ -164,6 +172,7 @@ const PROPERTY_ROWS: ReadonlyArray<{
 
 /** Labels Path of Exile 2 prints differently for the same totals. */
 const POE2_PROPERTY_LABELS: Partial<Record<PropertyFilterId, string>> = {
+  ward: 'Runic Ward',
   crit: 'Critical Hit Chance',
 };
 
@@ -226,6 +235,9 @@ const DEFAULT_TOTALS = new Set<PropertyFilterId>([
   'ev',
   'es',
   'ward',
+  'block',
+  'spirit',
+  'total_augment_sockets',
 ]);
 
 function propertyFilters(item: ParsedItem, game: Game): SelectableFilter[] {
@@ -233,10 +245,10 @@ function propertyFilters(item: ParsedItem, game: Game): SelectableFilter[] {
   if (item.kind !== 'equipment') return [];
   const properties = item.properties ?? {};
   return PROPERTY_ROWS.flatMap((row) => {
-    const value = row.read(properties);
+    if (game !== 'poe2' && (row.id === 'spirit' || row.id === 'total_augment_sockets'))
+      return [];
+    const value = row.read(properties, item.sockets?.total);
     if (value === undefined || value <= 0) return [];
-    // PoE 2 has no ward on its trade site.
-    if (game === 'poe2' && row.id === 'ward') return [];
     return [
       {
         key: `property:${row.id}`,
@@ -656,6 +668,11 @@ function propertyQuery(
     if (!filter.selected || filter.kind !== 'property' || filter.property === undefined) {
       continue;
     }
+    if (
+      game !== 'poe2' &&
+      (filter.property === 'spirit' || filter.property === 'total_augment_sockets')
+    )
+      continue;
     const bound: { min?: number; max?: number } = {};
     if (filter.min !== null) bound.min = filter.min;
     if (filter.max !== null) bound.max = filter.max;

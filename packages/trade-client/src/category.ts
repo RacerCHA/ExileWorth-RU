@@ -45,12 +45,17 @@ const games: Record<Game, Record<string, string>> = {
     heisttool: 'heistequipment.heisttool',
     heistbrooch: 'heistequipment.heistreward',
     heistcloak: 'heistequipment.heistutility',
+    heistweapon: 'heistequipment.heistweapon',
+    heistreward: 'heistequipment.heistreward',
+    heistutility: 'heistequipment.heistutility',
     heistgear: 'heistequipment.heistweapon',
     contract: 'heistmission.contract',
     blueprint: 'heistmission.blueprint',
     expeditionlogbook: 'logbook',
   },
   poe2: {
+    unarmed: 'weapon.unarmed',
+    unarmedweapon: 'weapon.unarmed',
     quarterstaff: 'weapon.warstaff',
     crossbow: 'weapon.crossbow',
     spear: 'weapon.spear',
@@ -76,6 +81,7 @@ export function tradeCategory(game: Game, itemClass: string, base: string): stri
     .replace('handed', 'hand')
     .replace(/staves$/, 'staff')
     .replace(/^focus(es)?$/, 'foci')
+    .replace(/brooches$/, 'brooch')
     .replace(/s$/, '')
     .replace(/^foci$/, 'focus');
   if (game === 'poe1' && key === 'jewel') {

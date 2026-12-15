@@ -199,6 +199,7 @@ describe('PoE 2 queries', () => {
     const filters = buildFilters(item('poe2-rare-spear.txt'), stats());
     const selected = filters.filter((filter) => filter.selected).map((f) => f.label);
     expect(selected).toEqual([
+      'Total Augment Sockets',
       'Physical DPS',
       'Elemental DPS',
       'Total DPS',
