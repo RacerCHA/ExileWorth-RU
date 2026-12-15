@@ -67,7 +67,7 @@ function unsignedForm(key: string): string | null {
 
 export class StatIndex {
   /** group label → normalized text → entry */
-  private readonly byGroup = new Map<string, Map<string, TradeStatEntry>>();
+  private readonly byGroup = new Map<string, Map<string, TradeStatEntry[]>>();
   // PoE 2 has three identical “more Spell Damage” labels. The hashes on
   // staff listings identify the staff roll even when catalogue order changes.
   private readonly staffSpellDamage = new Map<string, TradeStatEntry>();
@@ -77,7 +77,7 @@ export class StatIndex {
   constructor(groups: readonly TradeStatGroup[], options: { game?: Game } = {}) {
     this.game = options.game ?? 'poe1';
     for (const group of groups) {
-      const index = new Map<string, TradeStatEntry>();
+      const index = new Map<string, TradeStatEntry[]>();
       for (const entry of group.entries) {
         const key = normalizeStatText(entry.text).toLowerCase();
         if (
@@ -88,7 +88,9 @@ export class StatIndex {
           this.staffSpellDamage.set(group.label, entry);
         }
         // Keep the first catalogue match as the general default.
-        if (!index.has(key)) index.set(key, entry);
+        const entries = index.get(key);
+        if (entries) entries.push(entry);
+        else index.set(key, [entry]);
       }
       this.byGroup.set(group.label, index);
     }
@@ -153,15 +155,21 @@ export class StatIndex {
           options.staff && normalized === '#% more spell damage'
             ? this.staffSpellDamage.get(label)
             : undefined;
-        const entry = staffRoll ?? group.get(normalized);
-        if (entry !== undefined) {
+        const entries = staffRoll ? [staffRoll] : group.get(normalized);
+        if (!entries) continue;
+        for (const entry of entries) {
+          // Literal numbers distinguish otherwise identical templates. Only
+          // placeholders are trade bounds, even when a fixed number comes first.
+          const slots = entry.text.match(/#|[+-]?\d+(?:\.\d+)?/g) ?? [];
+          if (slots.some((slot, i) => slot !== '#' && Number(slot) !== values[i]))
+            continue;
           // The catalogue encodes enum choices as "stat_id|option". They
           // are identities, not numerical minimums (e.g. minion life = 30).
           const option = /^(.*)\|(\d+)$/.exec(entry.id);
           return {
             id: option?.[1] ?? entry.id,
             text: entry.text,
-            values: entry.text.includes('#') ? values : [],
+            values: values.filter((_, i) => slots[i] === '#'),
             ...(option ? { option: Number(option[2]) } : {}),
           };
         }

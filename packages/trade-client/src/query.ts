@@ -536,12 +536,16 @@ export function buildQuery(
             }
           : base.filters;
       if (unique) {
-        // Without a unique name, compare only unique items on that base.
+        // The trade site's picker needs the catalogue name/base pair to
+        // display the unique. Never guess a base for an alternate variant.
+        const identity = baseTypes?.identity(item.name);
         return {
           query: {
             ...base,
             ...(item.identified
-              ? { name: item.name }
+              ? identity?.name && identity.type === item.baseType
+                ? identity
+                : { name: item.name }
               : { type: resolveType(item.baseType, options) }),
             filters: {
               ...comparisonFilters,

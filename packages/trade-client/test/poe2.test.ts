@@ -532,3 +532,88 @@ it('retains the twice corrupted flag on magic waystones', () => {
     map_filters: { filters: { map_revives: { min: 2 }, map_tier: { min: 10, max: 10 } } },
   });
 });
+
+describe('unique modifier rolls', () => {
+  it('preserves the Igniferis picker identity and all five rolled minimums', () => {
+    const parsed = parseItemText(`Item Class: Amulets
+Rarity: Unique
+Igniferis
+Crimson Amulet
+--------
+Item Level: 80
+--------
+3.2 Life Regeneration per second (implicit)
+--------
++14% to Fire Resistance
+28% increased Mana Regeneration Rate
+25% increased Light Radius
+Life Recovery from Regeneration is not applied
+Every 4 seconds, Recover 4 Life for every 0.2 Life Recovery per second from Regeneration
+--------
+A hearth unyielding, ever warm.`);
+    if (!parsed.ok) throw new Error(parsed.message);
+    const index = new StatIndex(
+      [
+        {
+          label: 'Implicit',
+          entries: [
+            {
+              type: 'implicit',
+              id: 'implicit.regen',
+              text: '# Life Regeneration per second',
+            },
+          ],
+        },
+        {
+          label: 'Explicit',
+          entries: [
+            '#% to Fire Resistance',
+            '#% increased Mana Regeneration Rate',
+            '#% increased Light Radius',
+            'Every 4 seconds, Recover 4 Life for every # Life Recovery per second from Regeneration',
+          ].map((text, i) => ({ type: 'explicit', text, id: 'explicit.' + i })),
+        },
+      ],
+      { game: 'poe2' },
+    );
+    const baseTypes = new BaseTypeIndex([
+      { entries: [{ name: 'Igniferis', type: 'Crimson Amulet' }] },
+    ]);
+    const filters = buildPriceFilters(parsed.item, index);
+    const { query } = buildQuery(parsed.item, filters, { game: 'poe2', baseTypes });
+    expect(query).toMatchObject({ name: 'Igniferis', type: 'Crimson Amulet' });
+    expect(query.stats[0]?.filters.map((f) => f.value?.min)).toEqual([
+      3.2, 14, 28, 25, 0.2,
+    ]);
+    expect(filters.find((f) => f.statId === 'explicit.3')).toMatchObject({
+      selected: true,
+      value: 0.2,
+      min: 0.2,
+    });
+  });
+  it.each(['poe1', 'poe2'] as const)(
+    'uses fixed numbers to distinguish %s modifiers without including them in rolls',
+    (game) => {
+      const index = new StatIndex(
+        [
+          {
+            label: 'Explicit',
+            entries: [3, 4].map((n) => ({
+              type: 'explicit',
+              id: 'explicit.' + n,
+              text: 'Every ' + n + ' seconds recover # Life per 10 Mana',
+            })),
+          },
+        ],
+        { game },
+      );
+      const roll = (seconds: number) =>
+        index.match({
+          type: 'explicit',
+          text: 'Every ' + seconds + ' seconds recover 2.5 Life per 10 Mana',
+        });
+      expect(roll(4)).toMatchObject({ id: 'explicit.4', values: [2.5] });
+      expect(roll(5)).toBeNull();
+    },
+  );
+});
