@@ -50,6 +50,7 @@ it('updates without targets, waits for capacity, spaces searches and backs off o
   expect(mockSearch).not.toHaveBeenCalled();
   mockSearch.mockResolvedValueOnce({ ...item, checked: now, price: 130 });
   await tick();
+  expect(mockSearch).toHaveBeenCalledWith('poe2', 'Standard', expect.anything(), true);
   expect(read()[0].price).toBe(130);
   expect(mockNotify).not.toHaveBeenCalled();
   await tick();

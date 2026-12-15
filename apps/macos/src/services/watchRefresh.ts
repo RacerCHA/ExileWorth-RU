@@ -28,7 +28,7 @@ export class WatchRefresh {
     this.busy = true;
     this.attempted.set(item.url, now);
     try {
-      const result = await watchSearch(game, league, item);
+      const result = await watchSearch(game, league, item, true);
       if (!active()) return;
       // A manual refresh, edit or removal during the request takes precedence.
       const current = readWatch(game, league);

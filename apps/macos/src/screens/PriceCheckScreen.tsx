@@ -141,10 +141,16 @@ export function PriceCheckScreen({
     [update],
   );
 
+  const [preflight, setPreflight] = useState(0);
+  const retried = useRef(false);
+  useEffect(() => {
+    retried.current = false;
+    cooldown.reset();
+  }, [item, league, game, listingStatus, cooldown.reset]);
   // Recompute selectable filters whenever the item changes.
   useEffect(() => {
     let cancelled = false;
-    searchRevision.current++;
+    const initialRevision = ++searchRevision.current;
     setState({ status: 'idle' });
     setFilters([]);
     setCombined(false);
@@ -168,9 +174,19 @@ export function PriceCheckScreen({
         if (!cancelled && stats) setFilters(buildPriceFilters(item, stats));
       })
       .catch((cause: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && initialRevision === searchRevision.current) {
           setFilters([]);
-          const rateLimited = cooldown.start(cause);
+          const rateLimited = cooldown.start(
+            cause,
+            retried.current
+              ? undefined
+              : () => {
+                  if (!cancelled && initialRevision === searchRevision.current) {
+                    retried.current = true;
+                    setPreflight((n) => n + 1);
+                  }
+                },
+          );
           setState({
             status: 'error',
             rateLimited,
@@ -182,121 +198,139 @@ export function PriceCheckScreen({
     return () => {
       cancelled = true;
     };
-  }, [item, league, game, ready, cooldown.start]);
+  }, [item, league, game, ready, cooldown.start, preflight]);
 
-  const runSearch = useCallback(async () => {
-    if (item === null || league === null || !ready || cooldown.seconds > 0) return;
-    const revision = ++searchRevision.current;
-    setState({ status: 'searching' });
-    try {
-      const client = getTradeClient(game);
-      const quote = await client.quoteExchangeItem(item, league);
-      if (revision !== searchRevision.current) return;
-      if (quote) {
-        recordDesktopCheck(game);
-        setFilters([]);
-        setDirty(false);
-        setState({ status: 'exchange', quote });
-        return;
-      }
-      let applied = filters;
-      if (applied.length === 0) {
-        const stats = await client.getStatIndex();
+  const runSearch = useCallback(
+    async function searchAgain(retry = false): Promise<void> {
+      if (item === null || league === null || !ready) return;
+      const revision = ++searchRevision.current;
+      setState({ status: 'searching' });
+      try {
+        const client = getTradeClient(game);
+        const quote = await client.quoteExchangeItem(item, league);
         if (revision !== searchRevision.current) return;
-        applied = buildPriceFilters(item, stats);
-        setFilters(applied);
-      }
-      const baseTypes = await client.getBaseTypeIndex();
-      const query = buildQuery(item, applied, { baseTypes, game, status: listingStatus });
-      const search = await client.search(league, query);
-      const results = await client.fetchListings(search.result.slice(0, 10), search.id);
-      if (revision !== searchRevision.current) return;
-      const listings = toPricedListings(results);
-      const summary = summarize(listings);
-      const first = firstAsk(search.result, results);
-      const watch: WatchItem = {
-        url: tradeSearchUrl(league, search.id, game),
-        query,
-        sellerStatus: listingStatus,
-        name: itemTitle(item),
-        checked: Date.now(),
-        currency: first?.listing.price?.currency ?? 'divine',
-        price: first?.listing.price?.amount,
-        firstAsk: true,
-        icon: itemIcon(first?.item.icon),
-      };
-      const saved = readWatch(game, league);
-      const prior = saved.find((w) => w.url === watch.url);
-      if (
-        prior &&
-        (!prior.sellerStatus || prior.sellerStatus === listingStatus) &&
-        watch.price !== undefined
-      ) {
-        saveWatch(
+        if (quote) {
+          recordDesktopCheck(game);
+          setFilters([]);
+          setDirty(false);
+          setState({ status: 'exchange', quote });
+          return;
+        }
+        let applied = filters;
+        if (applied.length === 0) {
+          const stats = await client.getStatIndex();
+          if (revision !== searchRevision.current) return;
+          applied = buildPriceFilters(item, stats);
+          setFilters(applied);
+        }
+        const baseTypes = await client.getBaseTypeIndex();
+        if (revision !== searchRevision.current) return;
+        const query = buildQuery(item, applied, {
+          baseTypes,
           game,
-          league,
-          saved.map((w) =>
-            w === prior
-              ? {
-                  ...w,
-                  query,
-                  sellerStatus: listingStatus,
-                  firstAsk: true,
-                  targetCurrency: w.targetCurrency ?? (w.target ? w.currency : undefined),
-                  currency: watch.currency,
-                  price: watch.price,
-                  checked: watch.checked,
-                  icon: watch.icon ?? w.icon,
-                }
-              : w,
-          ),
+          status: listingStatus,
+        });
+        const search = await client.search(league, query);
+        if (revision !== searchRevision.current) return;
+        const results = await client.fetchListings(search.result.slice(0, 10), search.id);
+        if (revision !== searchRevision.current) return;
+        const listings = toPricedListings(results);
+        const summary = summarize(listings);
+        const first = firstAsk(search.result, results);
+        const watch: WatchItem = {
+          url: tradeSearchUrl(league, search.id, game),
+          query,
+          sellerStatus: listingStatus,
+          name: itemTitle(item),
+          checked: Date.now(),
+          currency: first?.listing.price?.currency ?? 'divine',
+          price: first?.listing.price?.amount,
+          firstAsk: true,
+          icon: itemIcon(first?.item.icon),
+        };
+        const saved = readWatch(game, league);
+        const prior = saved.find((w) => w.url === watch.url);
+        if (
+          prior &&
+          (!prior.sellerStatus || prior.sellerStatus === listingStatus) &&
+          watch.price !== undefined
+        ) {
+          saveWatch(
+            game,
+            league,
+            saved.map((w) =>
+              w === prior
+                ? {
+                    ...w,
+                    query,
+                    sellerStatus: listingStatus,
+                    firstAsk: true,
+                    targetCurrency:
+                      w.targetCurrency ?? (w.target ? w.currency : undefined),
+                    currency: watch.currency,
+                    price: watch.price,
+                    checked: watch.checked,
+                    icon: watch.icon ?? w.icon,
+                  }
+                : w,
+            ),
+          );
+        }
+        recordDesktopCheck(game);
+        setDirty(false);
+        setState({
+          status: 'done',
+          total: search.total,
+          queryId: search.id,
+          listings,
+          summary,
+          watch,
+          warnings: detectPriceWarnings(listings),
+        });
+        log('info', 'trade', `Search returned ${search.total} listings`);
+      } catch (cause: unknown) {
+        if (revision !== searchRevision.current) return;
+        const rateLimited = cooldown.start(
+          cause,
+          retry
+            ? undefined
+            : () => {
+                if (revision === searchRevision.current) void searchAgain(true);
+              },
         );
+        const message =
+          cause instanceof Error ? cause.message : 'The trade search failed.';
+        const retryAfterMs = (cause as { retryAfterMs?: number } | null)?.retryAfterMs;
+        setState({
+          status: 'error',
+          rateLimited,
+          message,
+          ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
+        });
+        log('warn', 'trade', message);
       }
-      recordDesktopCheck(game);
-      setDirty(false);
-      setState({
-        status: 'done',
-        total: search.total,
-        queryId: search.id,
-        listings,
-        summary,
-        watch,
-        warnings: detectPriceWarnings(listings),
-      });
-      log('info', 'trade', `Search returned ${search.total} listings`);
-    } catch (cause: unknown) {
-      if (revision !== searchRevision.current) return;
-      const rateLimited = cooldown.start(cause);
-      const message = cause instanceof Error ? cause.message : 'The trade search failed.';
-      const retryAfterMs = (cause as { retryAfterMs?: number } | null)?.retryAfterMs;
-      setState({
-        status: 'error',
-        rateLimited,
-        message,
-        ...(retryAfterMs !== undefined ? { retryAfterMs } : {}),
-      });
-      log('warn', 'trade', message);
-    }
-  }, [
-    item,
-    league,
-    game,
-    ready,
-    listingStatus,
-    filters,
-    cooldown.seconds,
-    cooldown.start,
-  ]);
+    },
+    [item, league, game, ready, listingStatus, filters, cooldown.start],
+  );
 
   // A new sellers choice re-prices what is on screen.
   const searchedStatus = useRef(listingStatus);
   useEffect(() => {
     if (searchedStatus.current === listingStatus) return;
     searchedStatus.current = listingStatus;
-    if (state.status === 'done') void runSearch();
+    if (
+      state.status === 'done' ||
+      state.status === 'searching' ||
+      (state.status === 'error' && state.rateLimited)
+    )
+      void runSearch();
   }, [listingStatus, runSearch, state.status]);
 
   const editFilters = (next: SelectableFilter[]) => {
+    if (cooldown.seconds > 0) {
+      cooldown.reset();
+      setState({ status: 'idle' });
+    }
     setFilters(next);
     setDirty(true);
   };

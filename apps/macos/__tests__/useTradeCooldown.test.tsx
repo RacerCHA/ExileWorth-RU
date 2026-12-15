@@ -57,4 +57,41 @@ describe('trade cooldown countdown', () => {
     expect(current.seconds).toBe(0);
     expect(current.message).toContain('Cooldown finished');
   });
+
+  it('shows a cached quote with age and runs the latest check only once', () => {
+    const old = jest.fn(),
+      latest = jest.fn();
+    const error = {
+      code: 'rate_limited',
+      retryAfterMs: 3000,
+      cachedPrice: { amount: 145, currency: 'divine', at: Date.now() - 42000 },
+    };
+    act(() => {
+      current.start(error, old);
+      current.start(error, latest);
+    });
+    expect(current.message).toContain('145 divine · 42s ago');
+    act(() => jest.advanceTimersByTime(2000));
+    expect(current.message).toContain('Refreshing in 1s');
+    expect(latest).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(6000));
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(old).not.toHaveBeenCalled();
+  });
+  it('discards queued checks when context changes or the view goes away', () => {
+    const retry = jest.fn();
+    const error = { code: 'rate_limited', retryAfterMs: 3000 };
+    act(() => {
+      current.start(error, retry);
+    });
+    act(() => current.reset());
+    act(() => jest.advanceTimersByTime(4000));
+    expect(current.seconds).toBe(0);
+    act(() => {
+      current.start(error, retry);
+    });
+    act(() => tree.unmount());
+    act(() => jest.advanceTimersByTime(4000));
+    expect(retry).not.toHaveBeenCalled();
+  });
 });

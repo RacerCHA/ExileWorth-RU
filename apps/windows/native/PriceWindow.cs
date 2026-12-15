@@ -58,6 +58,8 @@ internal sealed class PriceWindow : Form
     private readonly System.Windows.Forms.Timer gameWatch = new() { Interval = 3000 };
     private readonly System.Windows.Forms.Timer cooldownTimer = new() { Interval = 1000 };
     private long cooldownUntil;
+    private Func<Task>? pendingPrice;
+    private CachedPrice? cachedPrice;
     private string? copiedItem;
     private int CooldownSeconds => (int)Math.Max(0, (cooldownUntil - Environment.TickCount64 + 999) / 1000);
     private GameHotkey? hotkey;
@@ -70,7 +72,7 @@ internal sealed class PriceWindow : Form
     private ExchangeQuote? exchange;
     private int total;
     private Uri? tradeUrl;
-    private bool quitting, busy, hasItem, leaguesDeferred;
+    private bool quitting, busy, hasItem;
     private string? pendingGame;
     // Started from the Windows Run key: live in the tray until opened.
     private bool startHidden = Environment.GetCommandLineArgs().Skip(1)
@@ -186,7 +188,8 @@ internal sealed class PriceWindow : Form
             if (CooldownSeconds == 0)
             {
                 cooldownTimer.Stop();
-                if (leaguesDeferred && !busy) _ = RunAsync(LoadLeaguesAsync);
+                if (pendingPrice is { } retry && !busy && !quitting)
+                    _ = RunAsync(retry);
             }
             SetControlsEnabled();
             Render();
@@ -718,9 +721,9 @@ internal sealed class PriceWindow : Form
                     _ = SelectGame(detected);
                     if (detected != this.game) { base.WndProc(ref m); return; }
                 }
-                // Reopen a dismissed panel without copying a new item or queuing
-                // another request while the current check or rate limit is active.
-                if (busy || CooldownSeconds > 0)
+                // Reopen the countdown without replacing the pending check.
+                // With the panel already visible a new item can supersede it.
+                if (busy || (CooldownSeconds > 0 && !overlay.Visible))
                 {
                     overlay.Open(game, preferences.NearCursor);
                     Render();
@@ -755,14 +758,23 @@ internal sealed class PriceWindow : Form
         await CheckAsync(text, null);
     });
 
-    private static string CooldownMessage(int seconds) =>
-        $"Trade API cooldown · {seconds}s remaining. No new item checked.";
+    private string CooldownMessage(int seconds)
+    {
+        string message = pendingPrice is null ? $"Trade API cooldown · {seconds}s" : $"Refreshing in {seconds}s…";
+        if (cachedPrice is not { } price) return message;
+        long age = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - price.At) / 1000;
+        return age is >= 0 and < 300
+            ? $"Cached · {price.Amount:G5} {price.Currency} · {age}s ago · {message}"
+            : message;
+    }
 
     private async Task RunAsync(Func<Task> operation)
     {
-        if (busy || CooldownSeconds > 0) return;
-        // The shortcut can arrive between expiry and the timer's final tick.
+        if (busy) return;
         cooldownTimer.Stop();
+        cooldownUntil = 0;
+        pendingPrice = null;
+        cachedPrice = null;
         busy = true;
         SetControlsEnabled();
         try
@@ -775,6 +787,7 @@ internal sealed class PriceWindow : Form
             if (error is TradeException { Code: "rate_limited", RetryAfterMs: > 0 } limited)
             {
                 cooldownUntil = Environment.TickCount64 + (long)Math.Ceiling(limited.RetryAfterMs.Value);
+                cachedPrice = limited.Cached;
                 // The engine parses the copied item before contacting the API and
                 // retains it, so Search can retry even if the first lookup failed.
                 if (copiedItem is not null) hasItem = true;
@@ -810,7 +823,8 @@ internal sealed class PriceWindow : Form
 
     private void SetControlsEnabled()
     {
-        league.Enabled = paste.Enabled = !busy && CooldownSeconds == 0;
+        league.Enabled = paste.Enabled = !busy;
+        filters.Enabled = !busy && CooldownSeconds == 0;
         currencyFilter.Enabled = sellersFilter.Enabled = !busy && CooldownSeconds == 0;
         search.Enabled = hasItem && !busy && CooldownSeconds == 0 && filters.HasValidMinimums;
         search.Text = CooldownSeconds > 0 ? $"Wait {CooldownSeconds}s" : busy && hasItem ? "Searching…" : exchange is not null ? "Refresh" : "Search";
@@ -856,7 +870,6 @@ internal sealed class PriceWindow : Form
 
     private async Task LoadLeaguesAsync()
     {
-        leaguesDeferred = false;
         statusText = "Loading trade leagues…";
         Render();
         var data = await worker.SendAsync<LeagueResult>(new { action = "leagues", preferred, game });
@@ -865,7 +878,7 @@ internal sealed class PriceWindow : Form
         ShowShortcutHint();
     }
 
-    private async Task CheckAsync(string? text, string[]? enabled, Dictionary<string, double>? minimums = null)
+    private async Task CheckAsync(string? text, string[]? enabled, Dictionary<string, double>? minimums = null, bool retry = false)
     {
         tradeUrl = null;
         if (text is not null)
@@ -883,7 +896,18 @@ internal sealed class PriceWindow : Form
         currentListings = [];
         statusText = "Checking item or exchange prices…";
         Render();
-        var result = await worker.SendAsync<PriceResult>(new { action = "check", preferred, text, enabled, minimums, currency = listingCurrency, game, status = ListingStatus });
+        PriceResult result;
+        try
+        {
+            result = await worker.SendAsync<PriceResult>(new { action = "check", preferred, text, enabled, minimums, currency = listingCurrency, game, status = ListingStatus });
+        }
+        catch (TradeException error) when (!retry && error is { Code: "rate_limited", RetryAfterMs: > 0 })
+        {
+            // Replay the request once, never the shortcut or clipboard operation.
+            // RunAsync drops this callback on a new check, league or game.
+            pendingPrice = () => CheckAsync(text, enabled, minimums, retry: true);
+            throw;
+        }
         if (IsDisposed) return;
         SetLeagues(result.Leagues, result.Selected);
         draft = result.Watch;
@@ -1013,19 +1037,12 @@ internal sealed class PriceWindow : Form
         tradeUrl = null;
         currentListings = [];
         SetLeagues([], null);
-        if (CooldownSeconds > 0)
-        {
-            leaguesDeferred = true;
-            SetControlsEnabled();
-            Render();
-            return;
-        }
         await RunAsync(LoadLeaguesAsync);
     }
 
     private async Task SelectLeague(League entry)
     {
-        if (busy || CooldownSeconds > 0) return;
+        if (busy) return;
         preferred = entry.Id;
         try
         {

@@ -31,15 +31,19 @@ it('imports the full PoE 2 Mageblood search without a name or target', async () 
     },
   ]);
   const result = await watchSearch('poe2', league, item);
-  expect(mockSearch).toHaveBeenCalledWith(league, {
-    query: {
-      name: 'Mageblood',
-      type: 'Utility Belt',
-      status: { option: 'available' },
-      stats: [{ type: 'and', filters: [] }],
+  expect(mockSearch).toHaveBeenCalledWith(
+    league,
+    {
+      query: {
+        name: 'Mageblood',
+        type: 'Utility Belt',
+        status: { option: 'available' },
+        stats: [{ type: 'and', filters: [] }],
+      },
+      sort: { price: 'asc' },
     },
-    sort: { price: 'asc' },
-  });
+    false,
+  );
   expect(result).toMatchObject({
     name: 'Mageblood',
     price: 150,
@@ -67,10 +71,14 @@ it.each(['online', 'securable', 'available'] as const)(
       query,
       sellerStatus,
     });
-    expect(mockSearch).toHaveBeenLastCalledWith('Standard', {
-      query: { ...query.query, status: { option: sellerStatus } },
-      sort: { price: 'asc' },
-    });
+    expect(mockSearch).toHaveBeenLastCalledWith(
+      'Standard',
+      {
+        query: { ...query.query, status: { option: sellerStatus } },
+        sort: { price: 'asc' },
+      },
+      false,
+    );
     expect(result.price).toBeUndefined();
     expect(result).toMatchObject({
       sellerStatus,

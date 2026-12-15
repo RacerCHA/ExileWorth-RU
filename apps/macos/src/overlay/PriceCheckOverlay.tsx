@@ -206,6 +206,7 @@ export function PriceCheckOverlay({
 
   useEffect(() => {
     searchRevision.current++;
+    cooldown.reset();
     setState({ status: 'idle' });
     setFilters([]);
     setCombined(false);
@@ -218,11 +219,15 @@ export function PriceCheckOverlay({
     return () => {
       searchRevision.current++;
     };
-  }, [item, league, game, ready, listingStatus, cooldown.start]);
+  }, [item, league, game, ready, listingStatus, cooldown.reset]);
 
   const runSearch = useCallback(
-    async (withFilters: SelectableFilter[] = filters, automatic = false) => {
-      if (item === null || league === null || !ready || cooldown.seconds > 0) return;
+    async function search(
+      withFilters: SelectableFilter[] = filters,
+      automatic = false,
+      retry = false,
+    ): Promise<void> {
+      if (item === null || league === null || !ready) return;
       const revision = ++searchRevision.current;
       setState({ status: 'searching' });
       try {
@@ -246,6 +251,7 @@ export function PriceCheckOverlay({
         }
         const baseTypes = await client.getBaseTypeIndex();
 
+        if (revision !== searchRevision.current) return;
         // An item searched on three of its exact rolls routinely matches
         // nothing, because the item is one of a kind — which is the point of
         // it. Rather than report no listings and leave the player guessing
@@ -259,6 +265,7 @@ export function PriceCheckOverlay({
           let relaxations = 0;
           automatic && search.total === 0 && relaxations < MAX_RELAXATIONS;
         ) {
+          if (revision !== searchRevision.current) return;
           const loosened = relaxWeakest(applied);
           if (loosened === null) break;
           applied = loosened;
@@ -274,8 +281,9 @@ export function PriceCheckOverlay({
         if (applied !== withFilters) setFilters(applied);
         // Two pages: twenty listings give the table something to scroll.
         const first = await client.fetchListings(search.result.slice(0, 10), search.id);
+        if (revision !== searchRevision.current) return;
         const second =
-          search.result.length > 10
+          search.result.length > 10 && client.canFetchExtraPage()
             ? await client.fetchListings(search.result.slice(10, 20), search.id)
             : [];
         if (revision !== searchRevision.current) return;
@@ -291,7 +299,15 @@ export function PriceCheckOverlay({
         });
       } catch (cause: unknown) {
         if (revision !== searchRevision.current) return;
-        const rateLimited = cooldown.start(cause);
+        const rateLimited = cooldown.start(
+          cause,
+          retry
+            ? undefined
+            : () => {
+                if (revision === searchRevision.current)
+                  void search(withFilters, automatic, true);
+              },
+        );
         setState({
           status: 'error',
           rateLimited,
@@ -299,7 +315,7 @@ export function PriceCheckOverlay({
         });
       }
     },
-    [item, league, game, ready, listingStatus, filters, cooldown.seconds, cooldown.start],
+    [item, league, game, ready, listingStatus, filters, cooldown.start],
   );
 
   runSearchRef.current = (withFilters) => {
@@ -307,6 +323,10 @@ export function PriceCheckOverlay({
   };
 
   const editFilters = (next: SelectableFilter[]) => {
+    if (cooldown.seconds > 0) {
+      cooldown.reset();
+      setState({ status: 'idle' });
+    }
     setFilters(next);
     setDirty(true);
   };

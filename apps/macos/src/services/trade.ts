@@ -1,11 +1,13 @@
 import {
   TradeClient,
+  TradeLimits,
   CurrencyHistoryClient,
   loadMarketCatalog,
 } from '@vaaluation/trade-client';
 import type { FetchLike, MarketCatalog } from '@vaaluation/trade-client';
 import type { Game } from '@vaaluation/shared-types';
 
+const limits = new TradeLimits();
 export const APP_VERSION = '0.1.23';
 export const PROJECT_URL = 'https://github.com/wild-butterfly/ExileWorth';
 
@@ -15,7 +17,7 @@ export const PROJECT_URL = 'https://github.com/wild-butterfly/ExileWorth';
  */
 export const USER_AGENT = `ExileWorth/${APP_VERSION} (+${PROJECT_URL})`;
 
-/** One client per game: catalogues, caches and rate limits are separate. */
+/** One client per game: catalogues and caches are separate. Named limits may be shared. */
 const clients = new Map<Game, TradeClient>();
 /** Each game's completed-trade history is a separate GGG feed and cache. */
 const historyClients = new Map<Game, CurrencyHistoryClient>();
@@ -82,7 +84,8 @@ export function getTradeClient(game: Game = 'poe1'): TradeClient {
   let client = clients.get(game);
   if (client === undefined) {
     client = new TradeClient({
-      fetch: globalThis.fetch as unknown as FetchLike,
+      limits,
+      fetch: timedFetch,
       userAgent: USER_AGENT,
       game,
     });

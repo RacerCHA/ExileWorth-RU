@@ -79,7 +79,12 @@ lines.on('line', (line) => {
     // The desktop test dismisses the rate limit, then reopens it with Alt+D.
     if (checks === 4) {
       console.log(
-        JSON.stringify({ error: 'Slow down', code: 'rate_limited', retryAfterMs: 4000 }),
+        JSON.stringify({
+          error: 'Slow down',
+          code: 'rate_limited',
+          retryAfterMs: 4000,
+          cachedPrice: { amount: 145, currency: 'divine', at: Date.now() - 42000 },
+        }),
       );
       return;
     }

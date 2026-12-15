@@ -9,7 +9,8 @@ import {
   parseSearchResponse,
   parseStatGroups,
 } from './validate';
-import { RateLimitPolicy } from './rateLimit';
+import { firstAsk } from './watch';
+import { TradeLimits, RateLimitPolicy } from './rateLimit';
 import { StatIndex } from './stats';
 import { BaseTypeIndex, parseItemCatalog } from './baseTypes';
 import type { CurrencyRate, ExchangeOffer } from './exchange';
@@ -56,6 +57,7 @@ export interface TradeClientOptions {
    */
   readonly userAgent: string;
   readonly now?: () => number;
+  readonly limits?: TradeLimits;
   /** How long identical searches are reused. Defaults to 60s. */
   readonly cacheTtlMs?: number;
   /**
@@ -75,17 +77,38 @@ export class TradeClient {
   private readonly fetchPolicy: RateLimitPolicy;
   private readonly exchangePolicy: RateLimitPolicy;
   private readonly dataPolicy: RateLimitPolicy;
-  private cooldownUntil = 0;
+  private readonly cataloguePolicies = new Map<string, RateLimitPolicy>();
+  private readonly limits: TradeLimits;
+  private readonly bindings = new Map<RateLimitPolicy, RateLimitPolicy>();
+  private readonly pending = new Map<string, Promise<unknown>>();
+  private readonly recent = new Map<string, NonNullable<TradeError['cachedPrice']>>();
+  private readonly queries = new Map<string, string>();
+  private policyFor(route: RateLimitPolicy) {
+    return this.bindings.get(route) ?? route;
+  }
+  private delay(route: RateLimitPolicy, reserve = 0) {
+    return Math.max(
+      this.limits.remaining(),
+      route.retryAfterMs(reserve),
+      this.policyFor(route).retryAfterMs(reserve),
+    );
+  }
+  private reserveUntil = 0;
   private lastRequest = -Infinity;
+
+  canFetchExtraPage(): boolean {
+    return this.delay(this.fetchPolicy, 1) === 0;
+  }
 
   // Slow background work leaves spare search and fetch capacity for shortcuts.
   backgroundDelayMs(): number {
     return Math.max(
       0,
-      this.cooldownUntil - this.now(),
+      this.reserveUntil - this.now(),
+      this.pending.size ? 1000 : 0,
       this.lastRequest + 15000 - this.now(),
-      this.searchPolicy.retryAfterMs(2),
-      this.fetchPolicy.retryAfterMs(2),
+      this.delay(this.searchPolicy, 2),
+      this.delay(this.fetchPolicy, 2),
     );
   }
   private readonly cache = new Map<string, CacheEntry>();
@@ -106,6 +129,7 @@ export class TradeClient {
     this.profile = gameProfile(options.game);
     this.urls = tradeApiUrls(this.profile.game);
     this.now = options.now ?? Date.now;
+    this.limits = options.limits ?? new TradeLimits(this.now);
     this.cacheTtlMs = options.cacheTtlMs ?? 60_000;
     this.searchPolicy = new RateLimitPolicy(this.now);
     this.fetchPolicy = new RateLimitPolicy(this.now);
@@ -124,33 +148,58 @@ export class TradeClient {
   }
 
   private store(key: string, value: unknown): void {
+    this.cache.delete(key);
     this.cache.set(key, { at: this.now(), value });
+    if (this.cache.size > 500) this.cache.delete(this.cache.keys().next().value!);
   }
 
   private async request(
     url: string,
     init: { method?: string; body?: string } | undefined,
     policy: RateLimitPolicy,
-    options: { waitForCapacity?: boolean } = {},
+    options: { waitForCapacity?: boolean; background?: boolean } = {},
   ): Promise<unknown> {
-    let waitMs = Math.max(policy.retryAfterMs(), this.cooldownUntil - this.now());
-    if (waitMs > 0) {
-      // Batch callers (the currency table) would rather wait out the window
-      // than fail half their rows, so they opt into blocking. Interactive
-      // callers still get an immediate, typed error.
-      if (options.waitForCapacity === true && waitMs <= MAX_WAIT_MS) {
-        await sleep(waitMs + 100);
-        waitMs = Math.max(policy.retryAfterMs(), this.cooldownUntil - this.now());
-      }
-      if (waitMs > 0) {
-        throw new TradeError(
-          'rate_limited',
-          `Rate limited by the trade API. Try again in ${Math.ceil(waitMs / 1000)}s.`,
-          waitMs,
-        );
-      }
+    if (policy === this.dataPolicy) {
+      // A catalogue and the league list need not share their server policy.
+      const endpoint = url.split('?')[0]!;
+      policy = this.cataloguePolicies.get(endpoint) ?? new RateLimitPolicy(this.now);
+      this.cataloguePolicies.set(endpoint, policy);
     }
+    const key = JSON.stringify([url, init?.method, init?.body]);
+    const send = async () => {
+      const existing = this.pending.get(key);
+      if (existing) return existing;
+      const task = this.limits.schedule(
+        () => this.send(url, init, policy, options.background),
+        options.background || options.waitForCapacity,
+      );
+      this.pending.set(key, task);
+      try {
+        return await task;
+      } finally {
+        this.pending.delete(key);
+      }
+    };
+    // Sleeping currency batches must not hold up an interactive request.
+    const delay = this.delay(policy);
+    if (options.waitForCapacity && delay > 0 && delay <= MAX_WAIT_MS)
+      await sleep(delay + 100);
+    return send();
+  }
 
+  private async send(
+    url: string,
+    init: { method?: string; body?: string } | undefined,
+    route: RateLimitPolicy,
+    background = false,
+  ): Promise<unknown> {
+    const waitMs = this.delay(route, background ? 2 : 0);
+    if (waitMs > 0)
+      throw new TradeError(
+        'rate_limited',
+        `Rate limited by the trade API. Try again in ${Math.ceil(waitMs / 1000)}s.`,
+        waitMs,
+      );
     this.lastRequest = this.now();
     let response;
     try {
@@ -170,16 +219,14 @@ export class TradeClient {
       );
     }
 
-    policy.update(response.headers);
-
+    const policy = this.limits.observe(
+      response.headers,
+      this.policyFor(route),
+      response.status === 429,
+    );
+    this.bindings.set(route, policy);
     if (response.status === 429) {
-      const retryAfter = Number(response.headers.get('retry-after') ?? '60');
-      const retryMs = Math.max(
-        policy.retryAfterMs(),
-        (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter : 60) * 1000,
-      );
-      policy.blockUntil(this.now() + retryMs);
-      this.cooldownUntil = Math.max(this.cooldownUntil, this.now() + retryMs);
+      const retryMs = this.delay(route);
       throw new TradeError(
         'rate_limited',
         `Rate limited by the trade API. Try again in ${Math.ceil(retryMs / 1000)}s.`,
@@ -359,7 +406,29 @@ export class TradeClient {
     };
   }
 
-  async search(league: string, query: TradeQuery): Promise<SearchResponse> {
+  // Keep a small, display-only snapshot, never feed stale listings to watch alerts.
+  private async withRecent(key: string | undefined, task: Promise<unknown>) {
+    try {
+      return await task;
+    } catch (error) {
+      if (error instanceof TradeError && error.code === 'rate_limited') {
+        this.reserveUntil = Math.max(
+          this.reserveUntil,
+          this.now() + (error.retryAfterMs ?? 0) + 2000,
+        );
+        const price = key ? this.recent.get(key) : undefined;
+        if (price && this.now() - price.at < 5 * 60000)
+          throw new TradeError(error.code, error.message, error.retryAfterMs, price);
+      }
+      throw error;
+    }
+  }
+
+  async search(
+    league: string,
+    query: TradeQuery,
+    background = false,
+  ): Promise<SearchResponse> {
     const body = JSON.stringify(query);
     const key = `search:${league}:${body}`;
     const hit = this.cached<SearchResponse>(key);
@@ -368,13 +437,20 @@ export class TradeClient {
       return hit;
     }
 
-    const response = await this.request(
-      this.urls.search(league),
-      { method: 'POST', body },
-      this.searchPolicy,
+    const response = await this.withRecent(
+      key,
+      this.request(
+        this.urls.search(league),
+        { method: 'POST', body },
+        this.searchPolicy,
+        { background },
+      ),
     );
     const parsed = parseSearchResponse(response);
     this.store(key, parsed);
+    if (!parsed.result.length) this.recent.delete(key);
+    this.queries.set(parsed.id, key);
+    if (this.queries.size > 100) this.queries.delete(this.queries.keys().next().value!);
     this.rememberTerm(parsed.id, query);
     return parsed;
   }
@@ -480,6 +556,7 @@ export class TradeClient {
   async fetchListings(
     hashes: readonly string[],
     queryId: string,
+    background = false,
   ): Promise<FetchResult[]> {
     if (hashes.length === 0) return [];
     const page = hashes.slice(0, 10);
@@ -487,10 +564,12 @@ export class TradeClient {
     const hit = this.cached<FetchResult[]>(key);
     if (hit !== null) return hit;
 
-    const body = await this.request(
-      this.urls.fetch(page, queryId),
-      undefined,
-      this.fetchPolicy,
+    const queryKey = this.queries.get(queryId);
+    const body = await this.withRecent(
+      queryKey,
+      this.request(this.urls.fetch(page, queryId), undefined, this.fetchPolicy, {
+        background,
+      }),
     );
     const term = this.termSearches.get(queryId);
     const results = parseFetchResponse(body).result.filter(
@@ -499,6 +578,21 @@ export class TradeClient {
         (term === undefined ||
           (entry.item.baseType ?? entry.item.typeLine ?? '').toLowerCase() === term),
     );
+    if (
+      queryKey &&
+      (this.cache.get(queryKey)?.value as SearchResponse | undefined)?.result[0] ===
+        page[0]
+    ) {
+      const price = firstAsk(page, results)?.listing.price;
+      this.recent.delete(queryKey);
+      if (price)
+        this.recent.set(queryKey, {
+          amount: price.amount,
+          currency: price.currency,
+          at: this.now(),
+        });
+      if (this.recent.size > 50) this.recent.delete(this.recent.keys().next().value!);
+    }
     this.store(key, results);
     return results;
   }

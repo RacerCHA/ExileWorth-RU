@@ -31,7 +31,8 @@ internal sealed class Worker : IDisposable
             if (response.RootElement.TryGetProperty("error", out var error))
                 throw new TradeException(error.GetString() ?? "Trade request failed.",
                     response.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null,
-                    response.RootElement.TryGetProperty("retryAfterMs", out var retry) && retry.TryGetDouble(out double milliseconds) ? milliseconds : null);
+                    response.RootElement.TryGetProperty("retryAfterMs", out var retry) && retry.TryGetDouble(out double milliseconds) ? milliseconds : null,
+                    response.RootElement.TryGetProperty("cachedPrice", out var price) ? price.Deserialize<CachedPrice>(Json) : null);
             return response.RootElement.GetProperty("result").Deserialize<T>(Json)
                 ?? throw new IOException("The trade engine returned no result.");
         }
@@ -67,8 +68,11 @@ internal sealed class Worker : IDisposable
 
 }
 
-internal sealed class TradeException(string message, string? code = null, double? retryAfterMs = null) : Exception(message)
+internal record CachedPrice(double Amount, string Currency, long At);
+
+internal sealed class TradeException(string message, string? code = null, double? retryAfterMs = null, CachedPrice? cachedPrice = null) : Exception(message)
 {
+    public CachedPrice? Cached { get; } = cachedPrice;
     public string? Code { get; } = code;
     public double? RetryAfterMs { get; } = retryAfterMs;
 }

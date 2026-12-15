@@ -47,30 +47,41 @@ export function parseState(header: string | null): RateLimitState[] {
     }));
 }
 
-/**
- * Tracks one rate-limit policy (search and fetch have separate policies).
- */
-export class RateLimitPolicy {
-  private rules: RateLimitRule[] = [];
-  private state: RateLimitState[] = [];
-  private blockedUntil = 0;
-  private lastUpdated = 0;
+type Headers = { get(name: string): string | null };
 
+export class RateLimitPolicy {
+  private windows = new Map<
+    string,
+    { rules: RateLimitRule[]; state: RateLimitState[]; at: number }
+  >();
+  private blockedUntil = 0;
   constructor(private readonly now: () => number = Date.now) {}
 
-  update(headers: { get(name: string): string | null }): void {
-    const rules = parseRules(headers.get('x-rate-limit-ip'));
-    const state = parseState(headers.get('x-rate-limit-ip-state'));
-    if (rules.length > 0) this.rules = rules;
-    if (state.length > 0) {
-      this.state = state;
-      this.lastUpdated = this.now();
-    }
-
-    // Any active restriction blocks every request under this policy.
-    for (const entry of state) {
-      if (entry.restrictedForSeconds > 0) {
-        this.blockUntil(this.now() + entry.restrictedForSeconds * 1000);
+  update(headers: Headers): void {
+    const names = new Set([
+      'ip',
+      'account',
+      'client',
+      ...(headers.get('x-rate-limit-rules') ?? '')
+        .toLowerCase()
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+    ]);
+    for (const name of names) {
+      const key = 'x-rate-limit-' + name;
+      const rules = parseRules(headers.get(key));
+      const state = parseState(headers.get(key + '-state'));
+      if (!state.length && !rules.length) continue;
+      const prior = this.windows.get(name);
+      this.windows.set(name, {
+        rules: rules.length ? rules : (prior?.rules ?? []),
+        state: state.length ? state : (prior?.state ?? []),
+        at: state.length ? this.now() : (prior?.at ?? 0),
+      });
+      for (const entry of state) {
+        if (entry.restrictedForSeconds > 0)
+          this.blockUntil(this.now() + entry.restrictedForSeconds * 1000);
       }
     }
   }
@@ -79,26 +90,85 @@ export class RateLimitPolicy {
     this.blockedUntil = Math.max(this.blockedUntil, timestampMs);
   }
 
-  /**
-   * Milliseconds the caller must wait before the next request is safe.
-   * Zero means send now.
-   */
   retryAfterMs(reserve = 0): number {
-    const now = this.now();
-    let waitMs = Math.max(0, this.blockedUntil - now);
-    for (const rule of this.rules) {
-      const entry = this.state.find((s) => s.periodSeconds === rule.periodSeconds);
-      if (entry === undefined) continue;
-      if (entry.hits + reserve >= rule.maxHits) {
-        // The window rolls forward from when the state was reported.
-        const windowEnds = this.lastUpdated + rule.periodSeconds * 1000;
-        if (windowEnds > now) waitMs = Math.max(waitMs, windowEnds - now);
+    let deadline = this.blockedUntil;
+    for (const { rules, state, at } of this.windows.values()) {
+      for (const rule of rules) {
+        const entry = state.find((s) => s.periodSeconds === rule.periodSeconds);
+        if (entry && entry.hits + reserve >= rule.maxHits)
+          deadline = Math.max(deadline, at + rule.periodSeconds * 1000);
       }
     }
-    return waitMs;
+    return Math.max(0, deadline - this.now());
   }
 
   get isBlocked(): boolean {
     return this.retryAfterMs() > 0;
+  }
+}
+
+// Both games can be subject to the same IP policy. Only share rate information,
+// never query results. A response without a policy name cannot prove independence.
+export class TradeLimits {
+  private named = new Map<string, RateLimitPolicy>();
+  private blockedUntil = 0;
+  private readonly interactive: Array<() => Promise<void>> = [];
+  private readonly background: Array<() => Promise<void>> = [];
+  private running = false;
+  constructor(private readonly now: () => number = Date.now) {}
+
+  remaining() {
+    return Math.max(0, this.blockedUntil - this.now());
+  }
+
+  // Recheck capacity after the preceding request has supplied its headers.
+  schedule<T>(send: () => Promise<T>, background = false): Promise<T> {
+    return new Promise((resolve, reject) => {
+      const queue = background ? this.background : this.interactive;
+      queue.push(async () => {
+        try {
+          resolve(await send());
+        } catch (error) {
+          reject(error);
+        }
+      });
+      if (!this.running) {
+        this.running = true;
+        void Promise.resolve().then(() => this.drain());
+      }
+    });
+  }
+
+  private async drain() {
+    for (;;) {
+      const next = this.interactive.shift() ?? this.background.shift();
+      if (!next) {
+        this.running = false;
+        return;
+      }
+      await next();
+    }
+  }
+
+  observe(headers: Headers, fallback: RateLimitPolicy, limited: boolean) {
+    const name = headers.get('x-rate-limit-policy')?.trim();
+    let policy = fallback;
+    if (name) {
+      policy = this.named.get(name) ?? new RateLimitPolicy(this.now);
+      this.named.set(name, policy);
+    }
+    policy.update(headers);
+    if (limited) {
+      const raw = headers.get('retry-after');
+      const delay = Number(raw);
+      const date = raw && !Number.isFinite(delay) ? Date.parse(raw) - this.now() : 0;
+      const wait = Math.max(
+        policy.retryAfterMs(),
+        Number.isFinite(delay) && delay > 0 ? delay * 1000 : date > 0 ? date : 60000,
+      );
+      policy.blockUntil(this.now() + wait);
+      if (!name) this.blockedUntil = Math.max(this.blockedUntil, this.now() + wait);
+    }
+    return policy;
   }
 }

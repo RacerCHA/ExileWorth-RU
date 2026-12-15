@@ -411,7 +411,8 @@ internal static class Program
                 await Until(() => IsWindowVisible(overlay) &&
                     FindButton(overlay, "Trade API cooldown")?.Current.IsEnabled == false, "reopen countdown");
                 Assert(GetForegroundWindow() == game.Handle, "Cooldown panel stole focus.");
-                await Until(() => FindButton(overlay, "Search")?.Current.IsEnabled == true, "cooldown expiry");
+                await Until(() => FindButton(overlay, "Search")?.Current.IsEnabled == true &&
+                    FindButton(overlay, "Trade site")?.Current.IsEnabled == true, "automatic retry after cooldown");
                 Assert(copies == 4, "Reopening the countdown copied a new item.");
                 SendChord(Keys.D);
                 await Until(() => copies == 5 && IsWindowVisible(overlay) && FindButton(overlay, "Trade site")?.Current.IsEnabled == true,

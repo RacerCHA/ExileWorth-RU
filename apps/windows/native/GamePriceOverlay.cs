@@ -654,8 +654,8 @@ internal sealed class GamePriceOverlay : Form
         tradeSite.Text = view.Exchange ? "Exchange site ↗" : "Trade site ↗";
         tradeSite.AccessibleName = view.Exchange ? "Exchange site" : "Trade site";
         UpdateSearch();
-        modifiers.Enabled = !view.Busy;
-        preset.Enabled = combinedResistance.Enabled = !view.Busy;
+        modifiers.Enabled = !view.Busy && cooldownSeconds == 0;
+        preset.Enabled = combinedResistance.Enabled = !view.Busy && cooldownSeconds == 0;
         if (view.Busy) presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
         currency.Visible = sellers.Visible = !view.Exchange;
         currency.Enabled = sellers.Enabled = !view.Busy && cooldownSeconds == 0;

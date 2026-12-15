@@ -1,3 +1,4 @@
+export { TradeLimits } from './rateLimit';
 export { TradeClient } from './client';
 export {
   ExchangeItemIndex,

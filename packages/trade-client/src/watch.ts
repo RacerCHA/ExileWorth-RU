@@ -79,6 +79,7 @@ export async function lookupWatch(
   game: Game,
   league: string,
   item: WatchItem,
+  background = false,
 ): Promise<WatchItem> {
   const url = tradeLink(item.url, game, league);
   if (!url)
@@ -102,7 +103,7 @@ export async function lookupWatch(
     query: { ...source.query, status: { option: sellerStatus } },
     sort: { price: 'asc' },
   };
-  const search = await client.search(league, query);
+  const search = await client.search(league, query, background);
   // Keep the original URL as the watch key even when the filtered search ID changes.
   const resultUrl = tradeSearchUrl(league, search.id, game);
   if (!search.result.length) {
@@ -123,7 +124,11 @@ export async function lookupWatch(
     delete empty.price;
     return empty;
   }
-  const listings = await client.fetchListings(search.result.slice(0, 10), search.id);
+  const listings = await client.fetchListings(
+    search.result.slice(0, 10),
+    search.id,
+    background,
+  );
   const first = firstAsk(search.result, listings);
   const price = first?.listing.price;
   if (!first || !price)

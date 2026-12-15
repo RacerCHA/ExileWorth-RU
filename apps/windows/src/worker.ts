@@ -5,6 +5,7 @@ import {
   currencyBatches,
   TRACKED_CURRENCIES,
   TradeClient,
+  TradeLimits,
   CurrencyHistoryClient,
   TradeError,
   loadItemHistory,
@@ -30,8 +31,10 @@ import { PriceCheckEngine } from './engine';
 import { checkUpdate } from './update';
 
 // Keep requests bounded so a stalled connection does not freeze the UI.
+const limits = new TradeLimits();
 function tradeClient(game: Game) {
   return new TradeClient({
+    limits,
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
     userAgent: 'ExileWorth/0.1.38 (+https://github.com/wild-butterfly/ExileWorth)',
@@ -101,9 +104,8 @@ async function currency(preferred: string | null) {
   const rows: { id: string; rate: CurrencyRate | null; error: string | null }[] = [];
   for (const batch of currencyBatches()) {
     try {
-      const rates = await client.currencyRates(selected, batch, 'chaos', {
-        waitForCapacity: true,
-      });
+      // The Windows worker has a single pipe. Never sleep on it while a shortcut waits.
+      const rates = await client.currencyRates(selected, batch, 'chaos');
       for (const id of batch) rows.push({ id, rate: rates.get(id) ?? null, error: null });
     } catch (error) {
       const message = error instanceof Error ? error.message : 'Exchange request failed.';
@@ -171,6 +173,7 @@ async function run() {
           request.game,
           request.preferred,
           request.watch,
+          request.background === true,
         );
         process.stdout.write(
           JSON.stringify({ result: { item, hit: atTarget(item) } }) + '\n',
@@ -343,7 +346,11 @@ async function run() {
         JSON.stringify({
           error: error instanceof Error ? error.message : 'Search failed.',
           ...(error instanceof TradeError
-            ? { code: error.code, retryAfterMs: error.retryAfterMs }
+            ? {
+                code: error.code,
+                retryAfterMs: error.retryAfterMs,
+                cachedPrice: error.cachedPrice,
+              }
             : {}),
         }) + '\n',
       );
