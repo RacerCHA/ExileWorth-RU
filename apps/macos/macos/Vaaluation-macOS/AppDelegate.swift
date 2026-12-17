@@ -728,7 +728,7 @@ private enum RuneshapeCapture {
       // Vision sometimes separates the stack count from the name.
       // Never assume a quantity for these rows or standalone tooltip titles.
       if header, line != line.uppercased(),
-         line.range(of: #"^(?:[xX×]\s*)?(?:(?:Greater |Perfect |Lesser )?[A-Za-z]+ Rune|Rune of [A-Za-z]+|[A-Za-z]+['’]s Saga)$"#, options: .regularExpression) != nil {
+         line.range(of: #"^(?:[xX×]\s*)?(?:(?:Greater |Perfect |Lesser )?[A-Za-z]+ Rune|Rune of [A-Za-z]+|[A-Za-z]+(?:['’]s| s)? Saga(?: [Il])?)$"#, options: .regularExpression) != nil {
         return "?x " + line.replacingOccurrences(of: #"^[xX×]\s+"#, with: "", options: .regularExpression)
       }
       return nil

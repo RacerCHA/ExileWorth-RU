@@ -6,15 +6,15 @@
     <description>Signed, notarized updates for ExileWorth on macOS. Sparkle reads this feed; Windows updates come from GitHub releases.</description>
     <language>en</language>
     <item>
-      <title>ExileWorth 0.1.26</title>
-      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.26-macos</link>
-      <pubDate>Thu, 17 Dec 2026 09:35:48 GMT</pubDate>
-      <sparkle:version>26</sparkle:version>
-      <sparkle:shortVersionString>0.1.26</sparkle:shortVersionString>
+      <title>ExileWorth 0.1.27</title>
+      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.27-macos</link>
+      <pubDate>Thu, 17 Dec 2026 10:15:33 GMT</pubDate>
+      <sparkle:version>27</sparkle:version>
+      <sparkle:shortVersionString>0.1.27</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.26-macos</sparkle:fullReleaseNotesLink>
-      <description><![CDATA[<p>Compare PoE 2 Runeshape rewards and keep the results on screen.</p><ul><li>Hover a visible reward and use your price check shortcut. ExileWorth compares stack totals and highlights the best priced offer. Check uncertain names and quantities before choosing.</li><li>Pin the overlay to keep it open. Scroll the game list and scan again to include more rewards. Close the overlay to reset the comparison.</li><li>On Mac, enable Accessibility and Screen &amp; System Audio Recording for ExileWorth in System Settings → Privacy &amp; Security, then reopen the app. Scans run locally.</li><li>On Home, choose Fast for one-minute watchlist checks or Standard for five minutes. Auto-checked shows the last successful automatic check. Rate limits may delay checks.</li><li>Price targets use the currency shown beside the amount. Live Search opens the official trade site, where you can set a maximum price and activate the search.</li><li>The default price check is Control + E on Mac and Alt + E on Windows. Check Settings for your saved shortcut.</li></ul>]]></description>
-      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.26-macos/ExileWorth-0.1.26-macOS.zip" length="25699151" type="application/octet-stream" sparkle:edSignature="oLXA+A0THAcc4gPfVSHNRrvgGbPVBL3+DTEJCd4c1YcOGw3WDfKNViLBI2V8eBQ7X4gh/14G8YYIoxZCJGpKDw=="/>
+      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.27-macos</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>Improved PoE 2 Expedition reward pricing on Mac.</p><ul><li>Runeshape comparisons use your selected league’s exchange prices even when the trade site limits requests for item icons.</li><li>Scans recognize more Saga names and flag corrected readings for verification. Missing quantities stay out of the ranking.</li><li>Reading a partial name alongside a complete Orb no longer suggests an extra Shard. If exchange prices are unavailable, the overlay keeps the reward names visible and tells you to retry.</li></ul>]]></description>
+      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.27-macos/ExileWorth-0.1.27-macOS.zip" length="25699432" type="application/octet-stream" sparkle:edSignature="9IpmVnLcps9x8s9aNh29qq3+Pe/12mSnMVwBonwIxGEwo2WE6lsWBsg8wrXZev6BgrqEpZN5rRYNWxwLlOg/CQ=="/>
     </item>
   </channel>
 </rss>

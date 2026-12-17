@@ -1,3 +1,4 @@
+import { getMarketCatalog } from '../src/services/trade';
 import { scanExchange, scanPrices, type Panel } from '../src/state/runeshapePanel';
 import { compareRewards } from '../src/state/runeshapes';
 
@@ -174,4 +175,54 @@ it('corrects one unique Rune of typo and keeps the exact count and Flux level', 
       [...rates, { name: 'Rune of Accumulasion', rate: 4 }],
     )[0]?.total,
   ).toBeNull();
+});
+
+it('recovers Expedition labels from Vision without ranking uncertain quantities or repeating an Orb as a Shard', () => {
+  const rates = [
+    ...market,
+    { name: "Olroth's Saga", rate: 31 },
+    { name: "Vorana's Saga", rate: 23 },
+    { name: "Uhtred's Saga", rate: 53 },
+    { name: "Medved's Saga", rate: 16 },
+    { name: "Artificer's Orb", rate: 1.3 },
+    { name: "Artificer's Shard", rate: 2 },
+    { name: 'Greater Robust Rune', rate: 4 },
+  ];
+  const rows = scanExchange(
+    [
+      'Ix Olroth’s Saga',
+      "Ix Vorana's Saga",
+      "1x Uhtred's Saga I",
+      'Ix Medved Saga',
+      '3x Artificer',
+      "3x Artificer's Orb",
+      '1x Greater Robust Rene',
+      '?x Greater Resolve Rune',
+    ],
+    rates,
+  );
+  expect(rows).toHaveLength(7);
+  expect(rows.map((r) => r.total)).toEqual([31, 23, 53, 16, 1.3 * 3, 4, null]);
+  expect(rows[2]?.note).toContain('verify');
+  expect(
+    scanExchange(['?x Medved Saga', '1x Medved Saga II'], rates).every(
+      (r) => r.total === null,
+    ),
+  ).toBe(true);
+});
+it('can load PoE 2 reward names without the trade API during a cooldown', async () => {
+  const original = globalThis.fetch;
+  const fetcher = jest.fn().mockResolvedValue({
+    ok: true,
+    text: async () => JSON.stringify({ saga: { name: "Medved's Saga" } }),
+  });
+  globalThis.fetch = fetcher;
+  try {
+    const catalog = await getMarketCatalog('poe2', 'rewards');
+    expect(catalog.item('saga').name).toBe("Medved's Saga");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher.mock.calls[0][0]).toContain('/poe2/base_items');
+  } finally {
+    globalThis.fetch = original;
+  }
 });

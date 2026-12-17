@@ -74,11 +74,26 @@ xcodebuild -workspace Vaaluation.xcworkspace -scheme Vaaluation-macOS \
   -configuration Debug -destination 'platform=macOS' build
 ```
 
+### Runeshape checks on Windows and Mac
+
+Run the Mac tests in `apps/macos/__tests__/runeshapes.test.ts` and the Windows
+desktop checks in `apps/windows/test/desktop/Program.cs` when changing either
+scanner. Replay the same PoE 2 panel on both platforms with the same league.
+
+- Check Olroth’s, Vorana’s, Uhtred’s and Medved’s Sagas alongside Greater Robust,
+  Resolve and Adept Runes and a stack of three Artificer’s Orbs.
+- With trade requests rate-limited, confirm exchange prices still load. With the
+  exchange unavailable, keep names visible without inventing a winning offer.
+- Verify corrected names are flagged, unknown quantities stay unranked, and
+  reading a partial Orb label twice does not add a Shard.
+- Pin, scroll and rescan to verify overlapping rewards count once and distinct
+  stack sizes remain separate.
+
 ## Releases and updates
 
 Windows and Mac have separate version lines and tags: `v0.1.41` (Windows,
-asset `ExileWorth-0.1.41-Windows-x64.zip`) and `v0.1.26-macos` (Mac, asset
-`ExileWorth-0.1.26-macOS.zip`). The apps rely on these names to find their own
+asset `ExileWorth-0.1.41-Windows-x64.zip`) and `v0.1.27-macos` (Mac, asset
+`ExileWorth-0.1.27-macOS.zip`). The apps rely on these names to find their own
 updates (`packages/updates`), so keep them exactly.
 
 - **Windows** checks the GitHub releases API and installs the release ZIP

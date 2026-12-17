@@ -165,16 +165,17 @@ export function PriceCheckOverlay({
       league,
       getTradeClient('poe2'),
       async () => {
-        const catalog = await getMarketCatalog('poe2');
+        const catalog = await getMarketCatalog('poe2', 'rewards');
         if (cancelled) return [];
+        const deadline = Date.now() + 35000;
         const snapshot = await loadMarket(
           getCurrencyHistoryClient('poe2'),
           catalog,
           league,
           '24h',
-          () => cancelled,
+          () => cancelled || Date.now() >= deadline,
         );
-        if (snapshot.league !== league) return [];
+        if (snapshot.game !== 'poe2' || snapshot.league !== league) return [];
         return [
           ...snapshot.rows.map((row) => ({ name: row.item.name, rate: row.chaos })),
           { name: marketProfile('poe2').baseName, rate: 1 },

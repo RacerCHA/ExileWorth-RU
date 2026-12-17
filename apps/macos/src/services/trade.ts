@@ -8,7 +8,7 @@ import type { FetchLike, MarketCatalog } from '@vaaluation/trade-client';
 import type { Game } from '@vaaluation/shared-types';
 
 const limits = new TradeLimits();
-export const APP_VERSION = '0.1.26';
+export const APP_VERSION = '0.1.27';
 export const PROJECT_URL = 'https://github.com/wild-butterfly/ExileWorth';
 
 /**
@@ -56,26 +56,31 @@ export function getCurrencyHistoryClient(game: Game = 'poe1'): CurrencyHistoryCl
   return client;
 }
 
-const marketCatalogs = new Map<Game, Promise<MarketCatalog>>();
+const marketCatalogs = new Map<Game | 'rewards', Promise<MarketCatalog>>();
 
 /**
  * Item names (the community RePoE table, GGG-owned game data downloaded at
  * runtime, never bundled) and GGG's catalogue, loaded once per session for
  * each game: PoE 2 has its own ids, names and trade catalogue.
  */
-export function getMarketCatalog(game: Game = 'poe1'): Promise<MarketCatalog> {
-  let catalog = marketCatalogs.get(game);
+export function getMarketCatalog(
+  game: Game = 'poe1',
+  purpose: 'currency' | 'rewards' = 'currency',
+): Promise<MarketCatalog> {
+  // Runeshapes only need names, so trade icon cooldowns must not block the exchange.
+  const key = purpose === 'rewards' && game === 'poe2' ? 'rewards' : game;
+  let catalog = marketCatalogs.get(key);
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       timedFetch,
       USER_AGENT,
-      getTradeClient(game).getStaticData(),
+      key === 'rewards' ? Promise.resolve(null) : getTradeClient(game).getStaticData(),
       game,
     ).catch((error: unknown) => {
-      marketCatalogs.delete(game);
+      marketCatalogs.delete(key);
       throw error;
     });
-    marketCatalogs.set(game, catalog);
+    marketCatalogs.set(key, catalog);
   }
   return catalog;
 }

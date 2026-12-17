@@ -64,12 +64,20 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
   const rows = new Map<string, Row>();
   const confirmed = new Set<string>();
   const hints = new Set<string>();
-  const clipped: string[] = [];
+  const clipped: { key: string; line: string }[] = [];
   for (const line of lines) {
     const m = /^([1-9]\d{0,3}|[Il?])\s*[xX×]\s*(.+)$/.exec(line);
     const key = normalize(m?.[2] ?? line);
     let name = key;
     if (!catalog.has(key)) {
+      // Vision can read the panel edge as a trailing I, or lose the possessive.
+      // Only repair complete names and keep the original tier and stack count.
+      if (m) {
+        const repaired = key
+          .replace(/^([a-z]{4,})(?:'s| s)? saga(?: [il])?$/, "$1's saga")
+          .replace(/^((?:greater|lesser|perfect) [a-z]{4,}) rene$/, '$1 rune');
+        if (catalog.has(repaired)) name = repaired;
+      }
       // A panel at the right edge can clip the final letter. Require one
       // market match and never infer a stack, tier or level from a prefix.
       if (m && /^(?:rune of [a-z ]{3,}|[a-z]+ or)$/.test(key)) {
@@ -107,9 +115,11 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
       rows.set(line, {
         label: line,
         total: null,
-        note: rates.length ? 'Name unverified' : 'No exchange data',
+        note: names.some((n) => n !== 'exalted orb')
+          ? 'Name unverified'
+          : 'No exchange data',
       });
-      if (m) clipped.push(key);
+      if (m) clipped.push({ key, line });
       continue;
     }
     if (m?.[1] === '?') {
@@ -126,7 +136,7 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
     confirmed.add(name);
   }
   const sagas = [...confirmed].filter((n) => n.endsWith("'s saga")).length;
-  for (const key of clipped) {
+  for (const { key, line } of clipped) {
     if (sagas >= 2 && /^[a-z]{5,}('s)?$/.test(key)) {
       const saga = key.replace(/'s$/, '') + "'s saga";
       if (catalog.has(saga)) hints.add(saga);
@@ -141,7 +151,9 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
       matches.length === 2 &&
       matches[0]!.split(' ')[0] === matches[1]!.split(' ')[0]
     ) {
-      matches.forEach((n) => hints.add(n));
+      if (matches.some((n) => confirmed.has(n) || hints.has(n))) {
+        rows.delete(line);
+      } else matches.forEach((n) => hints.add(n));
     }
   }
   for (const hint of hints) {
@@ -307,13 +319,15 @@ export async function scanPrices(
   show(
     stopped
       ? 'Trade cooldown · partial results'
-      : missed ||
-          detected > rows.filter((r) => !r.label.startsWith('Possible · ')).length ||
-          rows.some((r) => r.total === null)
-        ? 'Partial scan · verify names and counts. Possible matches are unranked.'
-        : uncertain
-          ? 'Check corrected names before choosing.'
-          : 'Best among priced offers · any level is an estimate',
+      : rows.some((r) => r.note === 'No exchange data')
+        ? 'Exchange prices unavailable. Retry later.'
+        : missed ||
+            detected > rows.filter((r) => !r.label.startsWith('Possible · ')).length ||
+            rows.some((r) => r.total === null)
+          ? 'Partial scan · verify names and counts. Possible matches are unranked.'
+          : uncertain
+            ? 'Check corrected names before choosing.'
+            : 'Best among priced offers · any level is an estimate',
     true,
   );
 }

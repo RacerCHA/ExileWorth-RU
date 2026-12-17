@@ -100,7 +100,7 @@ Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/Exil
 
 On Mac and Windows, Home shows your Watchlist, play time and price checks. Choose **Standard** (5 minutes) or **Fast** (1 minute) for watchlist refreshes. Searches run one at a time, at least 30 seconds apart, and pause for trade limits. **Live Search** opens the matching official trade search in your browser. Sign in and activate live search if needed. Keep the tab open and set a maximum price there to filter cheaper offers. Your app target stays local.
 
-With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.26 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
+With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.27 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
 
 ### Where do ExileWorth's item prices come from?
 
