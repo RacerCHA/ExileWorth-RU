@@ -1,9 +1,9 @@
-# ExileWorth for Windows (preview)
+# ExileWorth for Windows
 
-This portable x64 build is for Windows 11 and the English **Path of Exile 1**
-client, with a **Path of Exile 2** preview. Each game keeps its own trade league, and PoE 2 prices are shown in
+This portable app supports the English **Path of Exile 1** and **Path of Exile 2**
+clients on Windows 11 x64. Each game keeps its own trade league, and PoE 2 prices are shown in
 Exalted Orbs. It includes its runtimes. Extract the entire ZIP into a folder and run
-`ExileWorth.exe` from that folder. This preview is unsigned.
+`ExileWorth.exe` from that folder. The Windows app is unsigned, so Microsoft Defender SmartScreen may show a warning.
 
 1. Use Windowed or Windowed Fullscreen in Path of Exile.
 2. With the game in front, hover an inventory item and press **Alt + E**.

@@ -51,7 +51,7 @@ Use the links below for the latest release on each platform.
 | Platform                            | Build                                                                                     | Default price check               | Setup                                                                        |
 | ----------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
 | macOS 14+ · Apple silicon and Intel | [Download for Mac](https://wild-butterfly.github.io/ExileWorth/download/mac.html)         | <kbd>Control</kbd> + <kbd>E</kbd> | [Mac setup](https://wild-butterfly.github.io/ExileWorth/guides/install/)     |
-| Windows 11 x64 · Preview            | [Download for Windows](https://wild-butterfly.github.io/ExileWorth/download/windows.html) | <kbd>Alt</kbd> + <kbd>E</kbd>     | [Windows setup](https://wild-butterfly.github.io/ExileWorth/guides/windows/) |
+| Windows 11 x64 · Portable ZIP       | [Download for Windows](https://wild-butterfly.github.io/ExileWorth/download/windows.html) | <kbd>Alt</kbd> + <kbd>E</kbd>     | [Windows setup](https://wild-butterfly.github.io/ExileWorth/guides/windows/) |
 
 Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](#how-do-i-update-exileworth)
 

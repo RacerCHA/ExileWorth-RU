@@ -163,7 +163,7 @@
         <nav class="guide-toc" aria-label="On this page">
           <strong>On this page</strong>
           <ul>
-            <li><a href="#download">Download the Windows preview</a></li>
+            <li><a href="#download">Download the Windows ZIP</a></li>
             <li><a href="#game">Choose PoE 1 or PoE 2</a></li>
             <li><a href="#price-check">Check an item price</a></li>
             <li><a href="#updates">Keep ExileWorth up to date</a></li>
@@ -172,14 +172,24 @@
           </ul>
         </nav>
         <section id="download">
-          <h2>Download and run the preview</h2>
+          <h2>Download and run ExileWorth on Windows 11</h2>
           <p>
             Download the
             <a href="https://wild-butterfly.github.io/ExileWorth/download/windows.html"
               >ExileWorth Windows ZIP</a
             >. Extract the entire archive and run <code>ExileWorth.exe</code> from the
-            extracted folder. The preview includes its runtime. It is unsigned, so
-            Microsoft Defender SmartScreen may show a warning.
+            extracted folder. The ZIP includes the runtime, so you don’t need to install
+            .NET separately. The Windows app is unsigned, so Microsoft Defender
+            SmartScreen may show a warning.
+          </p>
+          <p>
+            The
+            <a
+              href="https://github.com/wild-butterfly/ExileWorth/actions/runs/50033854805"
+              >Windows 0.1.42 test results</a
+            >
+            cover launching the standalone app, opening the overlay, installing an update
+            and rolling back a failed update.
           </p>
         </section>
         <section id="game">
@@ -329,9 +339,8 @@
           <p>
             Extract the entire archive first and launch
             <code>ExileWorth.exe</code> from that folder. Keep the bundled runtime and
-            worker files beside it. The portable preview is not an installer, and
-            launching it inside the compressed-folder view can leave required files
-            unavailable.
+            worker files beside it. Launching the app inside the ZIP can leave required
+            files unavailable.
           </p>
           <h3>The shortcut does not show a price</h3>
           <p>

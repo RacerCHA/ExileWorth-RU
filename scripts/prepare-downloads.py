@@ -61,9 +61,11 @@ def prepare(root, releases):
             if path == root / "index.html":
                 label = "Mac" if key == "mac" else "Windows"
                 text = re.sub(label + r" v[\d.]+", label + " v" + version, text)
-                tail = "" if key == "mac" else " · preview"
-                text = re.sub(r'(<p class="version">Version )[\d.]+' + tail + '</p>',
+                tail = "" if key == "mac" else " · portable ZIP"
+                text, count = re.subn(r'(<p class="version">Version )[\d.]+' + tail + '</p>',
                               rf'\g<1>{version}{tail}</p>', text)
+                if count != 1:
+                    raise ValueError(f"Expected one version label for {label}")
             path.write_text(text)
     allowed = current | {u.rsplit("/", 1)[0].replace("/download/", "/tag/") for u in current}
     for path in [*root.rglob("*.html"), root / "appcast.xml", root / "llms.txt", Path("README.md")]:
