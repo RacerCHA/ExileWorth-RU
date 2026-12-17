@@ -94,13 +94,15 @@ _The Trades screenshot shows a simulated whisper._
 
 ### Does ExileWorth support Path of Exile 2 on Mac and Windows?
 
-Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.41, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
+Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.42, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
 
 **Start with Steam** — In ExileWorth, open **Settings → Startup → Copy Steam launch option**. Paste it into **Steam → Properties → Launch Options** for each game. Replace any previous ExileWorth option and copy it again if you move the app. On Windows, extract the whole ZIP so ExileWorthSteam.exe stays beside ExileWorth.exe.
 
 On Mac and Windows, Home shows your Watchlist, play time and price checks. Choose **Standard** (5 minutes) or **Fast** (1 minute) for watchlist refreshes. Searches run one at a time, at least 30 seconds apart, and pause for trade limits. **Live Search** opens the matching official trade search in your browser. Sign in and activate live search if needed. Keep the tab open and set a maximum price there to filter cheaper offers. Your app target stays local.
 
-With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.27 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
+To open a pinned price check, press **Ctrl + Alt + E** on Windows or **Control + Option + E** on Mac. If Ctrl + Alt + E is already your Windows price check, use **Alt + Shift + E** to pin. Show or hide the last panel with **Ctrl + Shift + Space** on Windows or **Shift + Space** on Mac.
+
+Use **Find character** on Home to choose a character from recent local level-ups for your portrait. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.28 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
 
 ### Where do ExileWorth's item prices come from?
 

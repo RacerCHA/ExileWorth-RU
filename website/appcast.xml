@@ -6,15 +6,15 @@
     <description>Signed, notarized updates for ExileWorth on macOS. Sparkle reads this feed; Windows updates come from GitHub releases.</description>
     <language>en</language>
     <item>
-      <title>ExileWorth 0.1.27</title>
-      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.27-macos</link>
-      <pubDate>Thu, 17 Dec 2026 10:15:33 GMT</pubDate>
-      <sparkle:version>27</sparkle:version>
-      <sparkle:shortVersionString>0.1.27</sparkle:shortVersionString>
+      <title>ExileWorth 0.1.28</title>
+      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.28-macos</link>
+      <pubDate>Thu, 17 Dec 2026 10:42:42 GMT</pubDate>
+      <sparkle:version>28</sparkle:version>
+      <sparkle:shortVersionString>0.1.28</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.27-macos</sparkle:fullReleaseNotesLink>
-      <description><![CDATA[<p>Improved PoE 2 Expedition reward pricing on Mac.</p><ul><li>Runeshape comparisons use your selected league’s exchange prices even when the trade site limits requests for item icons.</li><li>Scans recognize more Saga names and flag corrected readings for verification. Missing quantities stay out of the ranking.</li><li>Reading a partial name alongside a complete Orb no longer suggests an extra Shard. If exchange prices are unavailable, the overlay keeps the reward names visible and tells you to retry.</li></ul>]]></description>
-      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.27-macos/ExileWorth-0.1.27-macOS.zip" length="25699432" type="application/octet-stream" sparkle:edSignature="9IpmVnLcps9x8s9aNh29qq3+Pe/12mSnMVwBonwIxGEwo2WE6lsWBsg8wrXZev6BgrqEpZN5rRYNWxwLlOg/CQ=="/>
+      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.28-macos</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>Pinned checks, Runeshape improvements and watchlist alerts</p><ul><li>Both platforms better preserve Perfect Chaos Orb stacks separately from ordinary Chaos Orbs. Missing quantities never enter the ranking.</li><li>Windows now opens pinned checks with Ctrl + Alt + E. If you already use that for regular checks, press Alt + Shift + E to pin. Ctrl + Shift + Space hides or restores the overlay. The pin button still works.</li><li>Windows recognizes more clipped Rune and Orb names and flags corrections. Ambiguous names and unknown stack sizes stay out of the ranking.</li><li>On Windows, Find character reads recent level-ups from the selected game’s local log for your Home portrait. You can clear the selection at any time.</li><li>On Mac, Trade site opens the matching search when a gem has the highest priced Runeshape offer.</li><li>Windows adds a shortcut to notification settings. Mac retries eligible watchlist alerts on a later check if notification permission was denied or the system rejected the request.</li></ul>]]></description>
+      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.28-macos/ExileWorth-0.1.28-macOS.zip" length="25702028" type="application/octet-stream" sparkle:edSignature="rsRmqme1e3ItdwGuAzYKI8exHXlcrrdUEMIupE3Vp4XwDJG7x0HrZxK98chKlOS8egl2nc+eP34EIrGeFxzZBw=="/>
     </item>
   </channel>
 </rss>
