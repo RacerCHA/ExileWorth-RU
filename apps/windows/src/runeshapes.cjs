@@ -374,7 +374,7 @@ async function scan(width, height, pixels) {
       pixels = pixels.subarray(from * width, to * width);
       height = to - from;
     }
-    for (const threshold of [0, 26, 32, 185, 210, -185, -12, 186, 193, 165]) {
+    for (const threshold of [0, 135, 26, 32, 185, 210, -185, -12, 186, 193, 165]) {
       // Leave time for the host to render partial matches on slower PCs.
       if (Date.now() - start > 15500) break;
       const scale = threshold < 0 ? 2 : 1;
@@ -431,6 +431,11 @@ async function scan(width, height, pixels) {
               mask[i] = 0;
           }
         }
+      // Keep the thin leading 1 on bright double-height currency rows.
+      // Only accept complete Orb stacks from this extra contrast pass.
+      if (threshold === 135)
+        for (let i = 0; i < pixels.length; i++)
+          mask[i] = Math.max(0, Math.min(255, (pixels[i] - 135) * 4));
       if (threshold === 0) mask.set(pixels);
       if (threshold === 165) {
         for (let i = 0; i < pixels.length; i++) mask[i] = pixels[i] > 165 ? 255 : 0;
@@ -438,6 +443,16 @@ async function scan(width, height, pixels) {
       api.SetImage(ptr, stride, height * scale, 1, stride);
       api.SetPageSegMode(11);
       const text = api.GetUTF8Text();
+      if (threshold === 135) {
+        for (const line of text.split('\n')) {
+          const orb =
+            /^([1-9]\d{0,3}|[Il])\s*[x×]\s*((?:Perfect|Greater|Lesser) (?:[a-z]+ Orb|Orb of [a-z]+)|Chaos Orb)[ |}]*$/i.exec(
+              line.trim(),
+            );
+          if (orb) candidates.add((Number(orb[1]) || 1) + 'x ' + orb[2]);
+        }
+        continue;
+      }
       heading ||= /shape combinations/i.test(text);
       const lines = text.split('\n');
       if (threshold === 0) titles.push(...lines);

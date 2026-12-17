@@ -80,7 +80,10 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
       }
       // A panel at the right edge can clip the final letter. Require one
       // market match and never infer a stack, tier or level from a prefix.
-      if (m && /^(?:rune of [a-z ]{3,}|[a-z]+ or)$/.test(key)) {
+      if (
+        m &&
+        /^(?:rune of [a-z ]{3,}|(?:(?:perfect|greater|lesser) )?[a-z]+ or)$/.test(key)
+      ) {
         const matches = names.filter((n) => n.startsWith(key));
         if (
           matches.length === 1 &&

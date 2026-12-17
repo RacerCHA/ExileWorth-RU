@@ -659,6 +659,20 @@ private enum RuneshapeCapture {
     }
   }
 
+  // A longer alternate read can still drop a complete tier or its quantity.
+  private static func preservesOrbStacks(_ rows: [String], in alternate: [String]) -> Bool {
+    func key(_ line: String) -> String {
+      line.lowercased().replacingOccurrences(of: "×", with: "x")
+        .replacingOccurrences(of: " ", with: "")
+        .replacingOccurrences(of: "^[il]x", with: "1x", options: .regularExpression)
+    }
+    let keys = Set(alternate.map(key))
+    return rows.map(key).allSatisfy {
+      $0.range(of: #"^[1-9]\d{0,3}x(?:perfect|greater|lesser)(?:[a-z]+orb|orbof[a-z]+)$"#,
+               options: .regularExpression) == nil || keys.contains($0)
+    }
+  }
+
   static func recognize(_ image: CGImage) throws -> [String] {
     // The accurate Vision model can fail to initialize while the game is running.
     // Retry the list independently of tooltips and other text. Fast Vision
@@ -686,12 +700,12 @@ private enum RuneshapeCapture {
           let bytes=ctx.data!.assumingMemoryBound(to:UInt8.self)
           for i in 0..<w*h { bytes[i]=UInt8(clamping:(Int(bytes[i])-100)*5) }
           if let mask = ctx.makeImage(), let labels = try? scan(mask,fast:true,columnOnly:true),
-             labels.count >= 2 && labels.count >= narrow.filter({ !$0.hasPrefix("#") }).count { return labels }
+             labels.count >= 2 && preservesOrbStacks(narrow, in: labels) && labels.count >= narrow.filter({ !$0.hasPrefix("#") }).count { return labels }
         }
       }
       let count = narrow.filter { !$0.hasPrefix("#") }.count
       // Do not combine alternate OCR spellings as separate offers.
-      if column.count >= 2 && column.count > count { return column }
+      if column.count >= 2 && column.count > count && preservesOrbStacks(narrow, in: column) { return column }
       if count >= 2 { return narrow }
     }
     if let quick = try? scan(image, fast: true), quick.filter({ !$0.hasPrefix("#") }).count >= 2 {
@@ -728,7 +742,7 @@ private enum RuneshapeCapture {
       // Vision sometimes separates the stack count from the name.
       // Never assume a quantity for these rows or standalone tooltip titles.
       if header, line != line.uppercased(),
-         line.range(of: #"^(?:[xX×]\s*)?(?:(?:Greater |Perfect |Lesser )?[A-Za-z]+ Rune|Rune of [A-Za-z]+|[A-Za-z]+(?:['’]s| s)? Saga(?: [Il])?)$"#, options: .regularExpression) != nil {
+         line.range(of: #"^(?:[xX×]\s*)?(?:(?:Greater |Perfect |Lesser )?[A-Za-z]+ Rune|Rune of [A-Za-z]+|(?:Perfect |Greater |Lesser )?(?:Chaos Orb|Exalted Orb|Orb of (?:Augmentation|Transmutation))|[A-Za-z]+(?:['’]s| s)? Saga(?: [Il])?)$"#, options: .regularExpression) != nil {
         return "?x " + line.replacingOccurrences(of: #"^[xX×]\s+"#, with: "", options: .regularExpression)
       }
       return nil

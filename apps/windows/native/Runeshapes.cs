@@ -86,7 +86,7 @@ internal static class Runeshapes
         if (repaired != key) return catalog.Contains(repaired) ? repaired : null;
         // Only recover one missing final letter or a single substitution
         // in a full Rune of ... name. Exact catalog entries always win.
-        if (Regex.IsMatch(key, @"^(?:rune of [a-z ]{3,}|[a-z]+ or)$"))
+        if (Regex.IsMatch(key, @"^(?:rune of [a-z ]{3,}|(?:(?:perfect|greater|lesser) )?[a-z]+ or)$"))
         {
             var prefix = catalog.Where(n => n.StartsWith(key, StringComparison.Ordinal)).Take(2).ToArray();
             if (prefix.Length == 1 && prefix[0].Length == key.Length + 1 &&
@@ -140,6 +140,11 @@ internal static class Runeshapes
             var canonical = exact ? key : Correct(key, catalog);
             if (canonical == null)
             {
+                if (key == "perfect chaos orb")
+                {
+                    offline.Add("Perfect Chaos Orb");
+                    continue;
+                }
                 if (rates.Count == 0)
                 {
                     // Preserve complete OCR labels for verification, never rank them.
@@ -236,6 +241,11 @@ internal static class Runeshapes
         {
             pending.Add("Exchange prices unavailable. Retry later.");
             pending.AddRange(offline.Select(n => $"{n} · unpriced (verify)"));
+            detected = Math.Max(detected, recognized.Length + offline.Count);
+        }
+        if (rates.Count > 0 && offline.Contains("Perfect Chaos Orb"))
+        {
+            pending.Add("Perfect Chaos Orb · no exchange price");
             detected = Math.Max(detected, recognized.Length + offline.Count);
         }
         int unseen = Math.Max(0, detected - recognized.Length - offline.Count);

@@ -32,6 +32,19 @@ internal static class Program
         if (ranked.Priced != 3 || ranked.Text.Split("★ BEST SEEN").Length != 3 ||
             ranked.Url != "skyfall" || !ranked.Partial || !ranked.Text.Contains("Partial scan"))
             throw new InvalidOperationException("Runeshape bundle, conversion or tie failed.");
+        var orbs = ExileWorth.Windows.Runeshapes.Rank(
+            ["?x Perfect Chaos Orb", "1x Perfect Chaos Or", "1x Perfect Chaos Orb", "3x Chaos Orb"],
+            [("Perfect Chaos Orb", 80), ("Chaos Orb", 7)], new(), true);
+        if (orbs.Priced != 2 || !orbs.Text.Contains("1× Perfect Chaos Orb  ·  80 ex") ||
+            !orbs.Text.Contains("3× Chaos Orb  ·  21 ex") || orbs.Partial)
+            throw new Exception("Perfect and ordinary Chaos Orb stacks must rank separately.");
+        var missingOrb = ExileWorth.Windows.Runeshapes.Rank(
+            ["1x Perfect Chaos Orb"], [("Chaos Orb", 7)], new(), true);
+        if (missingOrb.Priced != 0 || !missingOrb.Text.Contains("Perfect Chaos Orb · no exchange price"))
+            throw new Exception("Never substitute an ordinary orb price.");
+        var clippedOrb = ExileWorth.Windows.Runeshapes.Rank(
+            ["1x Perfect Chaos Or"], [("Perfect Chaos Orb", 80)], new(), true);
+        if (clippedOrb.Priced != 1 || !clippedOrb.Partial) throw new Exception("Mark clipped Orb for review.");
         var runePanel = ExileWorth.Windows.Runeshapes.Rank(
             ["?x Rune of Reach", "1x Lesser Ward Rune", "1x lesser ward rune", "1x Rune of Renown", "1x Rune of"],
             [("Rune of Reach", 35), ("Lesser Ward Rune", 24.84), ("Rune of Renown", 23.68)],

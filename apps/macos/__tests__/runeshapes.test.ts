@@ -249,3 +249,26 @@ it('retains the winning gem trade search across a cached rescan', async () => {
   }
   expect(search).toHaveBeenCalledTimes(1);
 });
+
+it('keeps Perfect Chaos Orb tiers and quantities separate across OCR passes', () => {
+  const rates = [
+    { name: 'Perfect Chaos Orb', rate: 80 },
+    { name: 'Chaos Orb', rate: 7 },
+  ];
+  const rows = scanExchange(
+    [
+      '?x Perfect Chaos Orb',
+      'Ix Perfect Chaos Or',
+      '1x Perfect Chaos Orb',
+      '3x Chaos Orb',
+    ],
+    rates,
+  );
+  expect(rows.map(({ label, total }) => [label, total])).toEqual([
+    ['1× Perfect Chaos Orb', 80],
+    ['3× Chaos Orb', 21],
+  ]);
+  expect(scanExchange(['1x Perfect Chaos Orb'], rates.slice(1))[0]?.total).toBeNull();
+  expect(scanExchange(['?x Perfect Chaos Orb'], rates)[0]?.total).toBeNull();
+  expect(scanExchange(['1x Perfect Chaos Or'], rates)[0]?.total).toBe(80);
+});
