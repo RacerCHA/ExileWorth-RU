@@ -26,6 +26,21 @@ export function displayAreas(areas: Record<string, number>) {
 
 export { duration } from './duration';
 
+export function fastWatchEnabled() {
+  const saved = Settings.get('ew.watchFast');
+  return saved === true || saved === 1;
+}
+
+export function setFastWatch(enabled: boolean) {
+  Settings.set({ 'ew.watchFast': enabled });
+}
+
+export function liveWatchLink(item: WatchItem, game: Game, league: string) {
+  const search =
+    tradeLink(item.resultUrl ?? '', game, league) ?? tradeLink(item.url, game, league);
+  return search ? search + '/live' : null;
+}
+
 export function readWatch(game: Game, league: string): WatchItem[] {
   try {
     const data = JSON.parse(Settings.get('ew.watch.' + game + '.' + league) ?? '[]');

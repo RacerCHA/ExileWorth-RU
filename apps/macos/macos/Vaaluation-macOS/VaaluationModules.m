@@ -78,6 +78,8 @@ RCT_EXTERN_METHOD(cancelCapture)
 
 @interface RCT_EXTERN_MODULE (VLOverlay, NSObject)
 
+RCT_EXTERN_METHOD(takeScan : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(setContentHeight : (nonnull NSNumber *)height)
 
 RCT_EXTERN_METHOD(hide)

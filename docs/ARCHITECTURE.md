@@ -62,7 +62,7 @@ Rules:
 ## Data flow for a price check
 
 ```
-Ctrl+D (Carbon hotkey, Swift)
+Ctrl+E (Carbon hotkey, Swift)
   → JS orchestrator (single in-flight check, debounced)
   → VLClipboard.triggerGameCopyAndRead()   ← one synthetic keystroke, one game action
   → item-parser.parse(text)                ← pure TS, discriminated unions

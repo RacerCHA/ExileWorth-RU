@@ -1,12 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.40</Version>
+    <Version>0.1.41</Version>
     <ApplicationIcon>ExileWorth.ico</ApplicationIcon>
     <AssemblyName>ExileWorth</AssemblyName>
     <!-- Controls are built in code; there is no designer to serialize properties for. -->
@@ -14,6 +15,8 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <EmbeddedResource Include="runeshapes.png" LogicalName="Release.runeshapes.png" />
+    <EmbeddedResource Include="../../macos/src/assets/changes.json" LogicalName="Release.changes.json" />
     <EmbeddedResource Include="../../macos/src/assets/classes/*.png" LogicalName="HomeArt.%(Filename).png" />
   </ItemGroup>
 </Project>

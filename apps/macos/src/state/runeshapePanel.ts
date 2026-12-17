@@ -1,0 +1,319 @@
+import type { TradeClient } from '@vaaluation/trade-client';
+import gems from '../../../windows/src/runeshape-gems.json';
+import { compareRewards } from './runeshapes';
+
+type Market = { name: string; rate: number }[];
+type Ask = { amount: number; currency: string };
+type Gem = { label: string; name: string; level?: number };
+type Row = { label: string; total: number | null; note: string };
+export type Panel = {
+  rows: Row[];
+  status: string;
+  summary?: string;
+  partial?: boolean;
+  complete: boolean;
+};
+const units: Record<string, string> = {
+  regal: 'Regal Orb',
+  chaos: 'Chaos Orb',
+  divine: 'Divine Orb',
+  alch: 'Orb of Alchemy',
+  mirror: 'Mirror of Kalandra',
+  vaal: 'Vaal Orb',
+  annul: 'Orb of Annulment',
+  chance: 'Orb of Chance',
+};
+const cache = new Map<string, { until: number; ask: Ask | null }>();
+
+export function gemRow(line: string): Gem | null {
+  const m = /^(Support|Skill(?: Level ([1-9]|1\d|20))?):\s*(.+)$/i.exec(line.trim());
+  if (!m) return null;
+  const support = m[1]!.toLowerCase() === 'support';
+  const names = support ? gems.supports : gems.skills;
+  const key = m[3]!.toLowerCase();
+  let name = names.find((n) => n.toLowerCase() === key);
+  if (!name && key.length >= 8) {
+    const matches = names.filter(
+      (n) => n.length === key.length && oneEdit(n.toLowerCase(), key),
+    );
+    if (matches.length === 1) name = matches[0];
+  }
+  if (!name) return null;
+  if (support) return { name, label: name };
+  if (m[2]) return { name, level: Number(m[2]), label: 'L' + m[2] + ' · ' + name };
+  return { name, label: name + ' (any level)' };
+}
+
+function oneEdit(a: string, b: string): boolean {
+  if (a.length > b.length) return oneEdit(b, a);
+  if (b.length - a.length > 1) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + Number(a.length === b.length)) === b.slice(i + 1);
+}
+
+const shape = /^(greater |lesser |perfect |)([a-z]{4,})( rune|'s saga)$/;
+const normalize = (line: string) =>
+  line.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ');
+
+// Keep OCR recovery separate from manual price checks. Only complete,
+// uniquely correctable names with a known quantity can enter the ranking.
+export function scanExchange(lines: string[], rates: Market): Row[] {
+  const catalog = new Set(rates.map((r) => normalize(r.name)));
+  const names = Array.from(catalog);
+  const rows = new Map<string, Row>();
+  const confirmed = new Set<string>();
+  const hints = new Set<string>();
+  const clipped: string[] = [];
+  for (const line of lines) {
+    const m = /^([1-9]\d{0,3}|[Il?])\s*[xX×]\s*(.+)$/.exec(line);
+    const key = normalize(m?.[2] ?? line);
+    let name = key;
+    if (!catalog.has(key)) {
+      // A panel at the right edge can clip the final letter. Require one
+      // market match and never infer a stack, tier or level from a prefix.
+      if (m && /^(?:rune of [a-z ]{3,}|[a-z]+ or)$/.test(key)) {
+        const matches = names.filter((n) => n.startsWith(key));
+        if (
+          matches.length === 1 &&
+          matches[0]!.length === key.length + 1 &&
+          (key.startsWith('rune of ') || matches[0]!.endsWith(' orb'))
+        )
+          name = matches[0]!;
+      }
+      // Vision often confuses i and t. Only repair a single substituted
+      // character in a long Rune of … name with one possible market match.
+      if (m && /^rune of [a-z ]{6,}$/.test(key) && name === key) {
+        const candidates = names.filter(
+          (n) => n.startsWith('rune of ') && n.length === key.length && oneEdit(n, key),
+        );
+        if (candidates.length === 1) name = candidates[0]!;
+      }
+      const parts = shape.exec(key);
+      if (parts) {
+        const candidates = names.filter((n) => {
+          const other = shape.exec(n);
+          return (
+            other &&
+            other[1] === parts[1] &&
+            other[3] === parts[3] &&
+            oneEdit(parts[2]!, other[2]!)
+          );
+        });
+        if (candidates.length === 1) name = candidates[0]!;
+      }
+    }
+    if (!catalog.has(name)) {
+      rows.set(line, {
+        label: line,
+        total: null,
+        note: rates.length ? 'Name unverified' : 'No exchange data',
+      });
+      if (m) clipped.push(key);
+      continue;
+    }
+    if (m?.[1] === '?') {
+      hints.add(name);
+      continue;
+    }
+    const reward = compareRewards((m ? m[1] + 'x ' : '') + name, rates)[0]!;
+    const corrected = name !== key;
+    if (!corrected || !rows.has(reward.label))
+      rows.set(reward.label, {
+        ...reward,
+        note: reward.total === null ? 'Unpriced' : corrected ? 'total · verify' : 'total',
+      });
+    confirmed.add(name);
+  }
+  const sagas = [...confirmed].filter((n) => n.endsWith("'s saga")).length;
+  for (const key of clipped) {
+    if (sagas >= 2 && /^[a-z]{5,}('s)?$/.test(key)) {
+      const saga = key.replace(/'s$/, '') + "'s saga";
+      if (catalog.has(saga)) hints.add(saga);
+    }
+    let matches = names.filter((n) => n.startsWith(key));
+    if (/^(greater|lesser|perfect) [a-z]{3,}$/.test(key)) {
+      if (!matches.length && key.split(' ')[1]!.length >= 6)
+        matches = names.filter((n) => n.startsWith(key.slice(0, -1)));
+      if (matches.length === 1 && matches[0]!.endsWith(' rune')) hints.add(matches[0]!);
+    } else if (
+      /^[a-z]{8,}$/.test(key) &&
+      matches.length === 2 &&
+      matches[0]!.split(' ')[0] === matches[1]!.split(' ')[0]
+    ) {
+      matches.forEach((n) => hints.add(n));
+    }
+  }
+  for (const hint of hints) {
+    if (confirmed.has(hint)) continue;
+    const reward = compareRewards(hint, rates)[0]!;
+    if (reward.each)
+      rows.set('?' + hint, {
+        label: 'Possible · ' + reward.label.replace(/^1× /, ''),
+        total: null,
+        note: Number(reward.each.toPrecision(4)) + ' ex each',
+      });
+  }
+  return [...rows.values()];
+}
+
+export async function scanPrices(
+  lines: string[],
+  league: string,
+  client: Pick<TradeClient, 'search' | 'fetchListings'>,
+  loadRates: () => Promise<Market>,
+  update: (panel: Panel) => void,
+  cancelled: () => boolean,
+) {
+  const queue = new Map<string, Gem>();
+  const plain: string[] = [];
+  let missed = 0;
+  let detected = 0;
+  const scans = lines.find((line) => line.startsWith('#scans='))?.slice(7);
+  const retry = lines.includes('#retry');
+  for (const line of new Set(lines)) {
+    if (line.startsWith('#scans=') || line === '#retry') continue;
+    if (/^#visible=\d{1,2}$/.test(line)) {
+      detected = Number(line.slice(9));
+      continue;
+    }
+    const gem = gemRow(line);
+    if (gem) queue.set(gem.label, gem);
+    else if (/^(skill|support)\b/i.test(line)) {
+      // A second OCR pass can return the cropped beginning of the same label.
+      const prefix = line.toLowerCase().trim();
+      if (
+        !lines.some(
+          (other) =>
+            other.length > line.length &&
+            other.toLowerCase().startsWith(prefix) &&
+            gemRow(other),
+        )
+      )
+        missed++;
+    } else plain.push(line);
+  }
+  if (cancelled()) return;
+  update({
+    rows: [],
+    status: 'Loading exchange prices…',
+    complete: false,
+    partial: false,
+  });
+  const rates = await loadRates().catch(() => []);
+  if (cancelled()) return;
+  const rows = scanExchange(plain, rates);
+  const uncertain = rows.some((r) => r.total === null || r.note.includes('verify'));
+  const waiting = new Map<string, Row>();
+  for (const label of queue.keys()) {
+    const row = { label, total: null, note: 'Checking…' };
+    waiting.set(label, row);
+    rows.push(row);
+  }
+  const show = (status: string, complete = false) => {
+    if (cancelled()) return;
+    const counted = rows.filter((r) => !r.label.startsWith('Possible · '));
+    const priced = counted.filter((r) => r.total !== null).length;
+    const seen = Math.max(detected, counted.length + missed);
+    const unread =
+      seen - counted.length + counted.filter((r) => r.note === 'Name unverified').length;
+    const unavailable = counted.filter(
+      (r) => r.total === null && !['Name unverified', 'Checking…'].includes(r.note),
+    ).length;
+    update({
+      summary: !complete
+        ? 'Checking reward prices…'
+        : [
+            retry ? 'No new rows read · earlier offers' : scans ? scans + ' scans' : '',
+            priced + '/' + seen + ' detected rewards priced',
+            unread ? unread + ' unread or uncertain' : '',
+            unavailable ? unavailable + ' without comparable price' : '',
+          ]
+            .filter(Boolean)
+            .join(' · '),
+      rows: rows
+        .filter((r) => complete || r.total !== null)
+        .map((r) => ({ ...r }))
+        .sort((a, b) => (b.total ?? -1) - (a.total ?? -1)),
+      status,
+      complete,
+      partial:
+        complete && (unread > 0 || uncertain || rows.some((r) => r.total === null)),
+    });
+  };
+  let stopped = false;
+  for (const gem of queue.values()) {
+    if (cancelled()) return;
+    const row = waiting.get(gem.label)!;
+    const key = JSON.stringify([league, gem.label]);
+    const cached = cache.get(key);
+    let ask = cached && cached.until > Date.now() ? cached.ask : undefined;
+    for (let attempt = 0; ask === undefined && attempt < 2 && !stopped; attempt++) {
+      if (cancelled()) return;
+      show('Checking ' + gem.name + '…');
+      try {
+        const q = await client.search(league, {
+          query: {
+            status: { option: 'available' },
+            type: gem.name,
+            stats: [],
+            ...(gem.level
+              ? {
+                  filters: {
+                    misc_filters: {
+                      filters: { gem_level: { min: gem.level, max: gem.level } },
+                    },
+                  },
+                }
+              : {}),
+          },
+          sort: { price: 'asc' },
+        });
+        if (cancelled()) return;
+        const listings = await client.fetchListings(q.result.slice(0, 10), q.id);
+        if (cancelled()) return;
+        const first = listings
+          .map((entry) => entry.listing.price)
+          .find((price) => price && price.amount > 0);
+        ask = first ? { amount: first.amount, currency: first.currency } : null;
+        cache.set(key, { ask, until: Date.now() + 120000 });
+        if (cache.size > 100) cache.delete(cache.keys().next().value!);
+      } catch (error) {
+        const e = error as { code?: string; retryAfterMs?: number };
+        if (e?.code !== 'rate_limited') break;
+        const ms = e.retryAfterMs;
+        if (attempt || !ms || ms < 0 || ms > 30000) {
+          stopped = true;
+          break;
+        }
+        show('Trade cooldown · retrying in ' + Math.ceil(ms / 1000) + 's');
+        await new Promise<void>((resolve) => setTimeout(resolve, ms + 250));
+      }
+    }
+    if (!ask) {
+      row.note = ask === null ? 'No asks' : 'Unavailable';
+      continue;
+    }
+    const unit = units[ask.currency];
+    const rate =
+      ask.currency === 'exalted'
+        ? 1
+        : unit
+          ? compareRewards(unit, rates)[0]?.total
+          : null;
+    row.total = rate ? rate * ask.amount : null;
+    row.note = row.total ? 'ask' : ask.amount + ' ' + ask.currency + ' · unranked';
+  }
+  show(
+    stopped
+      ? 'Trade cooldown · partial results'
+      : missed ||
+          detected > rows.filter((r) => !r.label.startsWith('Possible · ')).length ||
+          rows.some((r) => r.total === null)
+        ? 'Partial scan · verify names and counts. Possible matches are unranked.'
+        : uncertain
+          ? 'Check corrected names before choosing.'
+          : 'Best among priced offers · any level is an estimate',
+    true,
+  );
+}

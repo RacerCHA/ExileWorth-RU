@@ -57,6 +57,19 @@ internal sealed class MarketPage : UserControl
     private readonly List<(FlatButton Button, string Period)> periodButtons = [];
     private readonly CategoryList categories = new() { Dock = DockStyle.Fill };
     private readonly TextField search = new("Search items…") { Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 10) };
+    private readonly FlatButton compare = new(ButtonKind.Secondary, "Runeshapes") { Dock = DockStyle.Right };
+    private readonly TextBox offers = new() {
+        Multiline = true, Dock = DockStyle.Top, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle,
+        BackColor = WindowTheme.Sunken, ForeColor = WindowTheme.Foreground, Font = WindowTheme.Sans(10f),
+        PlaceholderText = "6x Arcanist’s Etcher\r\n1x Greater Resolve Rune"
+    };
+    private readonly TextBox ranking = new() {
+        Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
+        BorderStyle = BorderStyle.None, BackColor = WindowTheme.Sunken, ForeColor = WindowTheme.Foreground,
+        Font = WindowTheme.Sans(10f)
+    };
+    private readonly Panel rewards = new() { Dock = DockStyle.Fill, Visible = false };
+    private bool comparing;
     private readonly MarketTable table = new() { Dock = DockStyle.Fill };
     private readonly MarketDetail detail;
     private readonly Panel body = new() { Dock = DockStyle.Fill, Margin = Padding.Empty };
@@ -129,7 +142,22 @@ internal sealed class MarketPage : UserControl
         categoryCard.Controls.Add(categories);
         var tableCard = new Card { Dock = DockStyle.Fill, Padding = new Padding(S(14), S(12), S(8), S(8)), Margin = Padding.Empty };
         tableCard.Controls.Add(table);
-        tableCard.Controls.Add(search);
+        var tools = new Panel { Dock = DockStyle.Top, Height = S(40) };
+        search.Dock = DockStyle.Fill;
+        tools.Controls.Add(search);
+        tools.Controls.Add(compare);
+        offers.Height = S(100);
+        var help = Ui.Label("One reward per line, e.g. 6x Arcanist’s Etcher. Highest estimated total first (24h, ex).",
+            WindowTheme.Sans(9f), WindowTheme.Muted, wrap: true);
+        help.Dock = DockStyle.Top;
+        help.Padding = new Padding(0, S(6), 0, S(8));
+        rewards.Controls.Add(ranking);
+        rewards.Controls.Add(help);
+        rewards.Controls.Add(offers);
+        tableCard.Controls.Add(rewards);
+        tableCard.Controls.Add(tools);
+        compare.Click += (_, _) => SetComparing(!comparing);
+        offers.TextChanged += (_, _) => RankOffers();
         list.Controls.Add(categoryCard, 0, 0);
         list.Controls.Add(tableCard, 1, 0);
         listView = list;
@@ -144,6 +172,7 @@ internal sealed class MarketPage : UserControl
 
         categories.Chosen += id =>
         {
+            SetComparing(false);
             category = id;
             ApplyFilter();
         };
@@ -181,6 +210,8 @@ internal sealed class MarketPage : UserControl
         loadedGame = null;
         loadedLeague = null;
         category = "All";
+        offers.Clear();
+        SetComparing(false);
         search.Input.Text = "";
         ShowList();
         SetUnit("auto", "Auto");
@@ -194,6 +225,7 @@ internal sealed class MarketPage : UserControl
 
     private void ShowGame()
     {
+        compare.Visible = game() == "poe2";
         string name = DesktopPreferences.GameName(game());
         title.Text = $"Currency · {name}";
         string unitName = game() == "poe2" ? "Exalted Orbs" : "Chaos Orbs";
@@ -257,8 +289,27 @@ internal sealed class MarketPage : UserControl
         return rates;
     }
 
+    private void SetComparing(bool active)
+    {
+        comparing = active;
+        compare.Text = active ? "Back to prices" : "Runeshapes";
+        search.Visible = table.Visible = !active;
+        rewards.Visible = active;
+        if (active) { RankOffers(); offers.Focus(); }
+    }
+
+    private void RankOffers()
+    {
+        if (!comparing) return;
+        ranking.Text = data is { GameId: "poe2" } snapshot
+            ? Runeshapes.Compare(offers.Text, snapshot.Rows.Select(r => (r.Name, r.Chaos))
+                .Append((snapshot.BaseLabel, 1d)))
+            : "Waiting for exchange data…";
+    }
+
     private void ApplyFilter()
     {
+        RankOffers();
         if (data is null) return;
         string query = search.Input.Text.Trim();
         var rows = data.Rows.Where(row =>

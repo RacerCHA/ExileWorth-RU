@@ -1,0 +1,172 @@
+import React, { useState } from 'react';
+import {
+  Image,
+  Pressable,
+  ScrollView,
+  Settings,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import type { HotkeyConfig } from '@vaaluation/shared-types';
+import { formatCombo } from '../state/formatCombo';
+import notes from '../assets/changes.json';
+import screenshot from '../assets/runeshapes.png';
+
+const dismissed = 'ew.release.dismissed';
+const seen = 'ew.release.seen';
+
+export function useReleaseNews() {
+  const [unread, setUnread] = useState(() => Settings.get(seen) !== notes.id);
+  const [preview, setPreview] = useState(() => Settings.get(dismissed) !== notes.id);
+  return {
+    unread,
+    preview,
+    read: () => {
+      Settings.set({ [seen]: notes.id });
+      setUnread(false);
+    },
+    dismiss: () => {
+      Settings.set({ [dismissed]: notes.id });
+      setPreview(false);
+    },
+  };
+}
+
+export function ReleaseCard({
+  open,
+  dismiss,
+}: {
+  open: () => void;
+  dismiss: () => void;
+}) {
+  return (
+    <View style={s.card}>
+      <Pressable accessibilityLabel="View Runeshape guide" onPress={open}>
+        <Image source={screenshot} resizeMode="cover" style={s.thumb} />
+      </Pressable>
+      <View style={s.flex}>
+        <Text style={s.kicker}>✧ WHAT’S NEW</Text>
+        <Text style={s.heading}>{notes.title}</Text>
+        <Text style={s.body}>{notes.summary}</Text>
+      </View>
+      <Pressable style={s.button} onPress={open}>
+        <Text style={s.action}>What’s new →</Text>
+      </Pressable>
+      <Pressable
+        accessibilityLabel="Dismiss announcement"
+        style={s.close}
+        onPress={dismiss}
+      >
+        <Text style={s.body}>✕</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
+  const [zoom, setZoom] = useState(false);
+  return (
+    <ScrollView contentContainerStyle={s.page}>
+      <Text style={s.title}>What’s New</Text>
+      <Text style={s.kicker}>PATH OF EXILE 2 / MAC</Text>
+      <Text style={s.heading}>{notes.title}</Text>
+      <Text style={s.body}>{notes.summary}</Text>
+      <View style={s.history}>
+        <Text style={s.kicker}>MAC SETUP</Text>
+        <Text style={s.heading}>
+          Price check · {formatCombo(hotkeys.priceCheck)}
+          {'\u3000'} Pin on open · {formatCombo(hotkeys.priceCheckPersistent)}
+        </Text>
+        <Text style={s.body}>
+          The default is Control + E (⌃E). Change either shortcut in Settings → Keyboard
+          Shortcuts.
+        </Text>
+        <Text style={s.body}>
+          Open System Settings → Privacy &amp; Security. Enable the copy you use
+          (ExileWorth or ExileWorth TEST) in both places, then quit and reopen it.
+        </Text>
+        <Text style={s.body}>
+          1. Accessibility (Device Control and Data Access on some Macs) lets ExileWorth
+          copy the hovered item.
+        </Text>
+        <Text style={s.body}>
+          2. Screen &amp; System Audio Recording (formerly Screen Recording) lets it read
+          visible rewards. No audio is needed.
+        </Text>
+        <Text style={s.body}>{notes.display}</Text>
+      </View>
+      <View style={s.history}>
+        <Text style={s.heading}>Scan and pin offers</Text>
+        {notes.steps.map((step, i) => (
+          <Text key={step} style={s.body}>
+            {i + 1}. {step}
+          </Text>
+        ))}
+      </View>
+      <View style={s.history}>
+        <Text style={s.heading}>Reading the results</Text>
+        <Text style={s.body}>{notes.pricing}</Text>
+        <Text style={s.body}>{notes.partial}</Text>
+      </View>
+      <View style={s.history}>
+        <Text style={s.heading}>Runeshape improvements</Text>
+        {notes.changes.map((change) => (
+          <Text key={change} style={s.body}>
+            • {change}
+          </Text>
+        ))}
+      </View>
+      <Pressable
+        onPress={() => setZoom(!zoom)}
+        accessibilityLabel="Toggle screenshot size"
+      >
+        <Image
+          source={screenshot}
+          resizeMode="contain"
+          style={[s.image, zoom && s.zoom]}
+        />
+        <Text style={s.link}>{zoom ? 'Show smaller image' : 'Enlarge screenshot ↗'}</Text>
+      </Pressable>
+    </ScrollView>
+  );
+}
+
+const s = StyleSheet.create({
+  card: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 12,
+    borderRadius: 12,
+    borderColor: '#80343d',
+    borderWidth: 1,
+    backgroundColor: '#28171c',
+    marginVertical: 7,
+  },
+  thumb: { width: 145, height: 88, borderRadius: 7 },
+  flex: { flex: 1, gap: 4 },
+  kicker: { color: '#ffadb4', fontSize: 11, fontWeight: '600', letterSpacing: 1 },
+  heading: { fontSize: 17, fontWeight: '700', color: '#fff7f2' },
+  body: { fontSize: 13, lineHeight: 19, color: '#d8ccc9' },
+  button: {
+    backgroundColor: '#ab1d31',
+    paddingHorizontal: 13,
+    paddingVertical: 9,
+    borderRadius: 7,
+  },
+  action: { fontWeight: '600', color: '#fff' },
+  close: { alignSelf: 'flex-start', padding: 3 },
+  page: { padding: 24, gap: 13 },
+  title: { fontSize: 25, fontWeight: '700', color: '#fff' },
+  image: {
+    width: '100%',
+    aspectRatio: 1702 / 1244,
+    maxHeight: 300,
+    backgroundColor: '#191516',
+    borderRadius: 10,
+  },
+  zoom: { maxHeight: 1400 },
+  link: { color: '#ffadb4', marginTop: 6 },
+  history: { padding: 14, borderRadius: 9, backgroundColor: '#1e191b', gap: 6 },
+});

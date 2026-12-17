@@ -34,6 +34,19 @@ try {
     target: 'node22',
     outfile: 'apps/windows/dist/worker.cjs',
   });
+  await build({
+    absWorkingDir: root,
+    entryPoints: ['apps/windows/src/runeshapes.cjs'],
+    bundle: true,
+    platform: 'node',
+    target: 'node22',
+    loader: { '.gz': 'binary' },
+    outfile: join(bundle, 'runeshapes.cjs'),
+  });
+  await copyFile(
+    join(root, 'node_modules/tesseract.js-core/LICENSE'),
+    join(bundle, 'TESSERACT-LICENSE.txt'),
+  );
   for (const project of ['steam/SteamLauncher', 'native/Vaaluation.Windows']) {
     run('dotnet', [
       'publish',

@@ -1,0 +1,177 @@
+import { scanExchange, scanPrices, type Panel } from '../src/state/runeshapePanel';
+import { compareRewards } from '../src/state/runeshapes';
+
+const market = [
+  { name: "Arcanist's Etcher", rate: 0.78 },
+  { name: 'Greater Resolve Rune', rate: 2.51 },
+  { name: 'Resolve Rune', rate: 2.63 },
+  { name: 'Greater Storm Rune', rate: 1.69 },
+];
+
+it('orders whole offers while keeping exact rune tiers and quantities separate', () => {
+  const ranked = compareRewards(
+    'Ix Greater Resolve Rune; 6× Arcanist’s Etcher\r\n4x Arcanist’s Etcher\nResolve Rune\n1x greater storm rune',
+    market,
+  );
+  expect(ranked.map((r) => r.label)).toEqual([
+    "6× Arcanist's Etcher",
+    "4× Arcanist's Etcher",
+    '1× Resolve Rune',
+    '1× Greater Resolve Rune',
+    '1× Greater Storm Rune',
+  ]);
+  expect(ranked[0]?.total).toBeCloseTo(4.68);
+});
+it('does not quote partial names, invalid quantities, duplicates or unavailable rates', () => {
+  const ranked = compareRewards(
+    'Resolve; 0x Resolve Rune; Perfect Resolve Rune; Resolve Rune; Blank',
+    [...market, { name: 'Resolve Rune', rate: 5 }, { name: 'Blank', rate: 0 }],
+  );
+  expect(ranked).toHaveLength(5);
+  expect(ranked.every((r) => r.total === null)).toBe(true);
+});
+
+it('repairs only unique complete names within tier and keeps different stack totals', () => {
+  const rates = [
+    { name: 'Iron Rune', rate: 10 },
+    { name: 'Greater Iron Rune', rate: 5 },
+    { name: "Uhtred's Saga", rate: 40 },
+  ];
+  const rows = scanExchange(
+    [
+      '1x Tron Rune',
+      '2x Iron Rune',
+      '1x Greater Tron Rune',
+      '1x Uhtrd’s Saga',
+      '1x Lesser Tron Rune',
+    ],
+    rates,
+  );
+  expect(rows.map((r) => r.total)).toEqual([10, 20, 5, 40, null]);
+  expect(rows[0]?.note).toContain('verify');
+  expect(
+    scanExchange(['1x Tron Rune'], [...rates, { name: 'Trod Rune', rate: 6 }])[0]?.total,
+  ).toBeNull();
+});
+it('keeps uncertain counts and cropped names out of the ranking', () => {
+  const rows = scanExchange(
+    ['?x Resolve Rune', '3x Greater Resolv', '3x Artifice'],
+    [
+      ...market,
+      { name: "Artificer's Orb", rate: 5 },
+      { name: "Artificer's Shard", rate: 7 },
+    ],
+  );
+  expect(rows.every((r) => r.total === null)).toBe(true);
+  expect(rows.filter((r) => r.note.endsWith('ex each'))).toHaveLength(4);
+});
+
+it('counts unseen rows separately from missing asks and excludes speculative unit prices', async () => {
+  const panels: Panel[] = [];
+  await scanPrices(
+    ['#visible=4', '1x Resolve Rune', '1x Greater Resolv', 'Support: Healing Runes'],
+    'test',
+    {
+      search: jest.fn().mockResolvedValue({ id: 'test', result: [] }),
+      fetchListings: jest.fn().mockResolvedValue([]),
+    },
+    async () => market,
+    (p) => panels.push(p),
+    () => false,
+  );
+  const panel = panels[panels.length - 1]!;
+  expect(panel.summary).toContain('1/4 detected rewards priced');
+  expect(panel.summary).toContain('2 unread or uncertain');
+  expect(panel.summary).toContain('1 without comparable price');
+  expect(panel.partial).toBe(true);
+  expect(panel.rows[0]?.label).toBe('1× Resolve Rune');
+});
+
+it('keeps both Orb stacks and every rune tier in a mixed panel', () => {
+  const rates = [
+    { name: "Artificer's Orb", rate: 1.25 },
+    ...['Robust', 'Resolve', 'Adept'].flatMap((r, i) => [
+      { name: r + ' Rune', rate: 2 + i },
+      { name: 'Greater ' + r + ' Rune', rate: 5 + i },
+    ]),
+  ];
+  const rows = scanExchange(
+    [
+      '3x Artificer’s Orb',
+      '2x Artificer’s Orb',
+      ...rates.slice(1).map((r) => '1x ' + r.name),
+    ],
+    rates,
+  );
+  expect(rows.map((r) => r.total)).toEqual([3.75, 2.5, 2, 5, 3, 6, 4, 7]);
+  expect(
+    scanExchange(['?x Greater Adept Rune'], rates).every((r) => r.total === null),
+  ).toBe(true);
+});
+
+it('waits for exchange and gem checks before reporting empty results', async () => {
+  const panels: Panel[] = [];
+  let release!: (rates: typeof market) => void;
+  const rates = new Promise<typeof market>((resolve) => {
+    release = resolve;
+  });
+  const done = scanPrices(
+    ['#visible=3', '1x Resolve Rune', 'Support: Healing Runes'],
+    'delayed',
+    {
+      search: jest.fn().mockResolvedValue({ id: 'empty', result: [] }),
+      fetchListings: jest.fn().mockResolvedValue([]),
+    },
+    () => rates,
+    (p) => panels.push(p),
+    () => false,
+  );
+  expect(panels[0]?.status).toContain('Loading exchange prices');
+  release(market);
+  await done;
+  expect(panels[1]?.rows[0]?.label).toBe('1× Resolve Rune');
+  for (const panel of panels.slice(0, -1)) {
+    expect(panel.partial).toBe(false);
+    expect(JSON.stringify(panel)).not.toMatch(
+      /no asks|unavailable|partial scan|unread|without comparable|0\//i,
+    );
+  }
+  expect(panels[panels.length - 1]?.rows.some((r) => r.note === 'No asks')).toBe(true);
+});
+
+it('checks clipped Retina panel names without guessing quantities or ambiguous orbs', () => {
+  const rates = ['Rune of the Hunt', 'Regal Orb', 'Regal Orb Shard'].map((name) => ({
+    name,
+    rate: 2,
+  }));
+  const rows = scanExchange(['Ix Rune of the Hun', '3x Regal Or'], rates);
+  expect(rows[0]).toMatchObject({ total: 2, note: 'total · verify' });
+  expect(rows[1]?.total).toBeNull();
+  expect(scanExchange(['3x Regal Or'], rates.slice(0, 2))[0]?.total).toBe(6);
+});
+
+it('corrects one unique Rune of typo and keeps the exact count and Flux level', () => {
+  const rates = [
+    'Rune of Accumulation',
+    'Rune of Liberation',
+    'Rune of the Hunt',
+    'Thaumaturgic Flux (Level 17)',
+    'Regal Orb',
+  ].map((name) => ({ name, rate: 2 }));
+  const rows = scanExchange(
+    [
+      'Ix Rune of Accumulaiion',
+      ...rates.slice(1, 4).map((r) => '1x ' + r.name),
+      '3x Regal Orb',
+    ],
+    rates,
+  );
+  expect(rows.map((r) => r.total)).toEqual([2, 2, 2, 2, 6]);
+  expect(rows[0]?.label).toBe('1× Rune of Accumulation');
+  expect(
+    scanExchange(
+      ['Ix Rune of Accumulaiion'],
+      [...rates, { name: 'Rune of Accumulasion', rate: 4 }],
+    )[0]?.total,
+  ).toBeNull();
+});

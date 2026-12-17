@@ -56,7 +56,7 @@ internal sealed class HomePage : Panel
     }
 
     public HomePage(Worker worker, Func<string, Task> select, ContextMenuStrip menu,
-        Func<bool> available, Action<string, string> notify)
+        Func<bool> available, Action<string, string> notify, Card announcement)
     {
         this.worker = worker;
         this.available = available;
@@ -71,6 +71,7 @@ internal sealed class HomePage : Panel
         poe2.Click += async (_, _) => await select("poe2");
         leagueButton.Click += (_, _) => menu.Show(leagueButton, new Point(0, leagueButton.Height));
         banner = stack.Add(new HomeBanner(data, Save));
+        stack.Add(announcement);
         string[] labels = ["Time played", "Price checks", "Areas visited"];
         string[] icons = ["◷", "◇", "⌖"];
         for (int i = 0; i < labels.Length; i++)
@@ -86,7 +87,24 @@ internal sealed class HomePage : Panel
         stack.Add(Section("Today’s activity", date, ready, stats));
         add.Click += (_, _) => Edit(null);
         rows.Dock = maps.Dock = DockStyle.Top;
-        watchCard = Section("Watchlist", add, message, rows);
+        var standard = new FlatButton(ButtonKind.Chip, "Standard · 5 min");
+        var fast = new FlatButton(ButtonKind.Chip, "Fast · 1 min");
+        var pacing = Detail("Checks one search at a time. Busy leagues and rate limits may delay updates.");
+        void ShowMode()
+        {
+            standard.Selected = !data.FastWatch;
+            fast.Selected = pacing.Visible = data.FastWatch;
+        }
+        void SetMode(bool enabled)
+        {
+            data.FastWatch = enabled;
+            ShowMode();
+            Save();
+        }
+        standard.Click += (_, _) => SetMode(false);
+        fast.Click += (_, _) => SetMode(true);
+        ShowMode();
+        watchCard = Section("Watchlist", add, Pair(Detail("Auto-refresh"), Ui.Row(standard, fast)), pacing, message, rows);
         message.Visible = false;
         message.TextChanged += (_, _) => message.Visible = message.Text.Length > 0;
         areaCard = Section("Time by map", mapTime, maps, Pair(areaTotal, otherTotal));
@@ -193,7 +211,8 @@ internal sealed class HomePage : Panel
         if (Visible && Parent != null) UpdateStats();
         if (pending || editing || league == null || Now < next || !available()) return;
         long Last(WatchItem i) => Math.Max(i.Checked, attempts.GetValueOrDefault(i.Url));
-        var due = items.Where(i => Now - Last(i) >= 300000).MinBy(Last);
+        long now = Now;
+        var due = items.Where(i => WatchTiming.Due(now, Last(i), data.FastWatch)).MinBy(Last);
         if (due != null) _ = RefreshItem(due, true);
     }
 
@@ -218,7 +237,7 @@ internal sealed class HomePage : Panel
         stats.Visible = hasActivity;
         metrics[0].Text = Time(time);
         metrics[1].Text = day.Checks.ToString();
-        foreach (var label in ages) label.Text = Age((long)label.Tag!);
+        foreach (var label in ages) label.Text = Age((WatchItem)label.Tag!);
         var visits = day.Areas.Where(pair => IsVisit(pair.Key)).ToArray();
         metrics[2].Text = visits.Length.ToString();
         double namedTime = visits.Sum(pair => pair.Value);
@@ -293,7 +312,9 @@ internal sealed class HomePage : Panel
     {
         foreach (var picture in pictures) picture.Image = CurrencyIcons.GetUrl(picture.Tag as string);
     }
-    private static string Age(long stamp) => Now - stamp < 60000 ? "Checked just now" : $"Checked {Time((Now - stamp) / 1000)} ago";
+    private static string Age(WatchItem item) =>
+        WatchTiming.AutoLabel(item.Checked, item.AutoChecked) ??
+        (Now - item.Checked < 60000 ? "Checked just now" : $"Checked {Time((Now - item.Checked) / 1000)} ago");
 
     private static void AddSellers(FlatButton button, Func<string, Task> change)
     {
@@ -340,8 +361,8 @@ internal sealed class HomePage : Panel
             name.Click += (_, _) => Open(item.ResultUrl ?? item.Url);
             var details = Ui.Stack();
             details.Add(name);
-            var age = details.Add(Detail(Age(item.Checked)));
-            age.Tag = item.Checked;
+            var age = details.Add(Detail(Age(item)));
+            age.Tag = item;
             ages.Add(age);
             var price = Ui.Label(item.Price == null ? "—" : $"{item.Price} {item.Currency}", WindowTheme.Sans(11, FontStyle.Bold),
                 item.Hit ? WindowTheme.UpText : Color.FromArgb(242, 207, 149));
@@ -359,10 +380,17 @@ internal sealed class HomePage : Panel
             var sellers = new FlatButton(ButtonKind.Chip);
             AddSellers(sellers, status => RefreshItem(item, false, status));
             SelectSeller(sellers, item);
-            line.Add(Pair(sellers, Ui.Row(refresh, edit)));
+            var live = new FlatButton(ButtonKind.Chip, "Live Search ↗");
+            live.Click += (_, _) =>
+            {
+                var url = WatchTiming.LiveLink(item.ResultUrl, game, league) ?? WatchTiming.LiveLink(item.Url, game, league);
+                if (url != null) Open(url);
+                else message.Text = "Check the saved search and selected league.";
+            };
+            line.Add(Pair(sellers, Ui.Row(live, refresh, edit)));
             rows.Add(line);
         }
-        if (items.Count > 0) rows.Add(Detail("Auto-refresh · About every 5 min · Selected league"));
+        if (items.Count > 0) rows.Add(Detail("Live Search opens the trade site. Sign in and select Activate Live Search if prompted. Keep the tab open."));
         FitLabels(watchCard);
         rows.ResumeLayout();
         ImagesChanged();
@@ -379,21 +407,30 @@ internal sealed class HomePage : Panel
     private async Task<WatchItem?> Lookup(WatchItem item, bool background)
     {
         var scope = items;
+        bool deferred = false;
         pending = true;
         if (!background) message.Text = "Checking listings…";
         try
         {
             var reply = await worker.SendAsync<WatchReply>(new { action = "watch", game, preferred = league, watch = item, background });
             if (IsDisposed || items != scope) return null;
-            if (reply.Delay > 0) { next = Now + reply.Delay; return null; }
+            if (reply.Delay > 0)
+            {
+                // The worker deferred before sending a trade request.
+                deferred = true;
+                next = Math.Max(next, Now + reply.Delay);
+                return null;
+            }
             message.Text = "";
             attempts.Remove(item.Url);
-            return reply.Item;
+            return reply.Item is { } result
+                ? result with { AutoChecked = background ? result.Checked : 0 }
+                : null;
         }
         catch (Exception ex)
         {
             var retry = (ex as TradeException)?.RetryAfterMs ?? 0;
-            next = Now + (long)Math.Max(60000, retry);
+            next = Math.Max(next, Now + (long)Math.Max(60000, retry));
             if (background) attempts[item.Url] = Now;
             if (!IsDisposed && items == scope) message.Text = background
                 ? $"Could not update {item.Name}. Showing the last price." : ex.Message;
@@ -402,7 +439,7 @@ internal sealed class HomePage : Panel
         finally
         {
             pending = false;
-            next = Math.Max(next, Now + 30000);
+            if (!deferred) next = Math.Max(next, Now + 30000);
             if (!IsDisposed)
             {
                 add.Enabled = league != null;
@@ -448,9 +485,9 @@ internal sealed class HomePage : Panel
         return form;
     }
 
-    private TextBox Field(TableLayoutPanel body, string title, string value)
+    private TextBox Field(TableLayoutPanel body, string title, string value, Label? label = null)
     {
-        body.Add(Detail(title));
+        if (label == null) body.Add(Detail(title));
         return body.Add(new TextBox { Text = value, AccessibleName = title, Width = this.Px(360), MaxLength = 17000,
             ForeColor = WindowTheme.Foreground, BackColor = WindowTheme.Raised, Margin = new Padding(0, 0, 0, 12) });
     }
@@ -472,7 +509,8 @@ internal sealed class HomePage : Panel
             var details = body.Add(Ui.Stack());
             var sellers = details.Add(new FlatButton(ButtonKind.Chip));
             var name = Field(details, "Search name", "");
-            var target = Field(details, "Optional buy target · leave blank for prices only", "");
+            var targetLabel = details.Add(Detail("Optional buy target"));
+            var target = Field(details, "Target price", "", targetLabel);
             var error = body.Add(Detail(""));
             var save = new FlatButton(ButtonKind.Primary, "Check price");
             var remove = new FlatButton(ButtonKind.Ghost, "Remove");
@@ -497,7 +535,10 @@ internal sealed class HomePage : Panel
                 SelectSeller(sellers, value);
                 var quote = value.Price == null ? "No listings" : $"Lowest listed · {value.Price} {value.Currency}";
                 var currency = items.Find(i => i.Url == value.Url)?.TargetCurrency ?? value.Currency;
-                price.Text = $"{quote}    Target currency · {currency}";
+                price.Text = quote;
+                string source = items.Find(i => i.Url == value.Url)?.TargetCurrency != null
+                    ? "saved" : value.Price.HasValue ? "auto-detected" : "default";
+                targetLabel.Text = $"Optional buy target in {currency} ({source})";
             }
             void Display(WatchItem? value)
             {

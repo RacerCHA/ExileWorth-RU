@@ -7,7 +7,7 @@ namespace ExileWorth.Windows;
 internal sealed record PriceView(
     string Title, string Meta, IReadOnlyList<Listing> Listings, IReadOnlyList<Modifier> Filters,
     TypicalPrice? Typical, int Total, string? Currency, bool Busy, bool HasItem, Uri? TradeUrl, int CooldownSeconds = 0, bool Exchange = false,
-    string ExchangeUnit = "chaos", string Status = "securable", string Game = "poe1");
+    string ExchangeUnit = "chaos", string Status = "securable", string Game = "poe1", string? Rewards = null);
 
 /// <summary>
 /// The compact in-game panel. It opens without focus; clicking a minimum input
@@ -43,6 +43,11 @@ internal sealed class GamePriceOverlay : Form
 
     private readonly PriceHeader header = new(compact: true) { Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay };
     private readonly ModifierView modifiers = new(compact: true) { Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay };
+    private readonly RichTextBox rewards = new() {
+        Visible = false, ReadOnly = true, Multiline = true, ScrollBars = RichTextBoxScrollBars.Vertical, DetectUrls = false,
+        Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = WindowTheme.Overlay,
+        ForeColor = WindowTheme.Foreground, Font = WindowTheme.Sans(9.5f), TabStop = false
+    };
     private readonly ListingView listings = new(compact: true)
     {
         Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay, ShowLevel = false,
@@ -101,7 +106,61 @@ internal sealed class GamePriceOverlay : Form
     /// Set when a buy request opened the panel: it then stays up through clicks
     /// and Escape in the game, and only the close button puts it away.
     /// </summary>
-    private bool pinned;
+    private bool autoPin;
+    private bool pinned => autoPin || pin.Selected;
+    private static Bitmap PinIcon(bool active)
+    {
+        var image = new Bitmap(72, 72);
+        using var g = Graphics.FromImage(image);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        g.ScaleTransform(3, 3);
+        g.TranslateTransform(12, 12);
+        if (!active) g.RotateTransform(35);
+        using var pen = new Pen(active ? WindowTheme.AccentSoftText : WindowTheme.Body, 1.8f)
+        {
+            LineJoin = System.Drawing.Drawing2D.LineJoin.Round,
+            EndCap = System.Drawing.Drawing2D.LineCap.Round
+        };
+        Point[] outline = [new(-5,-9),new(5,-9),new(4,-7),new(4,-2),new(7,1),new(7,3),new(-7,3),new(-7,1),new(-4,-2),new(-4,-7)];
+        if (active) g.FillPolygon(pen.Brush, outline);
+        g.DrawPolygon(pen, outline);
+        g.DrawLine(pen, 0, 3, 0, 10);
+        return image;
+    }
+    private static readonly Bitmap FreePin = PinIcon(false), FixedPin = PinIcon(true);
+    private readonly FlatButton pin = new(ButtonKind.Icon, "") {
+        Icon = FreePin,
+        TabStop = false, AccessibleName = "Pin overlay", Anchor = AnchorStyles.Right, Margin = Padding.Empty
+    };
+    public bool CombiningPages => pin.Selected;
+    public int ComparisonRevision { get; private set; }
+    private void SetPin(bool value)
+    {
+        autoPin = false;
+        if (!value) ComparisonRevision++;
+        pin.Selected = value;
+        pin.Icon = value ? FixedPin : FreePin;
+        pin.AccessibleName = value ? "Unpin overlay" : "Pin overlay";
+    }
+
+    [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
+    private static bool ScreenshotActive()
+    {
+        var foreground = GetForegroundWindow();
+        if (foreground == 0) return true; // Transient focus change when opening the snip toolbar.
+        GetWindowThreadProcessId(foreground, out uint id);
+        try
+        {
+            using var app = Process.GetProcessById((int)id);
+            return app.ProcessName is "SnippingTool" or "ScreenClippingHost" or "ScreenSketch";
+        }
+        catch (Exception e) when (e is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return false; }
+    }
+
+    public void FocusLost()
+    {
+        if (Visible && !(pin.Selected && ScreenshotActive())) Hide();
+    }
     /// <summary>The root layout; its second row is the "update ready" bar, zero high while there is none.</summary>
     private TableLayoutPanel? overlayRoot;
     private readonly Label updateText = new()
@@ -160,7 +219,7 @@ internal sealed class GamePriceOverlay : Form
     private nint ObserveEscape(int code, nint message, nint data)
     {
         if (code >= 0 && message == 0x0100 && Marshal.ReadInt32(data) == (int)Keys.Escape && IsHandleCreated && !pinned && !(HasKeyboardFocus && modifiers.Editing))
-            BeginInvoke(() => { if (Visible) Hide(); });
+            BeginInvoke(() => { if (Visible && !pinned) Hide(); });
         return CallNextHookEx(0, code, message, data);
     }
 
@@ -260,7 +319,10 @@ internal sealed class GamePriceOverlay : Form
         }
         strip.Controls.Add(close, 6, 0);
         strip.Controls.Add(league, 0, 1);
-        strip.SetColumnSpan(league, strip.ColumnCount);
+        strip.SetColumnSpan(league, strip.ColumnCount - 2);
+        strip.Controls.Add(pin, 5, 1);
+        strip.SetColumnSpan(pin, 2);
+        pin.Click += (_, _) => SetPin(!pinned);
         strip.Paint += (_, e) =>
         {
             using var line = new Pen(WindowTheme.Hairline);
@@ -282,7 +344,7 @@ internal sealed class GamePriceOverlay : Form
         };
         close.Click += (_, _) =>
         {
-            pinned = false;
+            SetPin(false);
             Hide();
         };
         priceTab.Click += (_, _) => Open(game, preferences().NearCursor);
@@ -316,6 +378,7 @@ internal sealed class GamePriceOverlay : Form
         toolbar.Controls.Add(tradeSite, 6, 0);
         var tip = new ToolTip { InitialDelay = 250, ShowAlways = true };
         tip.SetToolTip(currency, "Only show listings priced in one currency");
+        tip.SetToolTip(pin, "Toggle pin · keep the overlay open and combine Runeshape scans");
         tip.SetToolTip(search, "Search again with the ticked modifiers");
         foreach (var button in gameButtons)
             tip.SetToolTip(button, $"Price check {DesktopPreferences.GameName((string)button.Tag!)} items");
@@ -374,6 +437,7 @@ internal sealed class GamePriceOverlay : Form
 
         var listHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(8), S(4), S(4), 0), Margin = Padding.Empty };
         listHost.Controls.Add(listings);
+        listHost.Controls.Add(rewards);
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
 
         priceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -402,8 +466,8 @@ internal sealed class GamePriceOverlay : Form
         // Done on the last open buy request puts the popup away until the next whisper.
         trades.AllDone += () =>
         {
-            if (!pinned) return;
-            pinned = false;
+            if (!autoPin) return;
+            SetPin(false);
             Hide();
         };
         var tradeBar = new FlowLayoutPanel
@@ -532,11 +596,17 @@ internal sealed class GamePriceOverlay : Form
         };
     }
 
+    public void HideForCapture()
+    {
+        if (autoPin) SetPin(false);
+        Hide();
+    }
+
     public void Open(nint target, bool nearCursor)
     {
         game = target;
         bool leavingTrades = tradeTab.Selected;
-        pinned = false;
+        if (autoPin) SetPin(false);
         ShowTrades(false);
         picker.Visible = false;
         presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
@@ -563,7 +633,9 @@ internal sealed class GamePriceOverlay : Form
         if (target != 0) game = target;
         picker.Visible = false;
         presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
-        pinned = true;
+        autoPin = !pin.Selected;
+        pin.Icon = FixedPin;
+        pin.AccessibleName = "Unpin overlay";
         ShowTrades(true);
         Location = launcher.PanelLocation(game, Size);
         if (GameHotkey.ForegroundGame() != 0 || HasKeyboardFocus) Show();
@@ -583,7 +655,7 @@ internal sealed class GamePriceOverlay : Form
         if (!pinned) return;
         bool gameInFront = target != 0 || HasKeyboardFocus;
         if (gameInFront && !Visible) Show();
-        else if (!gameInFront && Visible) Hide();
+        else if (!gameInFront && Visible) FocusLost();
     }
 
     /// <summary>Shows "ExileWorth X is ready" with Update now, or hides it when there is no newer version.</summary>
@@ -631,6 +703,24 @@ internal sealed class GamePriceOverlay : Form
         cooldownSeconds = view.CooldownSeconds;
         hasItem = view.HasItem;
         header.Show(view.Title, view.Meta, view.Typical, view.Total, view.Exchange);
+        rewards.Visible = view.Rewards is not null;
+        listings.Visible = view.Rewards is null;
+        if (rewards.Text != (view.Rewards ?? ""))
+        {
+            rewards.Text = view.Rewards ?? "";
+            rewards.SelectAll();
+            rewards.SelectionColor = WindowTheme.Foreground;
+            int length = 0;
+            foreach (string line in rewards.Lines.TakeWhile(l => l.StartsWith("★ ")))
+                length += line.Length + 1;
+            if (length > 0)
+            {
+                rewards.Select(0, length - 1);
+                rewards.SelectionColor = Color.FromArgb(255, 210, 104);
+            }
+            rewards.Select(0, 0);
+            rewards.ScrollToCaret();
+        }
         listings.Exchange = view.Exchange;
         listings.ExchangeUnit = view.ExchangeUnit;
         if (priceLayout.RowStyles[0].Height != header.MeasuredHeight) priceLayout.RowStyles[0].Height = header.MeasuredHeight;

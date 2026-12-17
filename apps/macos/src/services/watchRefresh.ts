@@ -1,9 +1,15 @@
 import type { Game } from '@vaaluation/shared-types';
-import { readWatch, refreshable, saveWatch, type WatchItem } from '../state/home';
+import {
+  fastWatchEnabled,
+  readWatch,
+  refreshable,
+  saveWatch,
+  type WatchItem,
+} from '../state/home';
 import { watchSearch } from './watchSearch';
 import { getTradeClient } from './trade';
 
-const period = 5 * 60_000;
+const standardPeriod = 5 * 60_000;
 // One queue for the desktop, including while its current page changes.
 export class WatchRefresh {
   private busy = false;
@@ -11,6 +17,7 @@ export class WatchRefresh {
   private attempted = new Map<string, number>();
 
   due(items: WatchItem[], now: number) {
+    const period = fastWatchEnabled() ? 60_000 : standardPeriod;
     const last = (i: WatchItem) =>
       Math.max(i.checked ?? 0, this.attempted.get(i.url) ?? 0);
     return items
@@ -22,7 +29,7 @@ export class WatchRefresh {
     const now = Date.now();
     if (this.busy || now < this.next) return;
     for (const [key, time] of this.attempted)
-      if (now - time >= period) this.attempted.delete(key);
+      if (now - time >= standardPeriod) this.attempted.delete(key);
     const item = this.due(readWatch(game, league), now);
     if (!item || getTradeClient(game).backgroundDelayMs() > 0) return;
     this.busy = true;
@@ -34,6 +41,7 @@ export class WatchRefresh {
       const current = readWatch(game, league);
       const prior = current.find((i) => i.url === item.url);
       if (prior && JSON.stringify(prior) === JSON.stringify(item)) {
+        if (result.checked !== undefined) result.autoChecked = result.checked;
         saveWatch(
           game,
           league,

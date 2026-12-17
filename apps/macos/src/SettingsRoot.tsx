@@ -16,6 +16,7 @@ import {
 import type { Theme } from '@vaaluation/ui';
 import type { AppRoute } from './native/VLEvents';
 import { isAppRoute, onItemCopied, onNavigate } from './native/VLEvents';
+import { formatCombo } from './state/formatCombo';
 import { SettingsProvider, useSettings } from './state/SettingsContext';
 import { usePermissions } from './hooks/usePermissions';
 import { useLoginItem } from './hooks/useLoginItem';
@@ -32,6 +33,7 @@ import { SettingsScreen } from './screens/SettingsScreen';
 import { TradeScreen } from './screens/TradeScreen';
 import { CurrencyScreen } from './screens/CurrencyScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
+import { ReleaseCard, WhatsNew, useReleaseNews } from './screens/WhatsNew';
 import { HomeScreen } from './screens/HomeScreen';
 import type { WatchItem } from './state/home';
 
@@ -47,12 +49,14 @@ const NAV_ITEMS: readonly NavItem[] = [
   { route: 'price-check', label: 'Price Check', glyph: '◈', key: '⌘1' },
   { route: 'trade', label: 'Trades', glyph: '⇄', key: '⌘2' },
   { route: 'currency', label: 'Currency', glyph: '◆', key: '⌘3' },
+  { route: 'news', label: 'What’s New', glyph: '✧', key: '' },
   { route: 'settings', label: 'Settings', glyph: '⚙', key: '⌘4' },
 ];
 
 function Shell({ initialRoute }: { initialRoute: AppRoute }) {
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const news = useReleaseNews();
   const [route, setRoute] = useState<AppRoute>(initialRoute);
   const { settings, loaded, update } = useSettings();
   const loginItem = useLoginItem();
@@ -64,6 +68,7 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
   const [copy, setCopy] = useState<{ text: string; game: typeof settings.game | null }>();
   useEffect(() => onNavigate(setRoute), []);
   useEffect(() => {
+    if (route === 'news') news.read();
     if (route !== 'home') setDraft(undefined);
   }, [route]);
   useEffect(
@@ -117,6 +122,9 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
                 <Text style={[styles.navLabel, active && styles.navLabelActive]}>
                   {item.label}
                 </Text>
+                {item.route === 'news' && news.unread ? (
+                  <Text style={styles.newBadge}>NEW</Text>
+                ) : null}
                 {item.key !== '' ? (
                   <Text style={[styles.navKey, active && styles.navKeyActive]}>
                     {item.key}
@@ -164,7 +172,11 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
             </View>
             {status && (
               <Text style={styles.statusMeta}>
-                {armed ? 'Ctrl+D on hover · chat log watched' : 'Allow Accessibility…'}
+                {armed
+                  ? settings.hotkeys.priceCheck
+                    ? `${formatCombo(settings.hotkeys.priceCheck)} on hover · chat log watched`
+                    : 'Price shortcut disabled'
+                  : 'Allow Accessibility…'}
               </Text>
             )}
           </Pressable>
@@ -206,6 +218,11 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
         ) : null}
         {route === 'home' ? (
           <HomeScreen
+            announcement={
+              news.preview ? (
+                <ReleaseCard open={() => setRoute('news')} dismiss={news.dismiss} />
+              ) : null
+            }
             onLeague={setWatchLeague}
             draft={draft}
             onDismiss={() => setDraft(undefined)}
@@ -223,6 +240,7 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
         ) : null}
         {route === 'trade' ? <TradeScreen onHistory={() => setRoute('history')} /> : null}
         {route === 'currency' ? <CurrencyScreen /> : null}
+        {route === 'news' ? <WhatsNew hotkeys={settings.hotkeys} /> : null}
         {route === 'history' ? <HistoryScreen /> : null}
         {route === 'settings' ? <SettingsScreen /> : null}
         {route === 'logs' ? <LogsScreen /> : null}
@@ -334,6 +352,14 @@ function makeStyles(theme: Theme) {
       color: '#a4a6ad',
     },
     navLabelActive: { color: '#ffffff', fontWeight: '600' },
+    newBadge: {
+      fontSize: 9,
+      fontWeight: '700',
+      color: '#ffbdc3',
+      backgroundColor: '#601828',
+      borderRadius: 4,
+      padding: 3,
+    },
     navKey: { fontFamily: fonts.mono, fontSize: scale.label, color: palette.faint },
     navKeyActive: { color: '#ffc2c8' },
     statusCard: {

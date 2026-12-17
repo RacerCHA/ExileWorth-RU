@@ -15,6 +15,59 @@ internal static class Program
             return;
         }
         VerifyShortcutDefaults();
+        WatchTimingChecks.Run();
+        var offers = ExileWorth.Windows.Runeshapes.Compare(
+            "Ix Greater Resolve Rune;6x Arcanist’s Etcher\r\nResolve Rune;1x Resolv",
+            [("Greater Resolve Rune", 2.51), ("Arcanist's Etcher", 0.78), ("Resolve Rune", 2.63)]);
+        if (!offers.StartsWith("6× Arcanist's Etcher") ||
+            !offers.Contains("1× Greater Resolve Rune") || !offers.EndsWith("No exact exchange price"))
+            throw new InvalidOperationException("Runeshape comparison failed.");
+        var ranked = ExileWorth.Windows.Runeshapes.Rank(
+            ["Skill Level 17: Skyfall", "Support: Healing Runes", "2x Storm Rune", "1x Unknown"],
+            [("Regal Orb", 0.7), ("Storm Rune", 0.5)],
+            new() {
+                ["Skill Level 17: Skyfall"] = new([new(1, "exalted")], "skyfall"),
+                ["Support: Healing Runes"] = new([new(1, "regal")], "healing")
+            }, true);
+        if (ranked.Priced != 3 || ranked.Text.Split("★ BEST SEEN").Length != 3 ||
+            ranked.Url != "skyfall" || !ranked.Partial || !ranked.Text.Contains("Partial scan"))
+            throw new InvalidOperationException("Runeshape bundle, conversion or tie failed.");
+        var runePanel = ExileWorth.Windows.Runeshapes.Rank(
+            ["?x Rune of Reach", "1x Lesser Ward Rune", "1x lesser ward rune", "1x Rune of Renown", "1x Rune of"],
+            [("Rune of Reach", 35), ("Lesser Ward Rune", 24.84), ("Rune of Renown", 23.68)],
+            new(), true);
+        if (runePanel.Priced != 2 || !runePanel.Text.StartsWith("★ BEST SEEN   1× Lesser Ward Rune") ||
+            !runePanel.Text.Contains("check quantity"))
+            throw new InvalidOperationException("Uncertain rune quantity must not win a stack comparison.");
+        var pages = new ExileWorth.Windows.RewardPages();
+        pages.Add(["#visible=2","1x Adept Rune","3x Artificer's Orb"], false, "A", 0, 1, 0);
+        var merged = pages.Add(["#visible=2","1x Adept Rune","2x Artificer's Orb"], true, "A", 0, 1, 10);
+        if (merged.Length != 4 || pages.Scans != 2 || pages.Add([], true, "A", 0, 1, 20) != merged)
+            throw new Exception("Overlapping pages must retain distinct stacks and survive a failed scan.");
+        if (pages.Add([], true, "B", 0, 1, 30).Length != 0)
+            throw new Exception("New league must discard previous pages.");
+        var loading = ExileWorth.Windows.Runeshapes.Rank(
+            ["#visible=3", "1x Adept Rune", "Support: Healing Runes"], [], new(), false);
+        if (loading.Partial || loading.Text != "Checking reward prices…")
+            throw new InvalidOperationException("Pending rates must not display an empty result.");
+        var inProgress = ExileWorth.Windows.Runeshapes.Rank(
+            ["#visible=3", "1x Adept Rune", "Support: Healing Runes"], [("Adept Rune", 3)], new(), false);
+        if (!inProgress.Text.Contains("3 ex total") || !inProgress.Text.Contains("Checking") ||
+            inProgress.Text.Contains("BEST") || inProgress.Text.Contains("unread"))
+            throw new InvalidOperationException("Show confirmed prices while gem checks are pending.");
+        var coverage = ExileWorth.Windows.Runeshapes.Rank(
+            ["#visible=4", "1x Resolve Rune", "Support: Healing Runes", "1x Greater Resolv"],
+            [("Resolve Rune", 2), ("Greater Resolve Rune", 100)], new(), true);
+        if (coverage.Detected != 4 || coverage.Priced != 1 || !coverage.Partial ||
+            !coverage.Text.Contains("2 unread") || !coverage.Text.Contains("Unavailable"))
+            throw new InvalidOperationException("Incomplete scans should separate unread rows from missing prices.");
+        var sagaPanel = ExileWorth.Windows.Runeshapes.Rank(
+            ["1x Clroth's Saga", "1x Uhtrd's Saga", "1x Vorana's Saga", "1x Medved's", "?x Olroth's Saga", "3x Artifice"],
+            [("Olroth's Saga", 25), ("Uhtred's Saga", 39), ("Vorana's Saga", 18), ("Medved's Saga", 15), ("Artificer's Orb", 99)],
+            new(), true);
+        if (!sagaPanel.Partial || sagaPanel.Priced != 3 || !sagaPanel.Text.StartsWith("★ BEST SEEN   1× Uhtred's Saga")
+            || !sagaPanel.Text.Contains("Possible Medved's Saga") || sagaPanel.Text.Contains("Artificer's Orb"))
+            throw new InvalidOperationException("Saga scan correction or ambiguity handling failed.");
         if (args.Length >= 3 && args[0] == "--capture")
         {
             Environment.ExitCode = CaptureDesktop(args[1], args[2], args.Skip(3).ToArray()).GetAwaiter().GetResult();
@@ -86,12 +139,23 @@ internal static class Program
                 start.Environment["EXILEWORTH_TEST_FILTERS"] = verifiedFilters;
                 app = Process.Start(start) ?? throw new Exception("App could not start.");
                 await Until(() => FindAppWindow(app.Id) != 0, "app window");
+                if (Environment.GetEnvironmentVariable("EXILEWORTH_VERIFY_STANDALONE") == "1")
+                {
+                    // The runner has .NET installed, so successful startup alone isn't proof.
+                    string folder = Path.GetDirectoryName(Path.GetFullPath(args[0]))!;
+                    var modules = app.Modules.Cast<ProcessModule>().Select(m => m.FileName).ToArray();
+                    foreach (string file in new[] { "hostfxr.dll", "hostpolicy.dll", "coreclr.dll" })
+                        Assert(modules.Contains(Path.Combine(folder, file), StringComparer.OrdinalIgnoreCase),
+                            $"Expected {file} to load from the extracted app folder.");
+                    Assert(!Directory.EnumerateFiles(folder, "*.resources.dll", SearchOption.AllDirectories).Any(),
+                        "Unexpected language packages in portable app.");
+                }
                 nint desktop = FindAppWindow(app.Id);
                 nint overlay = 0;
                 await Task.Delay(1600); // Let the packaged worker load the fixture league.
                 Foreground(desktop);
                 await Until(() => GetForegroundWindow() == desktop, "app focus");
-                SendChord(Keys.D);
+                SendChord(Keys.E);
                 await Task.Delay(750);
                 Assert(copies == 0 && !IsTopmost(desktop), "Shortcut ran outside the game.");
 
@@ -211,7 +275,7 @@ internal static class Program
                     AssertAnchored();
                     var workArea = Screen.FromHandle(game.Handle).WorkingArea;
                     Cursor.Position = new Point(workArea.Right - 60, workArea.Top + 90);
-                    SendChord(Keys.D);
+                    SendChord(Keys.E);
                     await Until(() => copies > 0 && GetWindowRect(overlay, out var priceBounds) &&
                         priceBounds.Left > movedLogo.X, "price check leaves Trades for the inventory");
                     var tradeBounds = FindButton(overlay, "Trades")!.Current.BoundingRectangle;
@@ -277,7 +341,7 @@ internal static class Program
                 Foreground(game.Handle);
                 await Until(() => GetForegroundWindow() == game.Handle, "game focus");
                 await Task.Delay(750);
-                SendChord(Keys.D);
+                SendChord(Keys.E);
                 await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 && IsTopmost(overlay),
                     "visible compact overlay");
                 await Until(() => copies >= 1, "game copy chord");
@@ -352,7 +416,7 @@ internal static class Program
                 // The fixture worker answers this second lookup late. Dismiss the panel
                 // while it is pending; the answer must not bring the panel back.
                 await Task.Delay(400);
-                SendChord(Keys.D);
+                SendChord(Keys.E);
                 await Until(() => copies >= 2, "second game copy chord");
                 await Until(() => IsWindowVisible(overlay), "overlay for the pending lookup");
                 Click(GameBackground(game.Handle));
@@ -361,7 +425,7 @@ internal static class Program
                 Assert(!IsWindowVisible(overlay), "A pending lookup reopened the dismissed overlay.");
                 Assert(GetForegroundWindow() == game.Handle, "The pending lookup took game focus.");
 
-                SendChord(Keys.D);
+                SendChord(Keys.E);
                 await Until(() => copies >= 3 && IsWindowVisible(overlay), "price overlay before opening Trades");
                 var tab = FindButton(overlay, "Trades") ?? throw new InvalidOperationException("Missing Trades tab.");
                 var tabBounds = tab.Current.BoundingRectangle;
@@ -387,7 +451,7 @@ internal static class Program
                 Foreground(desktop);
                 await Until(() => GetForegroundWindow() == desktop && !IsWindowVisible(overlay),
                     "overlay hidden after switching away");
-                SendChord(Keys.D);
+                SendChord(Keys.E);
                 await Task.Delay(750);
                 Assert(copies == 3, "Shortcut fired outside the game.");
                 if (args.Length > 2)
@@ -402,19 +466,19 @@ internal static class Program
                 Foreground(game.Handle);
                 await Until(() => GetForegroundWindow() == game.Handle, "game focus for cooldown");
                 await Task.Delay(750);
-                SendChord(Keys.D);
+                SendChord(Keys.E);
                 await Until(() => copies == 4 && IsWindowVisible(overlay) &&
                     FindButton(overlay, "Trade API cooldown")?.Current.IsEnabled == false, "trade cooldown");
                 Click(GameBackground(game.Handle));
                 await Until(() => !IsWindowVisible(overlay), "dismiss cooldown");
-                SendChord(Keys.D);
+                SendChord(Keys.E);
                 await Until(() => IsWindowVisible(overlay) &&
                     FindButton(overlay, "Trade API cooldown")?.Current.IsEnabled == false, "reopen countdown");
                 Assert(GetForegroundWindow() == game.Handle, "Cooldown panel stole focus.");
                 await Until(() => FindButton(overlay, "Search")?.Current.IsEnabled == true &&
                     FindButton(overlay, "Trade site")?.Current.IsEnabled == true, "automatic retry after cooldown");
                 Assert(copies == 4, "Reopening the countdown copied a new item.");
-                SendChord(Keys.D);
+                SendChord(Keys.E);
                 await Until(() => copies == 5 && IsWindowVisible(overlay) && FindButton(overlay, "Trade site")?.Current.IsEnabled == true,
                     "normal lookup after cooldown");
                 Console.WriteLine("PASS: shortcut showed cooldown and recovered without an extra copy.");
@@ -861,13 +925,14 @@ internal static class Program
 
     private static void VerifyShortcutDefaults()
     {
-        var altD = new ExileWorth.Windows.Shortcut(1, Keys.D);
+        var altE = new ExileWorth.Windows.Shortcut(1, Keys.E);
+        Assert(altE.IsAllowed() && altE.ToString() == "Alt + E", "Alt + E must be selectable and displayed correctly.");
         var oldDefault = new ExileWorth.Windows.Shortcut(6, Keys.D);
-        Assert(ExileWorth.Windows.Shortcut.Default == altD, "Default must be Alt + D.");
+        Assert(ExileWorth.Windows.Shortcut.Default == altE, "Default must be Alt + E.");
         Assert(!ExileWorth.Windows.Shortcut.IsAllowed(1, Keys.F4), "Alt + F4 must remain blocked.");
         var legacy = new ExileWorth.Windows.DesktopPreferences(oldDefault, true, AdvancedItemCopy: false);
         var migrated = ExileWorth.Windows.DesktopPreferences.Upgrade(legacy);
-        Assert(migrated.Shortcut == altD && migrated.ShortcutDefaultsVersion == 1, "Previous default was not migrated.");
+        Assert(migrated.Shortcut == altE && migrated.ShortcutDefaultsVersion == 1, "Previous default was not migrated.");
         var custom = legacy with { Shortcut = new(3, Keys.F2) };
         Assert(ExileWorth.Windows.DesktopPreferences.Upgrade(custom).Shortcut == custom.Shortcut, "Custom shortcut was overwritten.");
         var chosen = migrated with { Shortcut = oldDefault };

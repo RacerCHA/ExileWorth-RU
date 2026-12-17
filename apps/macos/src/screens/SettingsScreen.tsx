@@ -20,7 +20,7 @@ import {
   resolveLeagueId,
   selectedLeagueId,
 } from '@vaaluation/shared-types';
-import type { CopyModifiers, HotkeyAction, KeyCombo } from '@vaaluation/shared-types';
+import type { CopyModifiers, HotkeyAction } from '@vaaluation/shared-types';
 import { colors, radii, spacing, typography } from '@vaaluation/ui';
 import { Section } from '../components/Section';
 import { useSettings } from '../state/SettingsContext';
@@ -28,6 +28,7 @@ import { usePermissions } from '../hooks/usePermissions';
 import { useLeagues } from '../hooks/useLeagues';
 import { useLoginItem } from '../hooks/useLoginItem';
 import { describeLastCheck, useUpdates } from '../hooks/useUpdates';
+import { formatCombo } from '../state/formatCombo';
 import type { HotkeyErrors } from '../native/VLHotkeys';
 import {
   applyHotkeysFromSettings,
@@ -39,19 +40,6 @@ import { copySteamLaunchOption } from '../native/VLClipboard';
 
 /** Where to get ExileWorth by hand when the in-app update can't reach the server. */
 const WEBSITE_DOWNLOAD = 'https://wild-butterfly.github.io/ExileWorth/';
-
-function formatCombo(combo: KeyCombo | null): string {
-  if (combo === null) {
-    return 'Disabled';
-  }
-  const parts: string[] = [];
-  if (combo.control) parts.push('⌃');
-  if (combo.option) parts.push('⌥');
-  if (combo.shift) parts.push('⇧');
-  if (combo.command) parts.push('⌘');
-  parts.push(combo.characters);
-  return parts.join('');
-}
 
 /**
  * Plain names, each with a line saying what it does.

@@ -137,8 +137,32 @@ internal sealed class HomeBanner : Panel
         using var border = WindowTheme.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), this.Px(12));
         g.SetClip(border, CombineMode.Intersect);
         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        int h = Math.Max(Height, Width / 3 + 1);
-        g.DrawImage(picture, (Width - h * 3) * 7 / 10, (Height - h) * 34 / 100, h * 3, h);
+        // Keep more of the high-set faces visible. Never move past the top of a strip.
+        // Extend only the scenery behind the labels, preserving portrait proportions.
+        var (scale, eyeLine, target) = portrait switch
+        {
+            "Duelist" => (0.80, 0.18, 0.40),
+            "Warrior" => (0.82, 0.17, 0.37),
+            _ => (1.0, 0.0, 0.0)
+        };
+        int h = Math.Max(Height, scale < 1 ? (int)Math.Ceiling(Width * scale / 3) : Width / 3 + 1);
+        int cropTop = scale < 1
+            ? Math.Clamp((int)Math.Round(h * eyeLine - Height * target), 0, h - Height)
+            : (h - Height) * 34 / 100;
+        int left = Width - h * 3;
+        if (left > 0)
+        {
+            int edge = picture.Width / 5;
+            int join = left + h * 3 / 5;
+            g.DrawImage(picture, new Rectangle(0, -cropTop, join, h),
+                new Rectangle(0, 0, edge, picture.Height), GraphicsUnit.Pixel);
+            g.DrawImage(picture, new Rectangle(join, -cropTop, Width - join, h),
+                new Rectangle(edge, 0, picture.Width - edge, picture.Height), GraphicsUnit.Pixel);
+        }
+        else
+        {
+            g.DrawImage(picture, left * 7 / 10, -cropTop, h * 3, h);
+        }
         using var shade = new LinearGradientBrush(ClientRectangle, Color.FromArgb(226, 14, 10, 15), Color.Transparent, 0f);
         g.FillRectangle(shade, ClientRectangle);
         void Line(string text, int top, Font font, Color color) =>

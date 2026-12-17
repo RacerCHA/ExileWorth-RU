@@ -1,7 +1,9 @@
+import gems from './runeshape-gems.json';
 import { gunzipSync } from 'node:zlib';
 import { lookupWatch, atTarget, type WatchItem } from '@vaaluation/trade-client';
 import { createInterface } from 'node:readline';
 import {
+  tradeSearchUrl,
   currencyBatches,
   TRACKED_CURRENCIES,
   TradeClient,
@@ -37,7 +39,7 @@ function tradeClient(game: Game) {
     limits,
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
-    userAgent: 'ExileWorth/0.1.39 (+https://github.com/wild-butterfly/ExileWorth)',
+    userAgent: 'ExileWorth/0.1.41 (+https://github.com/wild-butterfly/ExileWorth)',
     game,
   });
 }
@@ -59,7 +61,7 @@ const gameOf = (game: unknown): Game => (isGame(game) ? game : 'poe1');
 const engineFor = (game: unknown) => engines[gameOf(game)];
 const historyClient = (game: Game) =>
   new CurrencyHistoryClient({
-    userAgent: 'ExileWorth/0.1.39 (+https://github.com/wild-butterfly/ExileWorth)',
+    userAgent: 'ExileWorth/0.1.41 (+https://github.com/wild-butterfly/ExileWorth)',
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
     game,
@@ -76,7 +78,7 @@ function marketCatalog(game: Game): Promise<MarketCatalog> {
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(20_000) }),
-      'ExileWorth/0.1.39 (+https://github.com/wild-butterfly/ExileWorth)',
+      'ExileWorth/0.1.41 (+https://github.com/wild-butterfly/ExileWorth)',
       clients[game].getStaticData(),
       game,
     ).catch((error: unknown) => {
@@ -150,6 +152,53 @@ async function run() {
         refresh?: unknown;
         cachePath?: unknown;
       };
+      if (request.action === 'runeshapeGem') {
+        const league = request.preferred;
+        const match =
+          /^(Support|Skill \(any\)|Skill Level ([1-9]|1[0-9]|20)): (.+)$/.exec(
+            request.text ?? '',
+          );
+        const type =
+          match &&
+          (match[1] === 'Support' ? gems.supports : gems.skills).find(
+            (name) => name === match[3],
+          );
+        if (!league || request.game !== 'poe2' || !match || !type)
+          throw new Error('Unconfirmed Runeshape gem.');
+        const level = Number(match[2]);
+        const result = await clients.poe2.search(league, {
+          query: {
+            status: { option: 'available' },
+            type,
+            stats: [],
+            ...(level
+              ? {
+                  filters: {
+                    misc_filters: { filters: { gem_level: { min: level, max: level } } },
+                  },
+                }
+              : {}),
+          },
+          sort: { price: 'asc' },
+        });
+        const url = tradeSearchUrl(league, result.id, 'poe2');
+        const listings = await clients.poe2.fetchListings(result.result, result.id);
+        const asks = listings.flatMap(({ listing: { price } }) =>
+          price && price.amount > 0
+            ? [{ amount: price.amount, currency: price.currency }]
+            : [],
+        );
+        const prices = listings
+          .map((row) => row.listing.price)
+          .filter((p) => p && p.amount > 0)
+          .slice(0, 5)
+          .map((p) => p!.amount + ' ' + p!.currency);
+        const text = prices.length
+          ? 'Listed asks · ' + prices.join('  /  ')
+          : 'No priced listings found.';
+        process.stdout.write(JSON.stringify({ result: { text, url, asks } }) + '\n');
+        continue;
+      }
       if (request.action === 'watch') {
         if (!isGame(request.game) || !request.preferred || !request.watch)
           throw new Error('Choose a game and league.');

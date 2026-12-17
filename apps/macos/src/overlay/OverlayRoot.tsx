@@ -1,3 +1,4 @@
+import Svg, { Path } from 'react-native-svg';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   GAMES,
@@ -25,7 +26,7 @@ import {
 import type { Theme } from '@vaaluation/ui';
 import { SettingsProvider, useSettings } from '../state/SettingsContext';
 import { useTradeRequests } from '../hooks/useTradeRequests';
-import { onItemCopied, onShowTrades } from '../native/VLEvents';
+import { onItemCopied, onShowTrades, onOverlayPin } from '../native/VLEvents';
 import { consumePendingShowTrades } from '../native/VLTrade';
 import {
   beginOverlayDrag,
@@ -54,6 +55,7 @@ function Shell() {
    * control the user can actually press.
    */
   const [pinned, setPinned] = useState(false);
+  useEffect(() => onOverlayPin(setPinned), []);
 
   const trades = useTradeRequests(
     settings.tradeWhispersEnabled,
@@ -188,16 +190,28 @@ function Shell() {
             })}
           </View>
           <Pressable
-            style={[styles.close, pinned && styles.pinOn]}
+            testID="overlay-pin"
+            accessibilityRole="button"
+            accessibilityLabel={pinned ? 'Unpin overlay' : 'Pin overlay'}
+            accessibilityState={{ selected: pinned }}
+            style={[styles.close, styles.pin, pinned && styles.pinOn]}
             onPress={() => {
               const next = !pinned;
               setPinned(next);
               setOverlayPinned(next);
             }}
           >
-            <Text style={[styles.closeText, pinned && styles.pinOnText]}>
-              {pinned ? '●' : '○'}
-            </Text>
+            <Svg width={15} height={15} viewBox="0 0 24 24" pointerEvents="none">
+              <Path
+                d="M7 3H17L16 5V10L19 13V15H5V13L8 10V5Z M12 15V22"
+                transform={pinned ? 'rotate(0 12 12)' : 'rotate(35 12 12)'}
+                fill={pinned ? '#ffdde1' : 'none'}
+                stroke={pinned ? '#ffdde1' : '#d6c9c4'}
+                strokeWidth={1.8}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            </Svg>
           </Pressable>
           <Pressable style={styles.close} onPress={hideOverlay}>
             <Text style={styles.closeText}>✕</Text>
@@ -358,8 +372,14 @@ function makeStyles(theme: Theme) {
       fontSize: scale.caption,
       color: palette.muted,
     },
+    pin: {
+      width: 26,
+      height: 24,
+      marginHorizontal: 3,
+      borderWidth: 1,
+      borderColor: borders.hairline,
+    },
     pinOn: { backgroundColor: alpha(theme.accent, 0.3) },
-    pinOnText: { color: '#ffdde1' },
     games: {
       marginLeft: 'auto',
       flexDirection: 'row',

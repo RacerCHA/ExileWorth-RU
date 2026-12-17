@@ -64,12 +64,16 @@ final class VLEventsModule: RCTEventEmitter {
   /// Fired after a price-check hotkey successfully captured item text.
   /// `game` is the client it was copied from; `switched` is true when that
   /// moved price checks to the other game.
-  static func emitItemCopied(text: String, persistent: Bool, game: String, switched: Bool) {
+  static func emitItemCopied(text: String, persistent: Bool, game: String, switched: Bool, rewards: [String] = [], scanIssue: String = "", needsScreenAccess: Bool = false) {
+    let payload: [String: Any] = [
+      "text": text, "persistent": persistent, "game": game, "switched": switched,
+      "rewards": rewards, "scanIssue": scanIssue, "needsScreenAccess": needsScreenAccess
+    ]
+    // The first shortcut can create the panel, or switch from Trades before Price mounts.
+    // Keep only the latest scan in memory, never a clipboard item.
+    VLOverlayModule.pendingScan = text.isEmpty ? payload : nil
     guard let instance = shared, instance.hasListeners else { return }
-    instance.sendEvent(
-      withName: "vl:item-copied",
-      body: ["text": text, "persistent": persistent, "game": game, "switched": switched]
-    )
+    instance.sendEvent(withName: "vl:item-copied", body: payload)
   }
 
   /// Fired when the overlay is shown, hidden or pinned.

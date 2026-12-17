@@ -1,0 +1,19 @@
+{
+  "id": "runeshapes-1",
+  "title": "Compare Runeshape rewards",
+  "summary": "Compare visible PoE 2 rewards by total value. Pin the overlay to keep the best offer in view as you scan more rows.",
+  "steps": [
+    "Select PoE 2 and your league. Open Runeshape Combinations in the English client. With the game in front, hover a visible reward and press your price check shortcut.",
+    "When the game copies no item, ExileWorth reads the visible list locally. Keep the text uncovered and wait for pricing to finish.",
+    "Click the pin icon to keep the overlay open for reading or screenshots. For a longer list, scroll in the game and press the shortcut again. Overlapping offers count once.",
+    "Click the pin again to restore normal dismissal. Close the overlay with × to clear the comparison before scanning a new list."
+  ],
+  "pricing": "Gold marks the highest total among priced offers so far. Stack totals include quantity. Exchange estimates use 24 hours of trades in Exalted Orbs. Skill and support gems use asking prices. “Any level” is an estimate.",
+  "display": "Keep your current display mode if the overlay and rewards are visible. If Fullscreen hides the overlay or the scan comes back blank, try Windowed Fullscreen or Windowed.",
+  "partial": "A partial scan can miss a better offer. Check names, levels and quantities, move anything covering the list and scan again. Unverified or unpriced offers stay out of the ranking. Undiscovered rewards have no visible name. You can also enter rewards under Currency → Runeshapes.",
+  "changes": [
+    "Runeshape scans now recheck faint rows and better distinguish rune tiers, stack sizes, gem names and levels.",
+    "Follow pricing progress as offers load. A partial scan highlights the best priced offer seen so far.",
+    "Pin the overlay to read results or take a screenshot without keeping your cursor over it."
+  ]
+}

@@ -1,5 +1,7 @@
 import React, { useEffect, useState, useRef } from 'react';
 import {
+  AppState,
+  Settings,
   Image,
   Linking,
   Pressable,
@@ -25,8 +27,12 @@ import { GameSwitch } from '../components/GameSwitch';
 import { LeaguePicker } from '../components/LeaguePicker';
 import { useSettings } from '../state/SettingsContext';
 import { useLeagues } from '../hooks/useLeagues';
+import { openSystemSettings } from '../native/VLPermissions';
 import { watchNotifications, homeActivity, type Activity } from '../native/VLTrade';
 import {
+  fastWatchEnabled,
+  setFastWatch,
+  liveWatchLink,
   atTarget,
   refreshable,
   onWatchChange,
@@ -158,19 +164,52 @@ function Watchlist({
   onPrice: () => void;
 }) {
   const [items, setItems] = useState(() => readWatch(game, league));
+  const [fast, setFast] = useState(fastWatchEnabled);
+  function changeMode(value: boolean) {
+    setFastWatch(value);
+    setFast(value);
+  }
+  function openLive(item: WatchItem) {
+    const link = liveWatchLink(item, game, league);
+    if (!link) return fail('Check the saved search and selected league.');
+    void Linking.openURL(link).catch(() => fail('Could not open the trade site.'));
+  }
   const [allowed, setAllowed] = useState<boolean>();
   const hasTargets = items.some((i) => i.target && refreshable(i));
   useEffect(() => onWatchChange(() => setItems(readWatch(game, league))), [game, league]);
+  const [hidden, setHidden] = useState(
+    () => Settings.get('ew.hideWatchReminder') === true,
+  );
+  const permissionCheck = useRef(0);
+  const checkPermission = React.useCallback(async (request = false) => {
+    const check = ++permissionCheck.current;
+    const result = await watchNotifications(request).catch(() => undefined);
+    if (check !== permissionCheck.current || result === undefined) return;
+    setAllowed(result);
+    if (result && Settings.get('ew.hideWatchReminder') === true) {
+      Settings.set({ 'ew.hideWatchReminder': false });
+      setHidden(false);
+    }
+  }, []);
   useEffect(() => {
     if (!hasTargets) return;
-    const check = () =>
-      void watchNotifications(false)
-        .then(setAllowed)
-        .catch(() => setAllowed(false));
+    const check = () => void checkPermission();
     check();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') check();
+    });
     const timer = setInterval(check, 30000);
-    return () => clearInterval(timer);
-  }, [hasTargets]);
+    return () => {
+      ++permissionCheck.current;
+      subscription.remove();
+      clearInterval(timer);
+    };
+  }, [hasTargets, checkPermission]);
+  function dismissReminder() {
+    Settings.set({ 'ew.hideWatchReminder': true });
+    setHidden(true);
+    void checkPermission();
+  }
   const [editing, edit] = useState<WatchItem | null>(() =>
     draft && tradeLink(draft.url, game, league)
       ? { ...items.find((i) => i.url === draft.url), ...draft }
@@ -256,9 +295,8 @@ function Watchlist({
     if (newTarget && refreshable(editing)) {
       const id = ++revision.current;
       setBusy(true);
-      const permission = await watchNotifications(true).catch(() => false);
+      await checkPermission(true);
       if (id !== revision.current) return;
-      setAllowed(permission);
       setBusy(false);
     }
     const current = readWatch(game, league);
@@ -293,6 +331,30 @@ function Watchlist({
           />
         )}
       </View>
+      {!editing && (
+        <View style={s.group}>
+          <View style={[s.row, { flexWrap: 'wrap' }]}>
+            <Text style={s.small}>Auto-refresh</Text>
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              <Button
+                label="Standard · 5 min"
+                primary={!fast}
+                press={() => changeMode(false)}
+              />
+              <Button
+                label="Fast · 1 min"
+                primary={fast}
+                press={() => changeMode(true)}
+              />
+            </View>
+          </View>
+          {fast && (
+            <Text style={s.small}>
+              Checks one search at a time. Busy leagues and rate limits may delay updates.
+            </Text>
+          )}
+        </View>
+      )}
       {busy && <Text style={s.small}>Checking trade listings…</Text>}
       {cooldown.seconds > 0 && <Text style={s.link}>{cooldown.message}</Text>}
       {editing ? (
@@ -353,7 +415,13 @@ function Watchlist({
                     }
                   />
                   <Text style={s.small}>
-                    Optional buy target · {editing.targetCurrency ?? editing.currency}
+                    Optional buy target in {editing.targetCurrency ?? editing.currency} (
+                    {editing.targetCurrency
+                      ? 'saved'
+                      : editing.price != null
+                        ? 'auto-detected'
+                        : 'default'}
+                    )
                   </Text>
                   <Field label="Target price" value={target} set={setTarget} />
                 </>
@@ -411,7 +479,11 @@ function Watchlist({
                   </Text>
                 </Pressable>
                 <Text style={s.small}>
-                  {item.checked ? checkedLabel(item.checked) : 'Saved search'}
+                  {item.checked && item.autoChecked === item.checked
+                    ? 'Auto-checked ' + new Date(item.checked).toTimeString().slice(0, 8)
+                    : item.checked
+                      ? checkedLabel(item.checked)
+                      : 'Saved search'}
                 </Text>
               </View>
               <View style={s.priceColumn}>
@@ -447,6 +519,7 @@ function Watchlist({
                 {!busy && !cooldown.seconds && refreshable(item) && (
                   <Button label="Refresh" press={() => void lookup(item, true)} />
                 )}
+                <Button label="Live Search ↗" press={() => openLive(item)} />
                 <Button label="Edit" press={() => begin(item)} />
               </View>
             </View>
@@ -454,13 +527,25 @@ function Watchlist({
         ))
       )}
       {!editing && error ? <Text style={s.link}>{error}</Text> : null}
-      {hasTargets && allowed === false && (
-        <Text style={s.link}>
-          Enable ExileWorth in System Settings → Notifications for price alerts.
-        </Text>
+      {hasTargets && allowed === false && !hidden && (
+        <View>
+          <Pressable
+            accessibilityLabel="Open notification settings"
+            accessibilityRole="link"
+            onPress={() => openSystemSettings('notifications')}
+          >
+            <Text style={s.link}>Open notification settings for price alerts ↗</Text>
+          </Pressable>
+          <View style={[s.row, { flexWrap: 'wrap', marginTop: 6 }]}>
+            <Button label="Already allowed · Hide reminder" press={dismissReminder} />
+          </View>
+        </View>
       )}
-      {items.some(refreshable) && (
-        <Text style={s.small}>Auto-refresh · About every 5 min</Text>
+      {!editing && items.length > 0 && (
+        <Text style={s.small}>
+          Live Search opens the trade site. Sign in and select Activate Live Search if
+          prompted. Keep the tab open.
+        </Text>
       )}
     </View>
   );
@@ -600,11 +685,13 @@ function Daily({ activity, enabled }: { activity: Activity; enabled: boolean }) 
 }
 
 export function HomeScreen({
+  announcement,
   onLeague,
   draft,
   onDismiss,
   onPrice,
 }: {
+  announcement?: React.ReactNode;
   onLeague?: (value: {
     game: Game;
     league: string | null;
@@ -676,6 +763,7 @@ export function HomeScreen({
         activity={activity}
         watching={settings.tradeWhispersEnabled}
       />
+      {announcement}
       {activity ? (
         <Daily activity={activity} enabled={settings.tradeWhispersEnabled} />
       ) : (

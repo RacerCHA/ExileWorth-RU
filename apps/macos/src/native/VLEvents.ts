@@ -3,6 +3,7 @@ import { isGame } from '@vaaluation/shared-types';
 import type { Game } from '@vaaluation/shared-types';
 
 export type AppRoute =
+  | 'news'
   | 'home'
   | 'onboarding'
   | 'price-check'
@@ -14,6 +15,7 @@ export type AppRoute =
   | 'about';
 
 const VALID_ROUTES: readonly AppRoute[] = [
+  'news',
   'home',
   'onboarding',
   'price-check',
@@ -60,6 +62,9 @@ export interface ItemCopiedPayload {
   game: Game | null;
   /** True when this copy moved price checks to `game`. */
   switched: boolean;
+  rewards?: string[];
+  scanIssue?: string;
+  needsScreenAccess?: boolean;
 }
 
 export function onItemCopied(handler: (payload: ItemCopiedPayload) => void): () => void {
@@ -69,6 +74,9 @@ export function onItemCopied(handler: (payload: ItemCopiedPayload) => void): () 
       persistent?: unknown;
       game?: unknown;
       switched?: unknown;
+      rewards?: unknown;
+      scanIssue?: unknown;
+      needsScreenAccess?: unknown;
     } | null;
     if (data !== null && typeof data?.text === 'string') {
       handler({
@@ -76,6 +84,11 @@ export function onItemCopied(handler: (payload: ItemCopiedPayload) => void): () 
         persistent: data.persistent === true,
         game: isGame(data.game) ? data.game : null,
         switched: data.switched === true,
+        rewards: Array.isArray(data.rewards)
+          ? data.rewards.filter((x): x is string => typeof x === 'string')
+          : [],
+        scanIssue: typeof data.scanIssue === 'string' ? data.scanIssue : undefined,
+        needsScreenAccess: data.needsScreenAccess === true,
       });
     }
   });
@@ -121,5 +134,14 @@ export function onSettingsChanged(handler: (json: string) => void): () => void {
     const json = (payload as { json?: unknown } | null)?.json;
     if (typeof json === 'string') handler(json);
   });
+  return () => subscription.remove();
+}
+
+export function onOverlayPin(handler: (pinned: boolean) => void): () => void {
+  const subscription = emitter.addListener(
+    'vl:overlay',
+    (state: { visible: boolean; pinned: boolean }) =>
+      handler(state.visible && state.pinned),
+  );
   return () => subscription.remove();
 }

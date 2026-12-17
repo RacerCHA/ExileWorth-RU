@@ -1,3 +1,4 @@
+import { compareRewards } from '../state/runeshapes';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -120,6 +121,8 @@ export function CurrencyScreen() {
   const [unit, setUnit] = useState('auto');
   const [unitOpen, setUnitOpen] = useState(false);
   const [category, setCategory] = useState('All');
+  const [comparing, setComparing] = useState(false);
+  const [offers, setOffers] = useState('');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<Sort>('price');
   const [descending, setDescending] = useState(true);
@@ -142,6 +145,8 @@ export function CurrencyScreen() {
     setUnit('auto');
     setUnitOpen(false);
     setCategory('All');
+    setComparing(false);
+    setOffers('');
     setQuery('');
     setError(null);
     setLoading(false);
@@ -225,6 +230,17 @@ export function CurrencyScreen() {
     return descending ? ordered.reverse() : ordered;
   }, [snapshot, category, query, sort, descending]);
 
+  const comparingRewards = game === 'poe2' && comparing;
+  const ranking = useMemo(
+    () =>
+      !snapshot || !comparingRewards
+        ? []
+        : compareRewards(offers, [
+            ...snapshot.rows.map((row) => ({ name: row.item.name, rate: row.chaos })),
+            { name: profile.baseName, rate: 1 },
+          ]),
+    [snapshot, comparingRewards, offers, profile.baseName],
+  );
   const otherUnits = useMemo(
     () =>
       (snapshot?.rows ?? [])
@@ -379,7 +395,10 @@ export function CurrencyScreen() {
                   <Pressable
                     key={entry.id}
                     style={[styles.category, active && styles.categoryActive]}
-                    onPress={() => setCategory(entry.id)}
+                    onPress={() => {
+                      setComparing(false);
+                      setCategory(entry.id);
+                    }}
                   >
                     <Text
                       style={[styles.categoryText, active && styles.categoryTextActive]}
@@ -398,85 +417,142 @@ export function CurrencyScreen() {
           </ScrollView>
 
           <View style={styles.tableCard}>
-            <TextInput
-              style={styles.search}
-              value={query}
-              onChangeText={setQuery}
-              placeholder="Search items…"
-              placeholderTextColor={palette.faint}
-            />
-            <View style={styles.tableHead}>
-              <View style={styles.colIcon} />
-              <SortHead
-                label="Item"
-                active={sort === 'name'}
-                descending={descending}
-                onPress={() => chooseSort('name')}
-                style={styles.colName}
-                styles={styles}
-              />
-              <SortHead
-                label="Price"
-                active={sort === 'price'}
-                descending={descending}
-                onPress={() => chooseSort('price')}
-                style={styles.colPrice}
-                styles={styles}
-                align="right"
-              />
-              <SortHead
-                label="Traded 24h"
-                active={sort === 'volume'}
-                descending={descending}
-                onPress={() => chooseSort('volume')}
-                style={styles.colVolume}
-                styles={styles}
-                align="right"
-              />
-              <Text style={[styles.headText, styles.colSpark, styles.center]}>
-                {period === '7d' ? '7 DAYS' : '24 HOURS'}
-              </Text>
-              <SortHead
-                label="Change"
-                active={sort === 'change'}
-                descending={descending}
-                onPress={() => chooseSort('change')}
-                style={styles.colChange}
-                styles={styles}
-                align="right"
-              />
-            </View>
-            {snapshot === null && loading ? (
-              <View style={styles.placeholder}>
-                <ActivityIndicator color={palette.faint} />
-                <Text style={styles.placeholderText}>
-                  Loading the last 24 hours of trades…
-                </Text>
-              </View>
-            ) : (
-              <FlatList
-                data={rows}
-                keyExtractor={(row) => row.item.id}
-                initialNumToRender={20}
-                windowSize={8}
-                ListEmptyComponent={
-                  <Text style={[styles.placeholderText, styles.placeholder]}>
-                    {query.trim() !== ''
-                      ? `Nothing traded matches “${query.trim()}”.`
-                      : 'Nothing traded in this category in the last 24 hours.'}
+            <View
+              style={{ flexDirection: 'row', gap: spacing.sm, alignItems: 'flex-start' }}
+            >
+              {!comparingRewards && (
+                <TextInput
+                  style={[styles.search, { flex: 1 }]}
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder="Search items…"
+                  placeholderTextColor={palette.faint}
+                />
+              )}
+              {game === 'poe2' && (
+                <Pressable
+                  accessibilityRole="button"
+                  style={styles.select}
+                  onPress={() => setComparing(!comparing)}
+                >
+                  <Text style={styles.selectText}>
+                    {comparingRewards ? 'Back to prices' : 'Runeshapes'}
                   </Text>
-                }
-                renderItem={({ item: row }) => (
-                  <MarketRowView
-                    row={row}
-                    price={inUnit(row.chaos, unit, rates, base)}
-                    baseShort={profile.baseShort}
-                    iconOf={iconOf}
-                    onPress={() => setOpen(row)}
+                </Pressable>
+              )}
+            </View>
+            {comparingRewards ? (
+              <>
+                <Text style={styles.meta}>
+                  One reward per line, e.g. 6x Arcanist’s Etcher. Highest estimated total
+                  first (24h, ex).
+                </Text>
+                <TextInput
+                  multiline
+                  blurOnSubmit={false}
+                  accessibilityLabel="Runeshape rewards"
+                  value={offers}
+                  onChangeText={setOffers}
+                  style={[styles.search, { height: 100, marginTop: spacing.sm }]}
+                  placeholder={'6x Arcanist’s Etcher\n1x Greater Resolve Rune'}
+                  placeholderTextColor={palette.faint}
+                />
+                <ScrollView>
+                  {!snapshot && (
+                    <Text style={styles.meta}>Waiting for exchange data…</Text>
+                  )}
+                  {ranking.map(({ label, total, each }, index) => (
+                    <View key={index} style={{ marginBottom: spacing.lg }}>
+                      <Text style={styles.price}>{label}</Text>
+                      <Text style={styles.meta}>
+                        {total === null || each === undefined
+                          ? 'No exact exchange price'
+                          : Number(each.toPrecision(4)) +
+                            ' ex each · ' +
+                            Number(total.toPrecision(4)) +
+                            ' ex total'}
+                      </Text>
+                    </View>
+                  ))}
+                </ScrollView>
+              </>
+            ) : (
+              <>
+                {' '}
+                <View style={styles.tableHead}>
+                  <View style={styles.colIcon} />
+                  <SortHead
+                    label="Item"
+                    active={sort === 'name'}
+                    descending={descending}
+                    onPress={() => chooseSort('name')}
+                    style={styles.colName}
                     styles={styles}
                   />
+                  <SortHead
+                    label="Price"
+                    active={sort === 'price'}
+                    descending={descending}
+                    onPress={() => chooseSort('price')}
+                    style={styles.colPrice}
+                    styles={styles}
+                    align="right"
+                  />
+                  <SortHead
+                    label="Traded 24h"
+                    active={sort === 'volume'}
+                    descending={descending}
+                    onPress={() => chooseSort('volume')}
+                    style={styles.colVolume}
+                    styles={styles}
+                    align="right"
+                  />
+                  <Text style={[styles.headText, styles.colSpark, styles.center]}>
+                    {period === '7d' ? '7 DAYS' : '24 HOURS'}
+                  </Text>
+                  <SortHead
+                    label="Change"
+                    active={sort === 'change'}
+                    descending={descending}
+                    onPress={() => chooseSort('change')}
+                    style={styles.colChange}
+                    styles={styles}
+                    align="right"
+                  />
+                </View>
+                {snapshot === null && loading ? (
+                  <View style={styles.placeholder}>
+                    <ActivityIndicator color={palette.faint} />
+                    <Text style={styles.placeholderText}>
+                      Loading the last 24 hours of trades…
+                    </Text>
+                  </View>
+                ) : (
+                  <FlatList
+                    data={rows}
+                    keyExtractor={(row) => row.item.id}
+                    initialNumToRender={20}
+                    windowSize={8}
+                    ListEmptyComponent={
+                      <Text style={[styles.placeholderText, styles.placeholder]}>
+                        {query.trim() !== ''
+                          ? `Nothing traded matches “${query.trim()}”.`
+                          : 'Nothing traded in this category in the last 24 hours.'}
+                      </Text>
+                    }
+                    renderItem={({ item: row }) => (
+                      <MarketRowView
+                        row={row}
+                        price={inUnit(row.chaos, unit, rates, base)}
+                        baseShort={profile.baseShort}
+                        iconOf={iconOf}
+                        onPress={() => setOpen(row)}
+                        styles={styles}
+                      />
+                    )}
+                  />
                 )}
-              />
+              </>
             )}
           </View>
         </View>

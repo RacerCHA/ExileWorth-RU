@@ -3,13 +3,15 @@
   "private": true,
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "build": "esbuild src/worker.ts --bundle --platform=node --target=node22 --outfile=dist/worker.cjs"
+    "build": "esbuild src/worker.ts --bundle --platform=node --target=node22 --outfile=dist/worker.cjs && esbuild src/runeshapes.cjs --bundle --platform=node --target=node22 --loader:.gz=binary --outfile=dist/runeshapes.cjs"
   },
   "dependencies": {
+    "@tesseract.js-data/eng": "1.0.0",
     "@vaaluation/item-parser": "*",
     "@vaaluation/shared-types": "*",
     "@vaaluation/trade-client": "*",
     "@vaaluation/trade-whispers": "*",
-    "@vaaluation/updates": "*"
+    "@vaaluation/updates": "*",
+    "tesseract.js-core": "6.0.0"
   }
 }

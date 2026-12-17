@@ -17,6 +17,7 @@ export interface WatchItem {
   query?: TradeQuery;
   firstAsk?: boolean;
   checked?: number;
+  autoChecked?: number;
 }
 
 export function tradeLink(raw: string, game: Game, league: string) {

@@ -156,6 +156,11 @@ describe('Windows worker keeps each game apart', () => {
         targetCurrency: currency,
       };
       const request = { action: 'watch', game, preferred, watch };
+      const automatic = await ask({ ...request, background: true });
+      expect(automatic.result).toMatchObject({
+        hit: true,
+        item: { price: 10, checked: expect.any(Number), currency },
+      });
       const { result, urls } = await ask(request);
       expect(result).toMatchObject({
         hit: true,
@@ -261,5 +266,34 @@ describe('Windows worker keeps each game apart', () => {
     expect(urls.some((url) => url.includes('trade2') || url.includes('poe2'))).toBe(
       false,
     );
+  });
+});
+
+describe('Runeshape tooltip prices', () => {
+  const base = {
+    action: 'runeshapeGem',
+    game: 'poe2',
+    preferred: 'Conquerors of Wraeclast',
+  };
+  it.each([
+    'Support: Runeforged Blades',
+    'Skill Level 20: Grim Pillars',
+    'Skill (any): Animus Exchange',
+    'Skill Level 17: Skyfall',
+  ])('uses listed asks for %s', async (text) => {
+    const { result, urls } = await ask({ ...base, text });
+    expect(result).toMatchObject({
+      text: expect.stringContaining('exalted'),
+      url: expect.stringContaining('/trade2/search/poe2/'),
+    });
+    expect(urls.every((url) => url.includes('/trade2/'))).toBe(true);
+  });
+  it.each([
+    'Support: Unknown',
+    'Skill: Grim Pillars',
+    'Skill Level 21: Grim Pillars',
+    'Support: Grim Pillars',
+  ])('rejects %s', async (text) => {
+    await expect(ask({ ...base, text })).rejects.toThrow('Unconfirmed Runeshape gem');
   });
 });

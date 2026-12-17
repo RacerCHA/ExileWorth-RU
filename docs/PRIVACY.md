@@ -70,6 +70,19 @@ in the URL and standard network information such as your IP address. These
 requests include no game account, session token or clipboard text. Prices
 still come from GGG. ExileWorth does not bundle the artwork.
 
+## Runeshape rewards (PoE 2)
+
+If the price-check shortcut cannot copy an item in PoE 2, ExileWorth can read
+a single area near the pointer to detect English Runeshape rewards. Windows
+reads visible pixels within the game window bounds, which may include other
+windows on top. Mac reads the game window with Screen Recording permission.
+Text recognition runs on your computer. No images or recognized text are saved
+to disk or uploaded. The app requests the same market data as the Currency page
+and matches names and quantities locally. On both platforms, each recognized Runeshape
+gem can trigger a trade search with its catalog name, league and level when
+readable. Unconfirmed levels use all-level estimates. No raw screen text is sent. You can also enter rewards manually
+under Currency → Runeshapes.
+
 ## Clipboard
 
 - ExileWorth reads the clipboard when you use the price-check shortcut or
@@ -128,5 +141,6 @@ macOS Keychain.
 | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | Accessibility | Send the single item-copy keystroke when you press the price-check shortcut, and send a single chat command when you press a trade button. |
 
-ExileWorth does not request Screen Recording, Input Monitoring, camera,
+Screen Recording is optional for reading Runeshape offers on Mac.
+ExileWorth does not request Input Monitoring, camera,
 microphone, location, or contacts access.

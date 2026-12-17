@@ -274,7 +274,7 @@ internal static class NavRow
 
         // Reserve the hint's width first, so the label and hint can never overlap.
         int labelRight = content.Right;
-        if (hint is not null && (selected || hovered))
+        if (hint is not null && (selected || hovered || hint == "NEW"))
         {
             var hintFont = WindowTheme.Mono(7.5f * fontScale);
             int hintWidth = TextRenderer.MeasureText(g, hint, hintFont, Size.Empty, TextFormatFlags.NoPadding).Width;
@@ -314,6 +314,12 @@ internal static class LineIcons
             RectangleF.FromLTRB(x + left * w, y + top * w, x + right * w, y + bottom * w);
         switch (name)
         {
+            case "sparkle":
+                g.DrawPolygon(pen, new PointF[] { P(.42f,.08f), P(.55f,.42f), P(.85f,.54f), P(.55f,.66f),
+                    P(.42f,.98f), P(.30f,.66f), P(.01f,.54f), P(.30f,.42f) });
+                g.DrawLine(pen,P(.82f,.02f),P(.82f,.28f));
+                g.DrawLine(pen,P(.69f,.15f),P(.95f,.15f));
+                break;
             case "home":
                 g.DrawLines(pen, [P(.04f,.46f), P(.5f,.07f), P(.96f,.46f)]);
                 g.DrawLines(pen, [P(.18f,.36f), P(.18f,.92f), P(.82f,.92f), P(.82f,.36f)]);

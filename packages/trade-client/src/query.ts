@@ -1,4 +1,4 @@
-import { tradeCategory } from './category';
+import { knownTradeCategory, tradeCategory } from './category';
 import type { ItemProperties, Modifier, ParsedItem } from '@vaaluation/shared-types';
 import { isModifierReminder } from '@vaaluation/item-parser';
 import type { StatFilter, TradeQuery } from './types';
@@ -321,6 +321,7 @@ export function buildFilters(
   const candidates: {
     key: string;
     statId: string;
+    attackSpeed: boolean;
     label: string;
     value: number | null;
     weight: number;
@@ -331,11 +332,20 @@ export function buildFilters(
   item.modifiers.forEach((modifier, index) => {
     // Also protect callers passing a previously parsed item to the matcher.
     if (isModifierReminder(modifier.text)) return;
+    // Attack speed modifies the item's own attack rate only on weapons.
+    // Gloves can have local defences and a global attack speed roll together.
+    const attackSpeed =
+      item.kind === 'equipment' &&
+      /^\d+(?:\.\d+)?% increased Attack Speed$/i.test(modifier.text);
+    const localRoll = attackSpeed
+      ? (knownTradeCategory(game, item.itemClass, item.baseType)?.startsWith('weapon.') ??
+        item.properties?.attacksPerSecond !== undefined)
+      : local;
     const match = stats.match(
       implicitCatalogue && modifier.type === 'explicit' && !modifier.annotation
         ? { ...modifier, type: 'implicit' }
         : modifier,
-      { local, staff },
+      { local: localRoll, staff },
     );
     if (match === null) {
       if (catalogueItem) {
@@ -354,6 +364,7 @@ export function buildFilters(
     candidates.push({
       key: `${index}:${match.id}`,
       statId: match.id,
+      attackSpeed,
       label: modifier.text,
       value: match.values[0] ?? null,
       // PoE 2 runes and soul cores are socketed by the player and can be
@@ -404,7 +415,12 @@ export function buildFilters(
         max: candidate.exact ? candidate.value : null,
         ...(candidate.option !== undefined ? { option: candidate.option } : {}),
         ...(candidate.exact ? { exact: true } : {}),
-        ...(isMap || unique || cluster || catalogueItem || normalItem
+        ...(candidate.attackSpeed ||
+        isMap ||
+        unique ||
+        cluster ||
+        catalogueItem ||
+        normalItem
           ? { relaxable: false }
           : {}),
         weight: candidate.weight,

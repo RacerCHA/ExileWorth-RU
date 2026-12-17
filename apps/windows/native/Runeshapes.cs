@@ -1,0 +1,222 @@
+using System.Text.RegularExpressions;
+
+namespace ExileWorth.Windows;
+
+// A pin opts into combining visible pages. The count hint is a lower bound:
+// adding page counts would double-count offers visible on both sides of a scroll.
+internal sealed class RewardPages
+{
+    private string[] saved = [];
+    private (string League, int Revision, nint Game) scope;
+    private long expires;
+    public int Scans { get; private set; }
+    public void Reset() { saved = []; Scans = 0; }
+    public string[] Add(string[] page, bool pinned, string league, int revision, nint game, long now)
+    {
+        if (!pinned || scope != (league, revision, game) || now >= expires) Reset();
+        if (page.Length == 0) return saved;
+        scope = (league, revision, game);
+        expires = now + 300_000;
+        Scans++;
+        var all = saved.Concat(page).Distinct().ToArray();
+        int visible = all.Where(x => x.StartsWith("#visible="))
+            .Select(x => int.TryParse(x[9..], out int n) ? n : 0).DefaultIfEmpty().Max();
+        saved = [$"#visible={visible}", .. all.Where(x => !x.StartsWith("#visible="))];
+        return saved;
+    }
+}
+
+internal static class Runeshapes
+{
+    // Match the entire reward. A missing Greater rune must never use the ordinary rune's price.
+    private static string Key(string name) =>
+        Regex.Replace(name.Trim().Replace('’', '\'').ToLowerInvariant(), @"\s+", " ");
+
+    internal static string Compare(string input, IEnumerable<(string Name, double Rate)> market, bool scan = false)
+    {
+        var rates = market.ToLookup(x => Key(x.Name));
+        var offers = new List<(double Total, string Label)>();
+        var unknown = new List<string>();
+        foreach (var raw in input.Split([';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var match = Regex.Match(raw, @"^([1-9][0-9]{0,3}|[Il])\s*[xX×]\s*(.+)$");
+            // OCR may read a standalone 1 as an uppercase I or lowercase L.
+            int count = int.TryParse(match.Groups[1].Value, out int value) ? value : 1;
+            string name = match.Success ? match.Groups[2].Value : raw;
+            var found = rates[Key(name)].ToArray();
+            if (found.Length != 1 || !double.IsFinite(found[0].Rate) || found[0].Rate <= 0)
+            {
+                unknown.Add($"{raw}   ·   No exact exchange price");
+                continue;
+            }
+            var item = found[0];
+            double total = count * item.Rate;
+            offers.Add((total, scan ? $"{count}× {item.Name}   ·   {total:G4} ex total" : $"{count}× {item.Name}   ·   {item.Rate:G4} ex each   ·   {total:G4} ex total"));
+        }
+        if (scan && unknown.Count > 0)
+            unknown = ["Some rows could not be confirmed. Check Currency → Runeshapes."];
+        return string.Join(Environment.NewLine + Environment.NewLine,
+            offers.OrderByDescending(x => x.Total).Select(x => x.Label).Concat(unknown));
+    }
+
+    internal record Ask(double Amount, string Currency);
+    internal record Quote(Ask[] Asks, string Url);
+    internal record Ranking(string Text, string? Url, int Priced, bool Partial, int Detected);
+
+    internal static bool Gem(string row) => row.StartsWith("Support: ") || row.StartsWith("Skill ");
+
+    // Allow one misread character inside a complete Saga or Rune name.
+    // Never change a tier, guess a missing suffix, or break an ambiguous tie.
+    private static bool OneEdit(string a, string b)
+    {
+        if (a.Length > b.Length) return OneEdit(b, a);
+        if (b.Length - a.Length > 1) return false;
+        int i = 0;
+        while (i < a.Length && a[i] == b[i]) i++;
+        if (i == a.Length) return true;
+        return a.AsSpan(i + (a.Length == b.Length ? 1 : 0)).SequenceEqual(b.AsSpan(i + 1));
+    }
+
+    private static string? Correct(string name, string[] catalog)
+    {
+        var key = Key(name);
+        var parts = Regex.Match(key, @"^(greater |lesser |perfect |)([a-z]{4,})( rune|'s saga)$");
+        if (!parts.Success) return null;
+        var matches = catalog.Where(k => k.StartsWith(parts.Groups[1].Value, StringComparison.Ordinal)
+            && k.EndsWith(parts.Groups[3].Value, StringComparison.Ordinal)
+            && OneEdit(key, k)).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
+
+    internal static Ranking Rank(string[] rows, IEnumerable<(string Name, double Rate)> market,
+        Dictionary<string, Quote?> quotes, bool finished)
+    {
+        var rates = market.ToLookup(x => Key(x.Name));
+        double Rate(string name)
+        {
+            if (name == "Exalted Orb") return 1;
+            var matches = rates[Key(name)].ToArray();
+            return matches.Length == 1 && double.IsFinite(matches[0].Rate) && matches[0].Rate > 0 ? matches[0].Rate : 0;
+        }
+        double Convert(Ask ask) => ask.Amount * Rate(ask.Currency switch {
+            "exalted" => "Exalted Orb", "regal" => "Regal Orb", "chaos" => "Chaos Orb",
+            "divine" => "Divine Orb", "alch" => "Orb of Alchemy", "mirror" => "Mirror of Kalandra",
+            "vaal" => "Vaal Orb", "annul" => "Orb of Annulment", "chance" => "Orb of Chance",
+            _ => ""
+        });
+        var values = new List<(double Total, string Label, string? Link)>();
+        var pending = new List<string>();
+        int detected = rows.Length > 0 && rows[0].StartsWith("#visible=") && int.TryParse(rows[0][9..], out int countHint)
+            ? Math.Clamp(countHint, 0, 32) : 0;
+        bool unread = false;
+        var catalog = rates.Select(group => group.Key).ToArray();
+        var resolved = new Dictionary<string, (string Name, bool Inferred)>();
+        var units = new HashSet<string>();
+        var partials = new HashSet<string>();
+        foreach (var raw in rows)
+        {
+            var m = Regex.Match(raw, @"^([1-9]\d{0,3}|\?)x (.+)$");
+            if (!m.Success) continue;
+            var key = Key(m.Groups[2].Value);
+            var exact = rates.Contains(key) || key == "exalted orb";
+            var canonical = exact ? key : Correct(key, catalog);
+            if (canonical == null)
+            {
+                unread = true;
+                // If a long stem matches exactly two currency names, show both
+                // unit rates for comparison without choosing or multiplying either.
+                if (Regex.IsMatch(key, @"^[a-z]{8,}$"))
+                {
+                    var alternatives = catalog.Where(n => n.StartsWith(key, StringComparison.Ordinal)).Take(3).ToArray();
+                    if (alternatives.Length == 2 && alternatives.All(n => n.Split(' ')[0] == alternatives[0].Split(' ')[0]))
+                        foreach (var candidate in alternatives) partials.Add(candidate);
+                }
+                // Show a possible clipped rune separately, never as a winner.
+                if (Regex.IsMatch(key, @"^(greater|lesser|perfect) [a-z]{3,}$"))
+                {
+                    var possible = catalog.Where(n => n.StartsWith(key, StringComparison.Ordinal)).Take(2).ToArray();
+                    if (possible.Length == 0 && key.Split(' ')[1].Length >= 6)
+                        possible = catalog.Where(n => n.StartsWith(key[..^1], StringComparison.Ordinal)).Take(2).ToArray();
+                    if (possible.Length == 1 && possible[0].EndsWith(" rune")) partials.Add(possible[0]);
+                }
+                continue;
+            }
+            var quantity = m.Groups[1].Value;
+            if (quantity == "?") { units.Add(canonical); continue; }
+            var id = quantity + "x " + canonical;
+            if (exact || !resolved.ContainsKey(id)) resolved[id] = (canonical, !exact);
+        }
+        // A clipped name alone cannot identify a Saga. Offer it only as
+        // an unranked possibility if multiple other Saga names were visible.
+        if (resolved.Values.Select(v => v.Name).Distinct().Count(n => n.EndsWith("'s saga")) >= 2)
+        {
+            foreach (var raw in rows)
+            {
+                var prefix = Regex.Match(Key(raw), @"^(?:\?|\d+)x ([a-z]{5,})(?:'s)?$");
+                if (!prefix.Success) continue;
+                var saga = prefix.Groups[1].Value + "'s saga";
+                if (rates.Contains(saga)) partials.Add(saga);
+            }
+        }
+        foreach (var match in resolved.Values) { units.Remove(match.Name); partials.Remove(match.Name); }
+        partials.ExceptWith(units);
+        var normalized = rows.Where(r => Gem(r) || r == "Verisium Pile")
+            .Concat(resolved.Keys).Concat(units.Select(n => "?x " + n));
+        var recognized = normalized.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        foreach (string row in recognized)
+        {
+            if (Gem(row))
+            {
+                string name = row.Replace("Support: ", "").Replace("Skill (any): ", "").Replace("Skill Level ", "L");
+                if (row.StartsWith("Skill (any)")) name += " (any level)";
+                if (!quotes.TryGetValue(row, out var quote))
+                {
+                    pending.Add($"{name}  ·  {(finished ? "Unavailable" : "Checking…")}");
+                    continue;
+                }
+                if (quote?.Asks.FirstOrDefault() is not Ask first)
+                {
+                    pending.Add($"{name}  ·  {(quote == null ? "Unavailable" : "No asks")}");
+                    continue;
+                }
+                double total = Convert(first);
+                if (total > 0) values.Add((total, $"{name}  ·  {total:G4} ex ask", quote.Url));
+                else pending.Add($"{name}  ·  {first.Amount:G4} {first.Currency} (unranked)");
+                continue;
+            }
+            if (row.StartsWith("?x "))
+            {
+                double unit = Rate(row[3..]);
+                if (unit > 0) pending.Add($"{rates[Key(row[3..])].FirstOrDefault().Name ?? row[3..]}  ·  {unit:G4} ex each (check quantity)");
+                else unread = true;
+                continue;
+            }
+            var match = Regex.Match(row, @"^([1-9]\d{0,3})x (.+)$");
+            if (!match.Success) { if (row == "Verisium Pile") pending.Add("Verisium Pile  ·  Unpriced"); continue; }
+            var item = match.Groups[2].Value;
+            var count = int.Parse(match.Groups[1].Value);
+            var amount = Rate(item) * count;
+            var check = resolved[row].Inferred ? " (verify)" : "";
+            if (amount > 0) values.Add((amount, $"{count}× {rates[Key(item)].FirstOrDefault().Name ?? item}  ·  {amount:G4} ex total{check}", null));
+            else unread = true;
+        }
+        foreach (var name in partials)
+            if (Rate(name) > 0) pending.Add($"Possible {rates[name].First().Name} · {Rate(name):G4} ex each (verify)");
+        int unseen = Math.Max(0, detected - recognized.Length);
+        if (unseen > 0)
+            pending.Add(rates.Count == 0 ? $"{unseen} unresolved · no exchange data" : $"{unseen} unread or unverified · uncover and rescan");
+        if (unread && (detected == 0 || unseen > 0)) pending.Add("Partial scan. Keep rewards visible and scan again.");
+        // Unresolved rows can still be filled by the exchange or a pending gem request.
+        // Only completed snapshots can report missing prices or recommend a winner.
+        if (!finished)
+        {
+            var progress = values.OrderByDescending(v => v.Total).Select(v => v.Label);
+            return new(string.Join("\n", progress.Append("Checking reward prices…")), null,
+                values.Count, false, Math.Max(detected, recognized.Length));
+        }
+        bool partial = pending.Count > 0 || resolved.Values.Any(m => m.Inferred);
+        var sorted = values.OrderByDescending(v => v.Total).ToList();
+        var lines = sorted.Select(v => (finished && v.Total == sorted[0].Total ? (partial ? "★ BEST SEEN   " : "★ BEST   ") : "") + v.Label);
+        return new(string.Join("\n", lines.Concat(pending)), sorted.FirstOrDefault().Link, sorted.Count, partial, Math.Max(detected, recognized.Length));
+    }
+}

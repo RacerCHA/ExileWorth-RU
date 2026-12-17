@@ -1,5 +1,33 @@
 import Cocoa
 
+struct RewardPages {
+  private var saved: [String] = []
+  private var league: String?
+  private var process: Int32 = 0
+  private var expires: TimeInterval = 0
+  private(set) var scans = 0
+
+  mutating func add(_ page: [String], pinned: Bool, league: String?, process: Int32,
+                    now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> [String] {
+    if !pinned || league != self.league || process != self.process || now >= expires {
+      self = RewardPages()
+    }
+    if page.isEmpty {
+      return saved.isEmpty ? [] : ["#retry"] + saved
+    }
+    self.league = league
+    self.process = process
+    expires = now + 300
+    scans += 1
+    // Overlapping pages cannot safely be summed. Keep the largest visible count as a floor.
+    let all = saved + page
+    let visible = all.filter { $0.hasPrefix("#visible=") }.compactMap { Int($0.dropFirst(9)) }.max() ?? 0
+    var seen = Set<String>()
+    saved = ["#visible=\(visible)"] + all.filter { !$0.hasPrefix("#visible=") && seen.insert($0).inserted }
+    return scans > 1 ? ["#scans=\(scans)"] + saved : saved
+  }
+}
+
 /// Hosts the compact React Native overlay inside a blurred glass panel.
 final class OverlayWindowController: NSWindowController, NSWindowDelegate {
   private static let defaultSize = NSSize(width: 380, height: 320)
@@ -103,6 +131,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
 
   private func followFrontApp(_ app: NSRunningApplication?) {
     guard let panel = window else { return }
+    if isPinned, let id = app?.bundleIdentifier, ["com.apple.screencaptureui", "com.apple.Screenshot"].contains(id) { return }
     if Self.belongs(with: app) {
       guard awayFromGame else { return }
       awayFromGame = false
@@ -141,7 +170,11 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     panel.makeKey()
   }
 
-  func hide() {
+  var rewardPages = RewardPages()
+
+  func hide(forCapture: Bool = false) {
+    if !forCapture { rewardPages = RewardPages() }
+    isPinned = false
     let wasAway = awayFromGame
     awayFromGame = false
     guard let panel = window, panel.isVisible || wasAway else { return }
@@ -160,6 +193,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
   }
 
   func setPinned(_ pinned: Bool) {
+    if !pinned { rewardPages = RewardPages() }
     isPinned = pinned
     VLEventsModule.emitOverlayState(visible: isVisible, pinned: pinned)
   }
@@ -242,7 +276,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
 
     escapeMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) {
       [weak self] event in
-      guard event.keyCode == 53, self?.window?.isVisible == true else { return event }
+      guard event.keyCode == 53, self?.isPinned == false, self?.window?.isVisible == true else { return event }
       self?.hide()
       return nil
     }

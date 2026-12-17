@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
   effectiveListingStatus,
-  KEY_CODE_D,
+  KEY_CODE_E,
   KEY_CODE_SPACE,
   leagueChange,
   listingStatusChange,
@@ -14,18 +14,18 @@ describe('DEFAULT_SETTINGS', () => {
   it('matches the documented default shortcuts', () => {
     const { priceCheck, priceCheckPersistent, toggleOverlay } = DEFAULT_SETTINGS.hotkeys;
 
-    // Ctrl+D
+    // Ctrl+E
     expect(priceCheck).toMatchObject({
-      keyCode: KEY_CODE_D,
+      keyCode: KEY_CODE_E,
       control: true,
       option: false,
       shift: false,
       command: false,
     });
 
-    // Ctrl+Option+D
+    // Ctrl+Option+E
     expect(priceCheckPersistent).toMatchObject({
-      keyCode: KEY_CODE_D,
+      keyCode: KEY_CODE_E,
       control: true,
       option: true,
       shift: false,

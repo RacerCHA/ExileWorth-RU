@@ -12,7 +12,9 @@ interface VLPermissionsNative {
   getStatus(): Promise<PermissionStatus>;
   requestAccessibility(): Promise<PermissionStatus>;
   resetAccessibility(): Promise<PermissionStatus>;
-  openSystemSettings(pane: 'accessibility' | 'inputMonitoring' | 'privacy'): void;
+  openSystemSettings(
+    pane: 'accessibility' | 'inputMonitoring' | 'privacy' | 'notifications',
+  ): void;
 }
 
 const native = NativeModules.VLPermissions as VLPermissionsNative;
@@ -42,7 +44,7 @@ export function resetAccessibility(): Promise<PermissionStatus> {
 }
 
 export function openSystemSettings(
-  pane: 'accessibility' | 'inputMonitoring' | 'privacy',
+  pane: 'accessibility' | 'inputMonitoring' | 'privacy' | 'notifications',
 ): void {
   native.openSystemSettings(pane);
 }

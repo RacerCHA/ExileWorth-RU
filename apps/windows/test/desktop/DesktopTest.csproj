@@ -10,6 +10,8 @@
     <AssemblyName>PathOfExile_x64</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../native/WatchTiming.cs" Link="WatchTiming.cs" />
+    <Compile Include="../../native/Runeshapes.cs" Link="Runeshapes.cs" />
     <Compile Include="../../native/DesktopPreferences.cs" Link="DesktopPreferences.cs" />
   </ItemGroup>
 </Project>

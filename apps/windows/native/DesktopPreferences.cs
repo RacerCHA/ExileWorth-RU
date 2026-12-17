@@ -6,10 +6,10 @@ namespace ExileWorth.Windows;
 
 internal sealed record Shortcut(uint Modifiers, Keys Key)
 {
-    public static readonly Shortcut Default = new(1, Keys.D);
-    // 1 = Alt alone (the easiest to press); 3 = Ctrl + Alt; 6 = Ctrl + Shift; 5 = Alt + Shift; 7 = all three.
+    public static readonly Shortcut Default = new(1, Keys.E);
+    // 1 = Alt, 2 = Ctrl; 3 = Ctrl + Alt; 6 = Ctrl + Shift; 5 = Alt + Shift; 7 = all three.
     // Shift alone is never offered: it would fire while typing capitals in chat.
-    public static readonly uint[] ModifierOptions = [1, 3, 6, 5, 7];
+    public static readonly uint[] ModifierOptions = [2, 1, 3, 6, 5, 7];
     public static readonly Keys[] KeyOptions = [
         ..Enumerable.Range((int)Keys.A, 26).Select(key => (Keys)key).Where(key => key != Keys.C),
         ..Enumerable.Range((int)Keys.F1, 12).Select(key => (Keys)key),
@@ -18,6 +18,7 @@ internal sealed record Shortcut(uint Modifiers, Keys Key)
     public static string FormatModifiers(uint value) => value switch
     {
         1 => "Alt",
+        2 => "Ctrl",
         3 => "Ctrl + Alt",
         6 => "Ctrl + Shift",
         5 => "Alt + Shift",

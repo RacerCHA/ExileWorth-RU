@@ -76,7 +76,7 @@ lines.on('line', (line) => {
   if (request.action === 'check' && request.text !== null && request.text !== undefined) {
     checks += 1;
     copiedText = request.text;
-    // The desktop test dismisses the rate limit, then reopens it with Alt+D.
+    // The desktop test dismisses the rate limit, then reopens it with Alt+E.
     if (checks === 4) {
       console.log(
         JSON.stringify({

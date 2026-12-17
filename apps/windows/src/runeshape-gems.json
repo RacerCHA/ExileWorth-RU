@@ -1,0 +1,35 @@
+{
+  "supports": [
+    "Concussive Runes",
+    "Fist Of Kalguur",
+    "Healing Runes",
+    "Runeforged Blades",
+    "Runic Extraction",
+    "Runic Infusion",
+    "Scouring Flame"
+  ],
+  "skills": [
+    "Rain of Blades",
+    "Wardbound Minions",
+    "Voltaic Barrier",
+    "Hollow Shell",
+    "Explosive Transmutation",
+    "Animus Splinters",
+    "Skyfall",
+    "Triskelion Cascade",
+    "Runic Reprieve",
+    "Leylines",
+    "Animus Exchange",
+    "Verisium Manifestations",
+    "Powered by Verisium",
+    "Remnants of Kalguur",
+    "Grim Pillars",
+    "Bitter Dead",
+    "Conductive Runes",
+    "Repulsion",
+    "Frostflame Nova",
+    "Fragments Of The Past",
+    "Eternal March",
+    "Detonate Living"
+  ]
+}

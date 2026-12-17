@@ -21,10 +21,9 @@ export function useWatchRefresh() {
   useEffect(() => {
     if (!enabled || !league) return;
     let active = true;
-    const timer = setInterval(
-      () => void watchRefresh.tick(game, league, () => active),
-      10000,
-    );
+    const check = () => void watchRefresh.tick(game, league, () => active);
+    check();
+    const timer = setInterval(check, 5000);
     return () => {
       active = false;
       clearInterval(timer);

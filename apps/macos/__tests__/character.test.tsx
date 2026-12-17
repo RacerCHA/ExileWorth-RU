@@ -208,3 +208,34 @@ it('shows the current area independently of character identity or XP', async () 
     motion.mockRestore();
   }
 });
+
+it('keeps the loaded crop until the latest artwork loads during rapid switches', async () => {
+  let tree!: ReactTestRenderer;
+  const motion = jest
+    .spyOn(AccessibilityInfo, 'isReduceMotionEnabled')
+    .mockResolvedValue(true);
+  try {
+    await act(async () => {
+      tree = renderer.create(<CharacterBanner game="poe2" activity={null} watching />);
+    });
+    const click = (label: string) =>
+      act(() => tree.root.findByProps({ accessibilityLabel: label }).props.onPress());
+    const image = (testID: string) => tree.root.findByProps({ testID }).props;
+    const banner = tree.root.findAllByType(View).find((v) => v.props.onLayout)!;
+    act(() => banner.props.onLayout({ nativeEvent: { layout: { width: 740 } } }));
+    click('Choose artwork');
+    click('Duelist');
+    const first = image('portrait-Duelist');
+    act(() => first.onLoad());
+    click('Warrior');
+    expect(image('previous-Duelist').style).toEqual(first.style);
+    click('Witch');
+    expect(image('previous-Duelist').style).toEqual(first.style);
+    expect(tree.root.findAllByProps({ testID: 'portrait-Warrior' })).toHaveLength(0);
+    act(() => image('portrait-Witch').onLoad());
+    expect(tree.root.findAllByProps({ testID: 'previous-Duelist' })).toHaveLength(0);
+  } finally {
+    motion.mockRestore();
+    await act(async () => tree?.unmount());
+  }
+});

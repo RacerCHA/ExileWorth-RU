@@ -10,6 +10,17 @@ import React
 final class VLOverlayModule: NSObject {
   @objc static func requiresMainQueueSetup() -> Bool { false }
 
+  static var pendingScan: [String: Any]?
+
+  @objc(takeScan:rejecter:)
+  func takeScan(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
+    DispatchQueue.main.async {
+      let scan = Self.pendingScan
+      Self.pendingScan = nil
+      resolve(scan)
+    }
+  }
+
   /// Weak so the module never keeps a closed overlay alive.
   static weak var controller: OverlayWindowController?
 

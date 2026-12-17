@@ -52,8 +52,8 @@ final class HotkeySettingsParsingTests: XCTestCase {
   func testMissingOrMalformedJSONFallsBackToDefaults() {
     for json in [nil, "{broken", "{}", "{\"hotkeys\": 3}"] as [String?] {
       let hotkeys = HotkeyCenter.hotkeysFromSettingsJSON(json)
-      XCTAssertEqual(hotkeys["priceCheck"]?.displayString, "⌃D")
-      XCTAssertEqual(hotkeys["priceCheckPersistent"]?.displayString, "⌃⌥D")
+      XCTAssertEqual(hotkeys["priceCheck"]?.displayString, "⌃E")
+      XCTAssertEqual(hotkeys["priceCheckPersistent"]?.displayString, "⌃⌥E")
       XCTAssertEqual(hotkeys["toggleOverlay"]?.displayString, "⇧Space")
     }
   }

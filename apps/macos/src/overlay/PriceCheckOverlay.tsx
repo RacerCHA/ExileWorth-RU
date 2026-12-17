@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  NativeModules,
   Linking,
   Pressable,
   ScrollView,
@@ -42,8 +43,14 @@ import {
   useTheme,
 } from '@vaaluation/ui';
 import type { Theme } from '@vaaluation/ui';
-import { getTradeClient } from '../services/trade';
-import { onItemCopied } from '../native/VLEvents';
+import { scanPrices, type Panel } from '../state/runeshapePanel';
+import { loadMarket, marketProfile } from '@vaaluation/trade-client';
+import {
+  getTradeClient,
+  getCurrencyHistoryClient,
+  getMarketCatalog,
+} from '../services/trade';
+import { onItemCopied, type ItemCopiedPayload } from '../native/VLEvents';
 import { useTradeCooldown } from '../hooks/useTradeCooldown';
 import { PriceModifiers, PriceFilterActions } from '../components/PriceModifiers';
 import { ExchangePriceCard } from '../components/ExchangePriceCard';
@@ -143,6 +150,43 @@ export function PriceCheckOverlay({
   const cooldown = useTradeCooldown();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
+  const [rewards, setRewards] = useState<string[]>([]);
+  const [estimate, setEstimate] = useState<{
+    input: string[];
+    league: string;
+    panel: Panel;
+  } | null>(null);
+  const readingRewards = game === 'poe2' && rewards.length > 0;
+  useEffect(() => {
+    if (!readingRewards || !league) return;
+    let cancelled = false;
+    void scanPrices(
+      rewards,
+      league,
+      getTradeClient('poe2'),
+      async () => {
+        const catalog = await getMarketCatalog('poe2');
+        if (cancelled) return [];
+        const snapshot = await loadMarket(
+          getCurrencyHistoryClient('poe2'),
+          catalog,
+          league,
+          '24h',
+          () => cancelled,
+        );
+        if (snapshot.league !== league) return [];
+        return [
+          ...snapshot.rows.map((row) => ({ name: row.item.name, rate: row.chaos })),
+          { name: marketProfile('poe2').baseName, rate: 1 },
+        ];
+      },
+      (panel) => setEstimate({ input: rewards, league, panel }),
+      () => cancelled,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [league, readingRewards, rewards]);
   const [item, setItem] = useState<ParsedItem | null>(null);
   /**
    * The client the item was copied from. A copy from the other game switches
@@ -175,27 +219,55 @@ export function PriceCheckOverlay({
     }
   }, [footerHeight, onContentHeight, scrollContentHeight]);
 
-  useEffect(
-    () =>
-      onItemCopied(({ text, game: copiedFrom, switched }) => {
-        const parsed = parseItemText(text);
-        setItemGame(copiedFrom);
-        setSwitchedTo(switched ? copiedFrom : null);
-        searchRevision.current++;
-        setFilters([]);
-        setState({ status: 'idle' });
-        setCombined(false);
-        setDirty(false);
-        if (parsed.ok) {
-          setItem(parsed.item);
-          setParseError(null);
-        } else {
-          setItem(null);
-          setParseError(parsed.message);
-        }
-      }),
-    [],
-  );
+  useEffect(() => {
+    let current = true;
+    const receive = ({
+      text,
+      game: copiedFrom,
+      switched,
+      rewards: lines,
+      scanIssue,
+      needsScreenAccess,
+    }: ItemCopiedPayload) => {
+      setRewards(lines ?? []);
+      const parsed = parseItemText(text);
+      setItemGame(copiedFrom);
+      setSwitchedTo(switched ? copiedFrom : null);
+      searchRevision.current++;
+      setFilters([]);
+      setState({ status: 'idle' });
+      setCombined(false);
+      setDirty(false);
+      if (parsed.ok) {
+        setItem(parsed.item);
+        setParseError(null);
+      } else {
+        setItem(null);
+        setParseError(
+          needsScreenAccess
+            ? 'To read Runeshapes, allow ExileWorth under System Settings → Privacy & Security → Screen Recording and reopen the app. Or use Currency → Runeshapes.'
+            : !text && copiedFrom === 'poe2'
+              ? scanIssue ||
+                'No item was copied. Keep the Runeshape list visible and try again.'
+              : parsed.message,
+        );
+      }
+    };
+    const unsubscribe = onItemCopied((payload) => {
+      current = false;
+      if (!payload.text) void NativeModules.VLOverlay?.takeScan?.();
+      receive(payload);
+    });
+    void NativeModules.VLOverlay?.takeScan?.().then(
+      (pending: ItemCopiedPayload | null) => {
+        if (current && pending) receive(pending);
+      },
+    );
+    return () => {
+      current = false;
+      unsubscribe();
+    };
+  }, []);
 
   /**
    * Latest search, reachable from the effect below without making that effect
@@ -422,7 +494,11 @@ export function PriceCheckOverlay({
           <View style={styles.bloom} pointerEvents="none" />
           <View style={styles.headerText}>
             <Text style={styles.itemName} numberOfLines={1}>
-              {item === null ? 'ExileWorth' : nameOf(item)}
+              {readingRewards
+                ? 'Runeshape combinations'
+                : item === null
+                  ? 'ExileWorth'
+                  : nameOf(item)}
             </Text>
             {item !== null ? (
               <Text style={styles.itemMeta} numberOfLines={1}>
@@ -463,9 +539,55 @@ export function PriceCheckOverlay({
         <View style={styles.body}>
           {state.status === 'exchange' ? <ExchangePriceCard quote={state.quote} /> : null}
           {item === null ? (
-            <Text style={styles.empty}>
-              {parseError ?? 'Hover an item in Path of Exile and press Ctrl+D.'}
-            </Text>
+            readingRewards &&
+            estimate &&
+            estimate.input === rewards &&
+            estimate.league === league ? (
+              <View style={styles.mods}>
+                <Text style={styles.itemMeta}>{estimate.panel.summary}</Text>
+                <Text style={styles.itemMeta}>{league} · Trade asks & 24h exchange</Text>
+                <Text style={styles.itemMeta}>
+                  Pin, scroll the game list and scan again to add offers. Close to reset.
+                </Text>
+                {estimate.panel.rows.map((row, index) => {
+                  const best =
+                    estimate.panel.complete &&
+                    row.total !== null &&
+                    row.total === estimate.panel.rows[0]?.total;
+                  return (
+                    <View
+                      key={index}
+                      style={[styles.rewardLine, best && styles.rewardBest]}
+                    >
+                      <Text style={[styles.rewardName, best && styles.rewardGold]}>
+                        {best
+                          ? estimate.panel.partial ||
+                            rewards.some(
+                              (line) => line.startsWith('#scans=') || line === '#retry',
+                            )
+                            ? '★ BEST SEEN  '
+                            : '★ BEST  '
+                          : ''}
+                        {row.label}
+                      </Text>
+                      <Text style={[styles.rewardValue, best && styles.rewardGold]}>
+                        {row.total !== null
+                          ? Number(row.total.toPrecision(4)) + ' ex '
+                          : ''}
+                        {row.note}
+                      </Text>
+                    </View>
+                  );
+                })}
+                <Text style={styles.itemMeta}>{estimate.panel.status}</Text>
+              </View>
+            ) : (
+              <Text style={styles.empty}>
+                {readingRewards
+                  ? (leagueError ?? 'Checking Runeshape offers…')
+                  : (parseError ?? 'Hover an item in Path of Exile and press Ctrl+E.')}
+              </Text>
+            )
           ) : (
             <View style={styles.mods}>
               <PriceModifiers
@@ -591,7 +713,12 @@ export function PriceCheckOverlay({
             !validMinimums
           }
         >
-          {state.status === 'searching' ? (
+          {state.status === 'searching' ||
+          (readingRewards &&
+            !!league &&
+            (estimate?.input !== rewards ||
+              estimate.league !== league ||
+              !estimate.panel.complete)) ? (
             <ActivityIndicator size="small" color={theme.actionText} />
           ) : (
             <Text style={styles.searchText}>
@@ -759,6 +886,23 @@ function makeStyles(theme: Theme) {
     presenceOffline: { backgroundColor: palette.disabled },
     divider: { height: 1, backgroundColor: borders.standard },
     body: {},
+    rewardLine: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingHorizontal: 8,
+      paddingVertical: 8,
+      gap: 6,
+      borderRadius: 6,
+    },
+    rewardBest: { backgroundColor: '#392817' },
+    rewardName: {
+      flex: 1,
+      color: palette.primary,
+      fontFamily: fonts.sans,
+      fontSize: scale.ui,
+    },
+    rewardValue: { color: palette.secondary, fontFamily: fonts.sans, fontSize: scale.ui },
+    rewardGold: { color: '#FFD268', fontWeight: '700' },
     mods: { paddingVertical: spacing.xs, paddingHorizontal: spacing.md },
     empty: {
       fontFamily: fonts.sans,

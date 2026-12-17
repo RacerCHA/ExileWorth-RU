@@ -198,7 +198,7 @@ internal sealed class GameHotkey : IDisposable
                 catch (ExternalException) { /* The game may still have the clipboard open. */ }
             }
         }
-        throw new InvalidOperationException("No item was copied. Hover an item in the English game client or copy it manually.");
+        throw new TimeoutException("No item was copied. Hover an item in the English game client or copy it manually.");
     }
 
     public static async Task SendReplyAsync(nint game, string reply)

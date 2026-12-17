@@ -71,6 +71,9 @@ enum PermissionService {
     switch pane {
     case "accessibility":
       urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+    case "notifications":
+      let id = Bundle.main.bundleIdentifier ?? ""
+      urlString = "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)"
     case "inputMonitoring":
       urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
     default:

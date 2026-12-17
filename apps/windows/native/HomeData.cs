@@ -7,7 +7,7 @@ namespace ExileWorth.Windows;
 
 internal record WatchItem(string Url, string Name, string Currency, double? Price = null, string? Icon = null,
     JsonElement? Query = null, long Checked = 0, double? Target = null, string? TargetCurrency = null, bool Alerted = false,
-    string? SellerStatus = null, string? ResultUrl = null)
+    string? SellerStatus = null, string? ResultUrl = null, long AutoChecked = 0)
 {
     public bool Hit => Target is > 0 && Currency == TargetCurrency && Price <= Target;
 }
@@ -31,6 +31,7 @@ internal sealed class HomeData
 {
     public Dictionary<string, List<WatchItem>> Lists { get; set; } = [];
     public Dictionary<string, string> Artwork { get; set; } = [];
+    public bool FastWatch { get; set; }
     public bool CompactBanner { get; set; }
     public Dictionary<string, DailyActivity> Days { get; set; } = [];
     public DailyActivity Today(string game)

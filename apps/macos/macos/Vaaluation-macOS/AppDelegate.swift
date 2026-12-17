@@ -1,4 +1,7 @@
 import Cocoa
+import CoreML
+import ScreenCaptureKit
+import Vision
 import UserNotifications
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -7,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var settingsWindowController: SettingsWindowController?
   private var overlayController: OverlayWindowController?
   private var tradeLauncher: NSPanel?
+  private var priceGeneration = 0
   private var activationObserver: NSObjectProtocol?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
@@ -110,6 +114,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     UsageCounter.shared.start()
 
     if CommandLine.arguments.contains("--with-game") && SettingsStore.shared.onboardingCompleted {
+      // Mount the watchlist scheduler without presenting or activating the window.
+      settingsWindowController = SettingsWindowController(reactHost: host, initialRoute: "home")
       return
     }
     let route = SettingsStore.shared.onboardingCompleted ? "home" : "onboarding"
@@ -158,8 +164,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     VLEventsModule.emitHotkey(action: action)
     switch action {
     case "priceCheck", "priceCheckPersistent":
+      priceGeneration += 1
+      let generation = priceGeneration
       let persistent = action == "priceCheckPersistent"
       ClipboardService.shared.triggerGameCopy(timeoutMs: 600) { result in
+        guard generation == self.priceGeneration else { return }
         switch result {
         case .success(let copied):
           LogStore.shared.append(
@@ -188,16 +197,45 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           if SettingsStore.shared.debugLogging {
             LogStore.shared.append(level: "debug", scope: "price-check", message: copied.text)
           }
+          self.overlayController?.rewardPages = RewardPages()
           HomeActivity.shared.checked(copied.game)
           VLEventsModule.emitItemCopied(
             text: copied.text, persistent: persistent, game: copied.game, switched: switched)
-          self.showOverlay(pinned: persistent)
+          self.showOverlay(pinned: persistent || self.overlayController?.isPinned == true)
         case .failure(let error):
           LogStore.shared.append(
             level: "warn",
             scope: "price-check",
             message: error.message
           )
+          // Clear a prior quote even when the game has no copyable item under the cursor.
+          switch error {
+          case .timeout, .notAnItem:
+            self.syncShortcutContext()
+            guard HotkeyCenter.shared.shortcutsEnabled else { return }
+            guard let app = GameLocator.runningGame(), app.isActive else { return }
+            let game = GameLocator.game(of: app)
+            let keepPin = self.overlayController?.isPinned == true
+            self.overlayController?.hide(forCapture: true)
+            Task { @MainActor in
+              let (rewards, issue) = game == "poe2" ? await RuneshapeCapture.read(app) : ([], "")
+              guard generation == self.priceGeneration, app.isActive else { return }
+              var switched = false
+              if !rewards.isEmpty, let json = SettingsStore.shared.setGame(game) {
+                switched = true
+                AppDelegate.syncLogWatcher()
+                VLEventsModule.emitSettings(json: json)
+              }
+              let combined = self.overlay().rewardPages.add(
+                rewards, pinned: keepPin && game == "poe2" && !switched,
+                league: SettingsStore.shared.tradeLeague, process: app.processIdentifier)
+              VLEventsModule.emitItemCopied(
+                text: "", persistent: persistent, game: game, switched: switched, rewards: combined, scanIssue: issue,
+                needsScreenAccess: game == "poe2" && !CGPreflightScreenCaptureAccess())
+              self.showOverlay(pinned: persistent || keepPin)
+            }
+          default: break
+          }
         }
       }
     case "toggleOverlay":
@@ -478,5 +516,288 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
     } else {
       completionHandler([.alert, .sound])
     }
+  }
+}
+
+// Read one game-window crop only. Never persist pixels or send OCR text to a pricing service.
+private enum RuneshapeCapture {
+  @MainActor static func read(_ app: NSRunningApplication) async -> ([String], String) {
+    guard CGPreflightScreenCaptureAccess() else { return ([], "") }
+    guard let point = CGEvent(source: nil)?.location else { return ([], "Move the pointer over the reward list and try again.") }
+    do {
+      let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+      guard app.isActive, let window = content.windows.filter({
+        $0.owningApplication?.processID == app.processIdentifier && $0.frame.contains(point)
+          && $0.frame.width >= 320 && $0.frame.height >= 240
+      }).max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
+      else { return ([], "Move the pointer inside the PoE 2 game window and scan again.") }
+      // The combinations panel is anchored to the left of the game, independent
+      // of the pointer. Capture the game window without its shadow, excluding overlays.
+      let filter = SCContentFilter(desktopIndependentWindow: window)
+      let config = SCStreamConfiguration()
+      config.showsCursor = false
+      config.ignoreShadowsSingleWindow = true
+      config.width = Int(window.frame.width * CGFloat(filter.pointPixelScale))
+      config.height = Int(window.frame.height * CGFloat(filter.pointPixelScale))
+      let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+      do {
+        let rows = try await Task.detached { try recognize(image) }.value
+        return (rows, rows.isEmpty ? "No item was copied. Keep the English Runeshape list visible and scan again." : "")
+      } catch {
+        return ([], "The game window was captured, but text recognition failed. Try again.")
+      }
+    } catch { return ([], "Could not capture PoE 2. Check Screen Recording for this build and reopen ExileWorth.") }
+  }
+
+  private static func strips(_ image: CGImage, rowLimit: UInt8 = 202, brightLimit: UInt8 = 213) -> [CGRect] {
+    let w = image.width, h = image.height, half = max(12, Int((Double(min(w,h))/32).rounded()))
+    guard w > half*2, h >= 40, let ctx = CGContext(data:nil, width:w, height:h, bitsPerComponent:8, bytesPerRow:w*4, space:CGColorSpaceCreateDeviceRGB(), bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+    ctx.draw(image, in:CGRect(x:0,y:0,width:w,height:h))
+    let bytes = ctx.data!.assumingMemoryBound(to:UInt8.self)
+    typealias Band = (start:Int, end:Int)
+    var best:[Band] = [], center = 0, size = 0, score = 0.0
+    // Match the repeated parchment gutters, including double-height Saga rows.
+    for x in stride(from:half,to:w-half,by:half) {
+      var runs:[Band] = [], top = -1
+      for y in 0...h {
+        var hits = 0
+        if y < h {
+          for i in stride(from:x-half,to:x+half,by:2) where bytes[(y*w+i)*4+1] >= rowLimit { hits += 1 }
+        }
+        if Double(hits) >= Double(half)*0.56 {
+          if top < 0 { top = y }
+        } else if top >= 0 {
+          if let last = runs.last, top-last.end <= 3 { runs[runs.count-1].end = y }
+          else { runs.append((top,y)) }
+          top = -1
+        }
+      }
+      for length in Set(runs.map { $0.end-$0.start }).sorted() where length >= 14 && length*100 <= h*13 {
+        var group:[Band] = [], matches = 0
+        for band in runs {
+          let n = band.end-band.start
+          if n*100 < length*76 || n*100 > length*223 { continue }
+          if let prev = group.last, (band.start-prev.end)*100 > length*62 { group = []; matches = 0 }
+          group.append(band)
+          if abs(n-length)*100 < length*14 { matches += 1 }
+          let value = Double(group.count) + Double(matches)/2 + Double(length)/1000
+          if group.count >= 3 && group.count <= 32 && value > score {
+            best = group; score = value; size = length; center = x
+          }
+        }
+      }
+    }
+    let step = max(4,Int((Double(size)/5).rounded()))
+    return best.compactMap { band in
+      func bright(_ x:Int) -> Bool {
+        var n = 0, hits = 0
+        for y in stride(from:band.start,to:band.end,by:2) {
+          for i in stride(from:x,to:min(w,x+step),by:2) {
+            if bytes[(y*w+i)*4+1] > brightLimit { hits += 1 }
+            n += 1
+          }
+        }
+        return hits*5 > n*2
+      }
+      var left = center, right = center
+      while right < w && bright(right) { right += step }
+      while left > step && bright(left-step) { left -= step }
+      guard (right-left)*10 >= size*28 else { return nil }
+      let y = (band.end-band.start)*100 > size*148 ? band.end-size : band.start
+      left = max(0,left-size)
+      return CGRect(x:left,y:y,width:min(w,right+step)-left,height:band.end-y)
+    }
+  }
+
+  private static func retry(_ crop:CGImage) -> CGImage? {
+    let w = crop.width*2, h = crop.height*2
+    guard let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:0) else { return nil }
+    ctx.interpolationQuality = .high
+    ctx.draw(crop,in:CGRect(x:0,y:0,width:w,height:h))
+    let bytes = ctx.data!.assumingMemoryBound(to:UInt8.self)
+    for i in 0..<(w*h) { bytes[i] = UInt8(clamping:(Int(bytes[i])-157)*4) }
+    return ctx.makeImage()
+  }
+
+  // Normalize the parchment's text column to a consistent character height.
+  // This pass excludes the glyphs and does not rely on finding bright gutters.
+  private static func rewardColumn(_ image: CGImage) -> [String] {
+    let h = image.height
+    let rect = CGRect(x: h*17/100, y: h/9, width: h*34/100, height: h*8/10)
+    guard let column = image.cropping(to: rect),
+          let ctx = CGContext(data: nil, width: 850, height: 2000, bitsPerComponent: 8,
+            bytesPerRow: 850, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return [] }
+    ctx.interpolationQuality = .high
+    ctx.draw(column, in: CGRect(x: 0, y: 0, width: 850, height: 2000))
+    let pixels = ctx.data!.assumingMemoryBound(to: UInt8.self)
+    for i in 0..<850*2000 { pixels[i] = UInt8(clamping: (Int(pixels[i])-100)*5) }
+    guard let sample = ctx.makeImage() else { return [] }
+    return (try? scan(sample, fast: true, columnOnly: true)) ?? []
+  }
+
+  // Read skill and support labels one row at a time. The last gutter can
+  // fade into the background, so do not cut the last line to its bright pixels.
+  private static func gemLabels(_ image: CGImage, bands: [CGRect]) -> [String] {
+    let heights = bands.map { $0.height }.sorted()
+    let typical = heights[heights.count / 4]
+    return bands.compactMap { band in
+      let h = max(typical, band.height)
+      let width = min(band.maxX, 10*h)
+      let rect = CGRect(x: band.maxX-width, y: band.minY-2, width: width, height: h+6)
+      guard let crop = image.cropping(to: rect) else { return nil }
+      let request = VNRecognizeTextRequest()
+      request.recognitionLevel = .fast
+      request.usesLanguageCorrection = false
+      try? VNImageRequestHandler(cgImage: crop).perform([request])
+      for observation in request.results ?? [] {
+        guard let text = observation.topCandidates(1).first?.string else { continue }
+        let label = text.replacingOccurrences(of: #"^(Skill(?: Level \d{1,2})?|Support)[.:=;\-]+\s*"#,
+          with: "$1: ", options: .regularExpression)
+        if label == "Verisium Pile" || label.hasPrefix("Skill: ") || label.hasPrefix("Skill Level ") || label.hasPrefix("Support: ") { return label }
+      }
+      return nil
+    }
+  }
+
+  static func recognize(_ image: CGImage) throws -> [String] {
+    // The accurate Vision model can fail to initialize while the game is running.
+    // Retry the list independently of tooltips and other text. Fast Vision
+    // can miss a whole line even when it finds several valid names.
+    // Find the list edge even in windowed mode and on cropped captures.
+    // Keep image processing local to the parchment, away from overlay prices.
+    let bright = strips(image, rowLimit: 190, brightLimit: 175)
+    let bands = bright.count >= 3 ? bright : strips(image, rowLimit: 165, brightLimit: 150)
+    let edges = bands.map { Int($0.maxX) }.sorted()
+    let width = edges.count >= 3 ? edges[edges.count / 2] : Int(Double(image.height) * 0.54)
+    if image.width > width, (edges.count >= 3 || image.width > image.height),
+       let panel = image.cropping(to: CGRect(x: 0, y: 0, width: width, height: image.height)),
+       let narrow = try? scan(panel, fast: true) {
+      let column = rewardColumn(panel)
+      if edges.count >= 3 {
+        if narrow.contains(where: { $0.hasPrefix("Skill") || $0.hasPrefix("Support") }) {
+          let labels = gemLabels(image, bands: bands)
+          if labels.count == bands.count { return ["#visible=" + String(labels.count)] + labels }
+        }
+        let scale = width < 750 ? 1.5 : 1.0
+        let w = Int(Double(width)*scale), h = Int(Double(panel.height)*scale)
+        if let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:0) {
+          ctx.interpolationQuality = .high
+          ctx.draw(panel,in:CGRect(x:0,y:0,width:w,height:h))
+          let bytes=ctx.data!.assumingMemoryBound(to:UInt8.self)
+          for i in 0..<w*h { bytes[i]=UInt8(clamping:(Int(bytes[i])-100)*5) }
+          if let mask = ctx.makeImage(), let labels = try? scan(mask,fast:true,columnOnly:true),
+             labels.count >= 2 && labels.count >= narrow.filter({ !$0.hasPrefix("#") }).count { return labels }
+        }
+      }
+      let count = narrow.filter { !$0.hasPrefix("#") }.count
+      // Do not combine alternate OCR spellings as separate offers.
+      if column.count >= 2 && column.count > count { return column }
+      if count >= 2 { return narrow }
+    }
+    if let quick = try? scan(image, fast: true), quick.filter({ !$0.hasPrefix("#") }).count >= 2 {
+      return quick
+    }
+    return try scan(image, fast: false)
+  }
+
+  private static func scan(_ image: CGImage, fast: Bool, columnOnly: Bool = false) throws -> [String] {
+    func reader() -> VNRecognizeTextRequest {
+      let request = VNRecognizeTextRequest()
+      request.recognitionLanguages = ["en-US"]
+      request.usesLanguageCorrection = false
+      if fast {
+        request.recognitionLevel = .fast
+      } else if let cpu = try? request.supportedComputeStageDevices[.main]?.first(where: {
+        if case .cpu = $0 { return true }
+        return false
+      }) {
+        request.setComputeDevice(cpu, for: .main)
+      }
+      return request
+    }
+    let request = reader()
+    try VNImageRequestHandler(cgImage: image).perform([request])
+    let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    let header = lines.contains { $0.localizedCaseInsensitiveContains("shape combinations") }
+    func reward(_ raw:String) -> String? {
+      let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        .replacingOccurrences(of: #"(\))\s*['’]$"#, with: "$1", options: .regularExpression)
+      if line == "Verisium Pile" || line.range(of: #"^(?:([1-9][0-9]{0,3}|[Il])\s*[xX×]\s*|(?:Skill(?: Level \d{1,2})?|Support):\s*)[A-Za-z][A-Za-z'’ :\-0-9()]{2,75}$"#, options: [.regularExpression, .caseInsensitive]) != nil {
+        return line
+      }
+      // Vision sometimes separates the stack count from the name.
+      // Never assume a quantity for these rows or standalone tooltip titles.
+      if header, line != line.uppercased(),
+         line.range(of: #"^(?:[xX×]\s*)?(?:(?:Greater |Perfect |Lesser )?[A-Za-z]+ Rune|Rune of [A-Za-z]+|[A-Za-z]+['’]s Saga)$"#, options: .regularExpression) != nil {
+        return "?x " + line.replacingOccurrences(of: #"^[xX×]\s+"#, with: "", options: .regularExpression)
+      }
+      return nil
+    }
+    if columnOnly { return Array(lines.compactMap(reward).prefix(48)) }
+    var boxes = strips(image)
+    if boxes.count < 4 {
+      let dim = strips(image, rowLimit: 185, brightLimit: 190)
+      if dim.count >= 4 { boxes = dim }
+    }
+    let shaded = strips(image, rowLimit: 190, brightLimit: 175)
+    if shaded.count > boxes.count && shaded.count >= 3 { boxes = shaded }
+    let observations = request.results ?? []
+    var rows = lines.compactMap(reward)
+    for box in boxes {
+      guard let crop = image.cropping(to:box) else { continue }
+      let original = observations.first { obs in
+        let b = obs.boundingBox
+        return box.contains(CGPoint(x:b.midX*CGFloat(image.width),y:(1-b.midY)*CGFloat(image.height))) &&
+          obs.topCandidates(1).first.flatMap { reward($0.string) } != nil
+      }?.topCandidates(1).first.flatMap { reward($0.string) }
+      for pass in 0...1 {
+        guard let sample = pass == 0 ? crop : retry(crop) else { continue }
+        let rowRequest = reader()
+        try? VNImageRequestHandler(cgImage:sample).perform([rowRequest])
+        // Read split count and name observations in geometric order within
+        // this strip. Do not attach a count from another row or the tooltip.
+        let words = (rowRequest.results ?? []).sorted { $0.boundingBox.minX < $1.boundingBox.minX }
+          .compactMap { $0.topCandidates(1).first?.string.trimmingCharacters(in:.whitespaces) }
+        var options = words
+        if let index = words.firstIndex(where: {
+          $0.range(of: #"^(?:[1-9]\d{0,3}|[Il])\s*[xX×]?$"#, options:.regularExpression) != nil
+        }) {
+          options.insert(words[index...].joined(separator:" "),at:0)
+        }
+        let candidates = options.compactMap(reward)
+        guard let candidate = candidates.first(where: { !$0.hasPrefix("?x ") }) ?? candidates.first else { continue }
+        if let old = original {
+          guard let i = rows.firstIndex(of:old) else { break }
+          if old.hasPrefix("?x ") {
+            let parts = candidate.components(separatedBy: CharacterSet(charactersIn:"xX×"))
+            guard parts.count >= 2, !candidate.hasPrefix("?"),
+                  candidate.dropFirst(parts[0].count+1).trimmingCharacters(in:.whitespaces).lowercased() ==
+                  old.dropFirst(3).lowercased() else { continue }
+            rows[i] = candidate
+          } else if candidate.lowercased().hasPrefix(old.lowercased()) {
+            rows[i] = candidate
+          }
+        } else if !rows.contains(candidate) {
+          if pass == 0 && candidate.hasPrefix("?x ") { continue }
+          rows.append(candidate)
+        }
+        break
+      }
+    }
+    guard rows.count >= 2 || header else { return [] }
+    if boxes.count >= 3 { rows.insert("#visible="+String(boxes.count),at:0) }
+    var result = Array(rows.prefix(48))
+    // Only pair a level with its own tooltip title. Never use the required character level.
+    for (index, line) in lines.enumerated() where line == line.uppercased() && line.count >= 4 {
+      let nearby = lines.dropFirst(index + 1).prefix(10)
+      if let level = nearby.first(where: { $0.range(of: #"^LEVEL:\s*([1-9]|1[0-9]|20)$"#, options: .regularExpression) != nil }),
+         let i = result.firstIndex(where: { $0.lowercased() == "skill: " + line.lowercased() }) {
+        result[i] = "Skill Level " + level.filter(\.isNumber) + ": " + line
+      }
+      if nearby.first?.lowercased() == "support", rows.contains(where: { $0.hasPrefix("Support:") }) {
+        result.append("Support: " + line)
+      }
+    }
+    return result
   }
 }

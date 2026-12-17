@@ -88,7 +88,7 @@ export interface AppSettings {
 }
 
 /** macOS virtual key codes for the default shortcuts. */
-export const KEY_CODE_D = 2;
+export const KEY_CODE_E = 14;
 export const KEY_CODE_SPACE = 49;
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -109,16 +109,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   thanksMessage: 'Thanks, have a nice day!',
   hotkeys: {
     priceCheck: {
-      keyCode: KEY_CODE_D,
-      characters: 'D',
+      keyCode: KEY_CODE_E,
+      characters: 'E',
       control: true,
       option: false,
       shift: false,
       command: false,
     },
     priceCheckPersistent: {
-      keyCode: KEY_CODE_D,
-      characters: 'D',
+      keyCode: KEY_CODE_E,
+      characters: 'E',
       control: true,
       option: true,
       shift: false,

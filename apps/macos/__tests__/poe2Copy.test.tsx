@@ -62,9 +62,20 @@ jest.mock('../src/services/trade', () => {
         getBaseTypeIndex: () => Promise.resolve(baseTypes),
         search: (_league: string, query: unknown) => {
           mockCalls.push({ game, method: 'search', query });
+          if (
+            ['Skyfall', 'Healing Runes'].includes(
+              (query as { query: { type: string } }).query.type,
+            )
+          )
+            return Promise.resolve({ id: 'runegem', result: ['match'], total: 1 });
           return Promise.resolve({ id: 'q', result: [], total: 0 });
         },
-        fetchListings: () => Promise.resolve([]),
+        fetchListings: (_ids: string[], id: string) =>
+          Promise.resolve(
+            id === 'runegem'
+              ? [{ listing: { price: { amount: 1, currency: 'exalted' } } }]
+              : [],
+          ),
         currencyRates: () => Promise.resolve(new Map()),
       },
   };
@@ -157,6 +168,58 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
       mockCalls.some((call) => call.method === 'search' && call.game === 'poe2'),
     ).toBe(true);
     expect(screenText(tree)).not.toContain('Copied from');
+    expect(screenText(tree)).toContain('Vortex Loop');
+    act(() =>
+      mockCopy.handler!({
+        text: '',
+        persistent: false,
+        game: 'poe2',
+        switched: false,
+        rewards: ['6x Arcanist’s Etcher', '1x Greater Resolve Rune'],
+      }),
+    );
+    await flush();
+    expect(screenText(tree)).not.toContain('Vortex Loop');
+    expect(screenText(tree)).toContain('Runeshape combinations');
+    act(() =>
+      mockCopy.handler!({
+        text: '',
+        persistent: false,
+        game: 'poe2',
+        switched: false,
+        rewards: [
+          'Support: Healing Runes',
+          'Skill Level 17: SKYFALL',
+          'Skill: truncated',
+        ],
+      }),
+    );
+    await flush();
+    expect(screenText(tree)).toContain('L17 · Skyfall');
+    expect(screenText(tree)).toContain('Healing Runes');
+    expect(screenText(tree).match(/★ BEST/g)).toHaveLength(2);
+    expect(
+      mockCalls.filter((c) => c.method === 'search').map((c) => c.query),
+    ).toContainEqual(
+      expect.objectContaining({
+        query: expect.objectContaining({
+          type: 'Skyfall',
+          filters: { misc_filters: { filters: { gem_level: { min: 17, max: 17 } } } },
+        }),
+      }),
+    );
+    act(() =>
+      mockCopy.handler!({
+        text: '',
+        persistent: false,
+        game: 'poe2',
+        switched: false,
+        rewards: [],
+      }),
+    );
+    await flush();
+    expect(screenText(tree)).not.toContain('Runeshape combinations');
+    expect(screenText(tree)).toContain('No item was copied');
   });
 });
 

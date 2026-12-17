@@ -45,6 +45,47 @@ const art: Record<string, [number, number]> = {
   Witch: [witch, 0],
 };
 
+function Portrait({
+  portrait,
+  width,
+  height,
+  selected,
+  onReady,
+}: {
+  portrait: string;
+  width: number;
+  height: number;
+  selected: boolean;
+  onReady: (name: string) => void;
+}) {
+  const [source, row] = art[portrait]!;
+  const strip = Math.max(height + 12, width / 3);
+  // Keep these high eye lines visible even when the banner gets very wide.
+  const overflow = strip - height;
+  const cropTop =
+    portrait === 'Duelist'
+      ? Math.min(overflow * 0.15, strip * 0.18 - height * 0.22)
+      : portrait === 'Warrior'
+        ? Math.min(overflow * 0.2, strip * 0.17 - height * 0.18)
+        : overflow * 0.34;
+  return (
+    <Image
+      accessible={false}
+      testID={selected ? 'portrait-' + portrait : 'previous-' + portrait}
+      onLoad={selected ? () => onReady(portrait) : undefined}
+      source={source}
+      resizeMode="stretch"
+      style={{
+        position: 'absolute',
+        width: strip * 3,
+        height: strip * (source === witch ? 1 : 4),
+        left: (width - strip * 3) * 0.7,
+        top: -row * strip - Math.max(0, cropTop),
+      }}
+    />
+  );
+}
+
 function Action({
   label,
   press,
@@ -203,8 +244,9 @@ export function CharacterBanner({
   const portrait = draft?.base || chosen || current?.base || portraits[index]!;
   const small = compact && !draft;
   const height = small ? (activity?.area ? 82 : 68) : 144;
-  const [source, row] = art[portrait]!;
-  const strip = Math.max(height + 12, width / 3);
+  // Keep the last loaded crop underneath until the new native image is ready.
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const layers = loaded && loaded !== portrait ? [loaded, portrait] : [portrait];
   const area = !draft && activity?.area;
   const visit = [
     activity?.areaLevel && 'Area level ' + activity.areaLevel,
@@ -230,21 +272,17 @@ export function CharacterBanner({
         style={[s.banner, { height }]}
         onLayout={(e) => resize(e.nativeEvent.layout.width)}
       >
-        {width > 0 && (
-          <Image
-            accessible={false}
-            testID={'portrait-' + portrait}
-            source={source}
-            resizeMode="stretch"
-            style={{
-              position: 'absolute',
-              width: strip * 3,
-              height: strip * (source === witch ? 1 : 4),
-              left: (width - strip * 3) * 0.7,
-              top: -row * strip - (strip - height) * 0.34,
-            }}
-          />
-        )}
+        {width > 0 &&
+          layers.map((name) => (
+            <Portrait
+              key={name}
+              portrait={name}
+              width={width}
+              height={height}
+              selected={name === portrait}
+              onReady={setLoaded}
+            />
+          ))}
         <View style={s.shade} />
         <View style={s.copy}>
           <Text style={s.gold} numberOfLines={1}>

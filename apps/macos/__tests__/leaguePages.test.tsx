@@ -36,6 +36,7 @@ jest.mock('../src/native/VLSettings', () => ({
   saveSettingsJSON: async (json: string) => mockBroadcast(json),
 }));
 jest.mock('../src/native/VLEvents', () => ({
+  onOverlayPin: () => () => {},
   onShowTrades: () => () => {},
   onItemCopied: () => () => {},
   onSettingsChanged: (handler: typeof mockBroadcast) => {
@@ -169,13 +170,22 @@ it('keeps all five Mac pages on the selected league across local and overlay cha
 });
 
 jest.mock('../src/overlay/PriceCheckOverlay', () => ({ PriceCheckOverlay: () => null }));
-jest.mock('../src/native/VLOverlay', () => ({ setOverlayContentHeight: jest.fn() }));
+jest.mock('../src/native/VLOverlay', () => ({
+  setOverlayContentHeight: jest.fn(),
+  setOverlayPinned: jest.fn(),
+}));
 
 it('gives the full league its own row in the measured overlay header', async () => {
   let tree!: ReactTestRenderer;
   await act(async () => {
     tree = renderer.create(<OverlayRoot />);
   });
+  const pin = () => tree.root.findByProps({ testID: 'overlay-pin' });
+  expect(pin().props.accessibilityLabel).toBe('Pin overlay');
+  act(() => pin().props.onPress());
+  expect(pin().props.accessibilityLabel).toBe('Unpin overlay');
+  act(() => pin().props.onPress());
+  expect(pin().props.accessibilityLabel).toBe('Pin overlay');
   const label = tree.root.findByProps({ testID: 'overlay-league' });
   expect(label.props.children).toBe(mockLeague);
   expect(label.props.numberOfLines).toBeUndefined();

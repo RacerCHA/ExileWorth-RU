@@ -35,7 +35,7 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
       </View>
 
       <Text style={styles.stepBody}>
-        Hover over an item in Path of Exile and press Control + D to check its price. You
+        Hover over an item in Path of Exile and press Control + E to check its price. You
         can also paste an item into the desktop app to check it manually.
       </Text>
 

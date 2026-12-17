@@ -10,9 +10,11 @@ jest.mock('../src/services/watchSearch', () => ({
   }),
 }));
 import React from 'react';
-import { Settings, Text, TextInput, Image } from 'react-native';
+import { Linking, Settings, Text, TextInput, Image } from 'react-native';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
-import { homeActivity } from '../src/native/VLTrade';
+jest.mock('../src/native/VLPermissions', () => ({ openSystemSettings: jest.fn() }));
+import { openSystemSettings } from '../src/native/VLPermissions';
+import { homeActivity, notifyWatch, watchNotifications } from '../src/native/VLTrade';
 import { HomeScreen } from '../src/screens/HomeScreen';
 import {
   displayAreas,
@@ -20,6 +22,7 @@ import {
   itemIcon,
   tradeLink,
   readWatch,
+  saveWatch,
   validAmount,
 } from '../src/state/home';
 
@@ -38,7 +41,7 @@ jest.mock('../src/state/SettingsContext', () => ({
 }));
 jest.mock('../src/hooks/useLeagues', () => ({ useLeagues: () => ({ leagues: [] }) }));
 jest.mock('../src/native/VLTrade', () => ({
-  watchNotifications: async () => true,
+  watchNotifications: jest.fn(async () => true),
   notifyWatch: jest.fn(),
   homeActivity: jest.fn(async () => ({
     day: 123,
@@ -138,6 +141,14 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
     target: 8,
   });
   expect(text()).toContain('Lowest listed');
+  const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  act(() => tree.root.findByProps({ label: 'Fast · 1 min' }).props.press());
+  expect(store['ew.watchFast']).toBe(true);
+  act(() => tree.root.findByProps({ label: 'Live Search ↗' }).props.press());
+  expect(open).toHaveBeenCalledWith(url + '/live');
+  open.mockRestore();
+  act(() => tree.root.findByProps({ label: 'Standard · 5 min' }).props.press());
+  expect(store['ew.watchFast']).toBe(false);
   expect(text()).toContain('Instant ▾');
   expect(readWatch('poe1', league)).toEqual([]);
   await act(async () => {
@@ -145,6 +156,35 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
     tree = renderer.create(page);
   });
   expect(tree.root.findByType(Image).props.source.uri).toContain('/image/a');
+  await act(async () => {
+    tree.unmount();
+  });
+  const permission = jest.mocked(watchNotifications);
+  permission.mockResolvedValue(false);
+  await act(async () => {
+    tree = renderer.create(page);
+  });
+  expect(text()).toContain('Open notification settings');
+  act(() =>
+    tree.root
+      .findByProps({ accessibilityLabel: 'Open notification settings' })
+      .props.onPress(),
+  );
+  expect(openSystemSettings).toHaveBeenCalledWith('notifications');
+  await act(async () => {
+    tree.root.findByProps({ label: 'Already allowed · Hide reminder' }).props.press();
+  });
+  expect(permission).toHaveBeenLastCalledWith(false);
+  expect(text()).not.toContain('Open notification settings');
+  expect(store['ew.hideWatchReminder']).toBe(true);
+  await act(async () => {
+    tree.unmount();
+  });
+  permission.mockResolvedValue(true);
+  await act(async () => {
+    tree = renderer.create(page);
+  });
+  expect(store['ew.hideWatchReminder']).toBe(false);
   await act(async () => {
     tree.unmount();
   });
@@ -282,4 +322,41 @@ it('bounds the scrolling map history and ranks all entries by time', async () =>
   } finally {
     await act(async () => tree.unmount());
   }
+});
+
+it('alerts once when an Instant Mageblood listing reaches 348 divine', async () => {
+  const store: Record<string, unknown> = {};
+  jest.spyOn(Settings, 'get').mockImplementation((key) => store[key]);
+  jest.spyOn(Settings, 'set').mockImplementation((obj) => {
+    Object.assign(store, obj);
+  });
+  jest.mocked(notifyWatch).mockClear();
+  const check = async (price: number) => {
+    saveWatch('poe2', league, [
+      {
+        url,
+        name: 'Mageblood',
+        price,
+        currency: 'divine',
+        checked: Date.now(),
+        sellerStatus: 'securable',
+        target: 348,
+        targetCurrency: 'divine',
+      },
+    ]);
+    await Promise.resolve();
+  };
+  await check(349);
+  expect(notifyWatch).not.toHaveBeenCalled();
+  await check(348);
+  expect(notifyWatch).toHaveBeenCalledWith(
+    'Mageblood reached your target',
+    league + ' · 348 divine (target 348)',
+  );
+  await check(347);
+  expect(notifyWatch).toHaveBeenCalledTimes(1);
+  await check(349);
+  await check(347);
+  expect(notifyWatch).toHaveBeenCalledTimes(2);
+  jest.restoreAllMocks();
 });

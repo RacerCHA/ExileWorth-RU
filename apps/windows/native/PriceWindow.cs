@@ -48,6 +48,7 @@ internal sealed class PriceWindow : Form
     private readonly DesktopPages pages;
     private readonly Panel pageHost = new() { Dock = DockStyle.Fill, BackColor = WindowTheme.Background };
     private readonly Control pricePage;
+    private readonly ReleaseNews news = new();
     private readonly HomePage home;
     private readonly FlatButton watch = new(ButtonKind.Chip, "Watch item") { Visible = false };
     private WatchItem? draft;
@@ -85,6 +86,7 @@ internal sealed class PriceWindow : Form
     {
         this.revealRequest = revealRequest;
         preferences = DesktopPreferences.Load();
+        news.SetShortcut(preferences.Shortcut);
         game = preferences.GameId;
         preferred = ReadLeague(game);
 
@@ -132,7 +134,7 @@ internal sealed class PriceWindow : Form
         Controls.Add(pageHost);
         Controls.Add(BuildStartupBanner());
         Controls.Add(updateBanner = BuildUpdateBanner());
-        home = new HomePage(worker, SelectGame, leagueMenu, () => !busy && CooldownSeconds == 0, NotifyTarget);
+        home = new HomePage(worker, SelectGame, leagueMenu, () => !busy && CooldownSeconds == 0, NotifyTarget, news.Preview(() => ShowPage(news)));
         home.SelectScope(game, null, "");
         home.EditorClosed += ApplyPendingGame;
         tradeWatcher = new TradeWatcher(() => preferences.OpensTradesOnWhisper, () => game, () => pages.SelectedLeague);
@@ -159,6 +161,7 @@ internal sealed class PriceWindow : Form
 
         paste.Click += async (_, _) => await RunAsync(async () =>
         {
+            ClearPrice();
             if (!Clipboard.ContainsText()) throw new InvalidOperationException("Copy item text from Path of Exile first (Ctrl + C).");
             await CheckAsync(Clipboard.GetText(), null);
         });
@@ -171,9 +174,9 @@ internal sealed class PriceWindow : Form
         {
             if (filters.Editing) return;
             if (e.KeyCode == Keys.Escape) { Hide(); e.SuppressKeyPress = true; }
-            else if (e.Control && e.KeyCode is >= Keys.D0 and <= Keys.D9 && (int)(e.KeyCode - Keys.D0) < navigation.Count)
+            else if (e.Control && e.KeyCode is >= Keys.D0 and <= Keys.D4 && (int)(e.KeyCode - Keys.D0) < navigation.Count)
             {
-                ShowPage(navigation[e.KeyCode - Keys.D0].Page);
+                ShowPage(e.KeyCode == Keys.D4 ? pages.Settings : navigation[e.KeyCode - Keys.D0].Page);
                 e.SuppressKeyPress = true;
             }
         };
@@ -240,13 +243,13 @@ internal sealed class PriceWindow : Form
         foreach (var (label, glyph, page) in new (string, string, Control)[]
         {
             ("Home", "home", home), ("Price Check", "search", pricePage), ("Trades", "trades", pages.Trades), ("Currency", "currency", pages.Currency),
-            ("Settings", "settings", pages.Settings),
+            ("What’s New", "sparkle", news), ("Settings", "settings", pages.Settings),
         })
         {
             var button = new FlatButton(ButtonKind.Nav, label)
             {
                 Glyph = glyph, Dock = DockStyle.Top, Height = S(38),
-                Hint = $"Ctrl+{navigation.Count}",
+                Hint = page == news ? (news.Unread ? "NEW" : null) : page == pages.Settings ? "Ctrl+4" : $"Ctrl+{navigation.Count}",
             };
             button.Click += (_, _) => ShowPage(page);
             navigation.Add((button, page));
@@ -449,6 +452,13 @@ internal sealed class PriceWindow : Form
         pageHost.Controls.Add(page);
         pageHost.ResumeLayout();
         foreach (var (button, target) in navigation) button.Selected = target == page;
+        if (page == news)
+        {
+            news.Mark("seen");
+            var nav = navigation.First(n => n.Page == news).Button;
+            nav.Hint = null;
+            nav.Invalidate();
+        }
         if (page == home) home.UpdateStats();
         if (page == pages.Currency) pages.CurrencyShown();
         if (page == pages.Trades) pages.TradesShown();
@@ -631,6 +641,7 @@ internal sealed class PriceWindow : Form
         bool themeChanged = updated.Theme != preferences.Theme;
         preferences = updated;
         hotkey?.SetShortcut(updated.Shortcut);
+        news.SetShortcut(updated.Shortcut);
         if (themeChanged) WindowTheme.ApplyTheme(updated.Theme);
         if (pricePage.Controls.Find("shortcutHint", true).FirstOrDefault() is Label hint)
             hint.Text = $"Hover an item in Path of Exile and press {updated.Shortcut}.";
@@ -690,7 +701,7 @@ internal sealed class PriceWindow : Form
                 BeginInvoke(() =>
                 {
                     if (!IsDisposed && !overlay.HasKeyboardFocus && GameHotkey.ForegroundGame() == 0)
-                        overlay.Hide();
+                        overlay.FocusLost();
                 });
                 return;
             }
@@ -734,16 +745,162 @@ internal sealed class PriceWindow : Form
         base.WndProc(ref m);
     }
 
+    private readonly Dictionary<(string League, string Row), (long Until, Runeshapes.Quote Quote)> gemPrices = new();
+    private string? rewardSummary;
+    private MarketResult? rewardMarket;
+    private long rewardExpiry;
+
+    private readonly RewardPages rewardPages = new();
+
+    private async Task ScanRewardsAsync(nint target)
+    {
+        overlay.HideForCapture();
+        await Task.Delay(50);
+        if (IsDisposed || GameHotkey.ForegroundGame() != target) return;
+        var rows = await RuneshapeReader.ReadAsync(target);
+        if (IsDisposed || GameHotkey.ForegroundGame() != target) return;
+        bool emptyPage = rows.Length == 0;
+        rows = rewardPages.Add(rows, overlay.CombiningPages, leagueName, overlay.ComparisonRevision, target, Environment.TickCount64);
+        if (rows.Length == 0)
+        {
+            statusText = "No reward recognized. Keep the English list and tooltip visible and try again.";
+            return;
+        }
+        string league = leagueName;
+        if (string.IsNullOrWhiteSpace(league)) { statusText = "Select your PoE 2 league first."; return; }
+        bool Current() => !IsDisposed && game == "poe2" && leagueName == league;
+        var quotes = new Dictionary<string, Runeshapes.Quote?>();
+        var gems = rows.Where(Runeshapes.Gem).Distinct().ToArray();
+        foreach (var key in gemPrices.Where(kv => kv.Value.Until <= Environment.TickCount64).Select(kv => kv.Key).ToArray())
+            gemPrices.Remove(key);
+        foreach (var row in gems)
+            if (gemPrices.TryGetValue((league, row), out var cached)) quotes[row] = cached.Quote;
+        if (rewardMarket?.League != league || Environment.TickCount64 >= rewardExpiry) rewardMarket = null;
+        void ShowRanking(bool done)
+        {
+            var rank = Runeshapes.Rank(rows, rewardMarket?.Rows.Select(r => (r.Name, r.Chaos)) ?? [], quotes, done);
+            bool combined = rewardPages.Scans > 1;
+            rewardSummary = combined ? rank.Text.Replace("★ BEST   ", "★ BEST SEEN   ") : rank.Text;
+            if (emptyPage) rewardSummary = "No new rows read · showing earlier offers\n" + rewardSummary;
+            meta = done
+                ? $"{rank.Priced}/{rank.Detected} priced · {(combined ? $"{rewardPages.Scans} scans · " : "")}{(rank.Partial ? "Partial scan · verify" : "asks & 24h exchange")} · ex"
+                : statusText;
+            if (done)
+            {
+                statusText = overlay.CombiningPages
+                    ? "Scroll and scan again to add offers · Close to reset"
+                    : "Pin, scroll the game list and scan again to add offers";
+                if (Uri.TryCreate(rank.Url, UriKind.Absolute, out var link) &&
+                    link.Scheme == Uri.UriSchemeHttps && link.Host == "www.pathofexile.com") tradeUrl = link;
+            }
+            Render();
+        }
+        itemName = "Runeshape combinations";
+        statusText = rewardMarket == null ? "Loading exchange prices…" : "Checking offers…";
+        ShowRanking(false);
+        overlay.Open(target, false);
+        Render();
+        if (rewardMarket == null)
+        {
+            try
+            {
+                var snapshot = await worker.SendAsync<MarketResult>(
+                    new { action = "market", preferred = league, period = "24h", game = "poe2" }, TimeSpan.FromSeconds(45));
+                if (!Current()) return;
+                if (snapshot.GameId == "poe2" && snapshot.League == league)
+                {
+                    rewardMarket = snapshot;
+                    rewardExpiry = Environment.TickCount64 + 300000;
+                }
+            }
+            catch (Exception e) when (e is TradeException or IOException or TimeoutException)
+            {
+                // Exalted asks still have a known value without conversion rates.
+            }
+        }
+        foreach (var row in gems)
+        {
+            if (!Current()) return;
+            if (quotes.ContainsKey(row)) continue;
+            for (int attempt = 0; attempt < 2; attempt++)
+            {
+                if (!Current()) return;
+                statusText = $"Checking {quotes.Count + 1} of {gems.Length} gems…";
+                ShowRanking(false);
+                try
+                {
+                    var quote = await worker.SendAsync<Runeshapes.Quote>(
+                        new { action = "runeshapeGem", preferred = league, text = row, game = "poe2" }, TimeSpan.FromSeconds(45));
+                    quotes[row] = quote;
+                    gemPrices[(league, row)] = (Environment.TickCount64 + 120000, quote);
+                    break;
+                }
+                catch (TradeException e) when (e.Code == "rate_limited")
+                {
+                    if (!Current()) return;
+                    if (attempt != 0 || e.RetryAfterMs is not (> 0 and <= 30000))
+                    {
+                        ShowRanking(true);
+                        statusText = "Trade cooldown. Some prices unavailable.";
+                        return;
+                    }
+                    var wait = (int)Math.Ceiling(e.RetryAfterMs.Value) + 250;
+                    statusText = $"Trade cooldown · retrying in {(wait + 999) / 1000}s…";
+                    ShowRanking(false);
+                    await Task.Delay(wait);
+                }
+                catch (Exception e) when (e is TradeException or IOException or TimeoutException)
+                {
+                    quotes[row] = null;
+                    break;
+                }
+            }
+        }
+        if (Current()) ShowRanking(true);
+    }
+
+    private void ClearPrice(bool capturing = false)
+    {
+        if (!capturing) rewardPages.Reset();
+        rewardSummary = null;
+        copiedItem = itemName = null;
+        hasItem = false;
+        meta = "";
+        draft = null;
+        currentFilters = [];
+        filters.SetItems([]);
+        exchange = null;
+        typical = null;
+        total = 0;
+        tradeUrl = null;
+        currentListings = [];
+    }
+
     private Task CaptureAsync(nint game) => RunAsync(async () =>
     {
         statusText = "Copying item from Path of Exile…";
-        currentListings = [];
+        ClearPrice(capturing: true);
         Render();
         string? text;
-        try { text = await GameHotkey.CopyItemAsync(game, preferences.Shortcut.Key, preferences.AdvancedItemCopy != true); }
+        try
+        {
+            text = await GameHotkey.CopyItemAsync(game, preferences.Shortcut.Key, preferences.AdvancedItemCopy != true);
+            if (this.game == "poe2" && text is not null && !text.Contains("Rarity:", StringComparison.OrdinalIgnoreCase))
+            {
+                statusText = "Reading Runeshape rewards…";
+                await ScanRewardsAsync(game);
+                return;
+            }
+        }
+        catch (TimeoutException) when (game == GameHotkey.ForegroundGame() && this.game == "poe2")
+        {
+            statusText = "Reading Runeshape rewards…";
+            await ScanRewardsAsync(game);
+            return;
+        }
         finally
         {
-            if (!IsDisposed && GameHotkey.ForegroundGame() == game)
+            if (!IsDisposed && rewardSummary is null && GameHotkey.ForegroundGame() == game)
             {
                 overlay.Open(game, preferences.NearCursor);
                 Render();
@@ -755,6 +912,7 @@ internal sealed class PriceWindow : Form
             statusText = "Item copy cancelled. Release the shortcut keys and try again.";
             return;
         }
+        rewardPages.Reset();
         await CheckAsync(text, null);
     });
 
@@ -837,8 +995,8 @@ internal sealed class PriceWindow : Form
     {
         int seconds = CooldownSeconds;
         string message = seconds > 0 ? CooldownMessage(seconds) : statusText;
-        string title = itemName ?? (hasItem ? "Unknown item" : "No item checked yet");
-        hero.Show(title, exchange is not null && seconds == 0 ? meta : message, typical, total, exchange is not null);
+        string title = itemName ?? (busy ? "Checking prices…" : hasItem ? "Unknown item" : "No item checked yet");
+        hero.Show(title, rewardSummary is not null || exchange is not null && seconds == 0 ? meta : message, typical, total, exchange is not null);
         listings.Exchange = exchange is not null;
         listings.ExchangeUnit = exchange?.Unit ?? "chaos";
         pricesHeading.Text = exchange is null ? "TRADE LISTINGS" : "EXCHANGE OFFERS";
@@ -849,13 +1007,13 @@ internal sealed class PriceWindow : Form
         listingHint.Text = currentListings.Any(listing => listing.Whisper is not null)
             ? "Click a listing to copy its whisper." : "";
         if (!ReferenceEquals(listings.Listings, currentListings)) listings.Listings = currentListings;
-        listings.Placeholder = busy ? "Searching…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"No exchange offers in {UnitName(exchange.Unit)}. The source remains Exchange; try again later." : hasItem ? "No asking prices matched. Try fewer modifiers or All currencies."
-            : "Listings appear here after a price check.";
+        listings.Placeholder = rewardSummary ?? (busy ? "Searching…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"No exchange offers in {UnitName(exchange.Unit)}. The source remains Exchange; try again later." : hasItem ? "No asking prices matched. Try fewer modifiers or All currencies."
+            : "Listings appear here after a price check.");
         if (overlay.Visible)
         {
             overlay.Present(new PriceView(itemName ?? "ExileWorth", meta.Length > 0 && seconds == 0 ? meta : message, currentListings,
                 currentFilters, typical, total, listingCurrency, busy, hasItem, tradeUrl, seconds, exchange is not null,
-                exchange?.Unit ?? "chaos", ListingStatus, game), message, leagueName);
+                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary), message, leagueName);
         }
     }
 
@@ -1024,18 +1182,9 @@ internal sealed class PriceWindow : Form
         RefreshSellersFilter();
         preferred = ReadLeague(game);
         // Never submit a copied item or its filters to the other game's API.
-        copiedItem = itemName = listingCurrency = null;
-        hasItem = false;
-        meta = "";
-        draft = null;
-        currentFilters = [];
-        filters.SetItems([]);
+        ClearPrice();
+        listingCurrency = null;
         RefreshCurrencyFilter();
-        exchange = null;
-        typical = null;
-        total = 0;
-        tradeUrl = null;
-        currentListings = [];
         SetLeagues([], null);
         await RunAsync(LoadLeaguesAsync);
     }
@@ -1043,6 +1192,7 @@ internal sealed class PriceWindow : Form
     private async Task SelectLeague(League entry)
     {
         if (busy) return;
+        if (rewardSummary is not null) ClearPrice();
         preferred = entry.Id;
         try
         {
@@ -1091,6 +1241,7 @@ internal sealed class PriceWindow : Form
             menu.Dispose();
             leagueMenu.Dispose();
             home?.Dispose();
+            news.Dispose();
             pages?.Dispose();
             overlay?.Dispose();
             worker.Dispose();

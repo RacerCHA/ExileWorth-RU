@@ -87,6 +87,8 @@ jobs:
           if ((Get-Content "$locked/README.md") -ne 'old copy') { throw 'README.md was not restored after the failed update' }
           if (Test-Path "$locked/worker.cjs") { throw 'A new file was left behind after the failed update' }
       - name: Smoke test the packaged app and worker
+        env:
+          EXILEWORTH_VERIFY_STANDALONE: '1'
         shell: pwsh
         run: |
           Expand-Archive -Path dist/ExileWorth-Windows-x64.zip -DestinationPath dist/smoke

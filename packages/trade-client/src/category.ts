@@ -74,7 +74,11 @@ const games: Record<Game, Record<string, string>> = {
   },
 };
 
-export function tradeCategory(game: Game, itemClass: string, base: string): string {
+export function knownTradeCategory(
+  game: Game,
+  itemClass: string,
+  base: string,
+): string | undefined {
   const key = itemClass
     .toLowerCase()
     .replace(/[^a-z]/g, '')
@@ -94,12 +98,18 @@ export function tradeCategory(game: Game, itemClass: string, base: string): stri
       /\b(quarterstaff|warstaff|staff|wand|crossbow|bow|amulet|ring|belt|trap|spear|quiver|shield|sceptre|dagger|claw|flask|map|boots|gloves|jewel)$/i.exec(
         base,
       );
-    if (suffix) return tradeCategory(game, suffix[0], base);
+    if (suffix) return knownTradeCategory(game, suffix[0], base);
   }
   const category = games[game][key] ?? common[key];
   if (typeof category === 'string') return category;
   if (/^(life|mana|utility|hybrid|criticalutility|utilitycritical)flask$/.test(key))
     return 'flask';
+  return undefined;
+}
+
+export function tradeCategory(game: Game, itemClass: string, base: string): string {
+  const category = knownTradeCategory(game, itemClass, base);
+  if (category) return category;
   throw new TradeError(
     'not_searchable',
     `No trade category for “${itemClass}” in ${game === 'poe2' ? 'PoE 2' : 'PoE 1'}. Check the game selector and copy the item again.`,

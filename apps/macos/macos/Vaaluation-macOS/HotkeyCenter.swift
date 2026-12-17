@@ -203,11 +203,11 @@ final class HotkeyCenter {
   /// Mirrors DEFAULT_SETTINGS in @vaaluation/shared-types.
   static let defaultHotkeys: [String: KeyCombo] = [
     "priceCheck": KeyCombo(
-      keyCode: 2, characters: "D",
+      keyCode: 14, characters: "E",
       control: true, option: false, shift: false, command: false
     ),
     "priceCheckPersistent": KeyCombo(
-      keyCode: 2, characters: "D",
+      keyCode: 14, characters: "E",
       control: true, option: true, shift: false, command: false
     ),
     "toggleOverlay": KeyCombo(
