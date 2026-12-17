@@ -13,13 +13,13 @@ ExileWorth checks one hovered item at a time. It compares asking prices in the s
 
 ## Does ExileWorth support Path of Exile 2?
 
-Yes. ExileWorth supports Path of Exile 2 (PoE 2) and Path of Exile 1 on Windows 11 x64 and macOS 14 or later. The Mac app offers PoE 2 as a preview. Both games share one app with a game selector and separate leagues.
+Yes. ExileWorth supports Path of Exile 2 (PoE 2) and Path of Exile 1 on Windows 11 x64 and macOS 14 or later. Both games share one app with a game selector and separate leagues.
 
 - [PoE 2 setup for both platforms](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/)
 
 ## Key facts
 
-- Mac: macOS 14 Sonoma or later, Apple silicon and Intel. Signed with an Apple Developer ID and notarized by Apple. Accessibility lets ExileWorth copy the hovered item. Optional PoE 2 Runeshape scanning also needs Screen Recording. Path of Exile 1 and Path of Exile 2 (on Mac from 0.1.19, preview), with separate leagues per game; an item copied from the PoE 2 client switches to PoE 2.
+- Mac: macOS 14 Sonoma or later, Apple silicon and Intel. Signed with an Apple Developer ID and notarized by Apple. Accessibility lets ExileWorth copy the hovered item. Optional PoE 2 Runeshape scanning also needs Screen Recording. Path of Exile 1 and Path of Exile 2, with separate leagues per game; an item copied from the PoE 2 client switches to PoE 2.
 - Pricing: compare equipment by category and stats, identified uniques by name and rolls, and maps and waystones by tier, rarity, corruption and selected modifiers. Supported currency, essences and fragments use Bulk Item Exchange.
 - Windows: Windows 11 x64, standalone portable ZIP. The runtime is bundled. The app is unsigned and may trigger Microsoft Defender SmartScreen. Path of Exile 1 and Path of Exile 2, with separate leagues per game. [Windows](https://wild-butterfly.github.io/ExileWorth/guides/windows/) checks for updates every 15 minutes, includes a Home watchlist, follows the active game and restores a hidden window when ExileWorth is launched again.
 - On Mac and Windows, Home shows your Watchlist, play time and price checks. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select Choose artwork to keep a favourite or Compact to shrink the banner.
@@ -41,7 +41,7 @@ Use these permanent links for the latest stable downloads. Older version numbers
 ## Price checks and trade overlays
 
 - [PoE price check for Mac](https://wild-butterfly.github.io/ExileWorth/guides/install/#first-check) — grant Accessibility permission and press Control + E over an item.
-- [PoE 2 price check for Mac](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#mac) — the Mac preview detects the PoE 2 client when copying an item.
+- [PoE 2 price check for Mac](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#mac) — the Mac app detects the PoE 2 client when copying an item.
 - [PoE price checker for Windows](https://wild-butterfly.github.io/ExileWorth/guides/windows/#price-check) — press Alt + E in the English game client on Windows 11 x64.
 - [PoE 2 price checker for Windows](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#windows) — check the league and compare Instant Buyout listings.
 - [PoE and PoE 2 trade overlay](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/) — ExileWorth reads trade whispers from the local game log. Each chat action sends one command.
@@ -56,6 +56,7 @@ Use these permanent links for the latest stable downloads. Older version numbers
 - [Troubleshooting](https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/): shortcuts, permissions and empty searches
 
 - [Runeshape rewards](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes) — compare visible PoE 2 rewards, pin the overlay and scan additional rows.
+- [Currency tab and price history](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#currency-history) — compare league-specific Currency Exchange prices, 24-hour volume and charts over 24 hours, 7 days or 30 days.
 - [Watchlist price alert example](https://wild-butterfly.github.io/ExileWorth/#watchlist) — a Mageblood listing below the saved target triggers an alert on the next successful check.
 - [Watchlist price alerts and Live Search](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#watchlist) — Home watchlists support price alerts in the saved currency, one-minute or five-minute checks and Live Search on the official trade site.
 
