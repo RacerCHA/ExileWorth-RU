@@ -323,6 +323,18 @@ h2 {
   }
 }
 
+.watch-example {
+  padding-block: clamp(2rem, 5vw, 4rem);
+  border-block: 1px solid var(--line);
+}
+.watch-example .section-heading {
+  margin: 0;
+}
+.watch-example .section-heading p:not(.eyebrow) {
+  color: var(--muted);
+  line-height: 1.65;
+}
+
 .trade-preview {
   width: min(100%, 620px);
   margin: 0;

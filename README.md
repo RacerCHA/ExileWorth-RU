@@ -69,6 +69,12 @@ Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](
 | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [![Sapphire Ring modifier filters and Chaos Orb listings](docs/screenshots/price-check-detail.png)](docs/screenshots/price-check-detail.png) | [![Runeshape Combinations ranked by stack value with Rune of Liberation highlighted](apps/macos/src/assets/runeshapes.png)](apps/macos/src/assets/runeshapes.png) |
 
+## PoE and PoE 2 Watchlist price alerts
+
+[Save a trade search and set a price alert](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#watchlist) on Mac or Windows. In this example, a Mageblood listed for 347 Divine Orbs meets the target of 348.
+
+<a href="https://wild-butterfly.github.io/ExileWorth/#watchlist"><img src="website/assets/poe-watchlist-price-alert.webp" width="480" alt="Illustration of a Mageblood price alert above the ExileWorth Watchlist with Standard and Fast refresh options" /></a>
+
 ## PoE and PoE 2 trade overlay
 
 [Set up buyer alerts on Mac and Windows](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/) to invite buyers, trade and send prepared replies from the game. An Instant Buyout can happen without a whisper, so it may leave the Trades panel empty.
