@@ -1,11 +1,11 @@
 # Screenshots
 
-The README links two files:
+The README shows the price checker, Runeshape scanner and Trades panel. Use the redacted PNGs for web exports. The Runeshape screenshot comes from `apps/macos/src/assets/runeshapes.png`.
 
-| File              | What it should show                                                                                                    |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `price-check.png` | The overlay over the game, mid price check: item name, the headline price, the ticked modifiers and the listing table. |
-| `trades.png`      | The Trades tab with a buy request and its Invite / Trade / Thanks buttons.                                             |
+| File                     | What it should show                                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `price-check-detail.png` | The overlay over the game, mid price check: item name, the headline price, the ticked modifiers and the listing table. |
+| `trades.png`             | The Trades tab with a buy request and its Invite / Trade / Thanks buttons.                                             |
 
 A third, `settings.png`, could illustrate the Shortcuts section later.
 

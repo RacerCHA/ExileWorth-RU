@@ -2,6 +2,8 @@
 
 > ExileWorth is a free, open-source in-game item price checker for PoE 1 and PoE 2 on macOS and Windows. It supports the English Path of Exile 1 and Path of Exile 2 clients on both Mac and Windows, with a PoE 1 / PoE 2 switch. Hover an item in game and press Control + E (Mac) or Alt + E (Windows) to compare live asking prices from the official Path of Exile trade site. ExileWorth was formerly called Vaaluation.
 
+[In-game screenshots](https://wild-butterfly.github.io/ExileWorth/#screenshots) show the PoE item price checker with modifier filters and the PoE 2 Runeshape Combinations scanner ranking full stacks in Exalted Orbs.
+
 ## How does the inventory price checker estimate item value?
 
 ExileWorth checks one hovered item at a time. It compares asking prices in the selected league. Rare gear uses the equipment category and selected stats. Unique items use the name and selected rolls. Maps and waystones use tier filters. Currency, essences and other supported commodities use Bulk Item Exchange. The trade overlay also supports replies to buyers.

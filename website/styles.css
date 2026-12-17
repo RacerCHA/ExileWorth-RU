@@ -295,6 +295,34 @@ h2 {
   align-items: center;
 }
 
+.overlay-examples {
+  display: grid;
+  grid-template-columns: minmax(0, 0.55fr) minmax(0, 1fr);
+  gap: clamp(1.5rem, 4vw, 3.5rem);
+}
+.overlay-examples figure {
+  margin: 0;
+}
+.overlay-examples figcaption {
+  margin-top: 1.25rem;
+  max-width: 62ch;
+}
+.overlay-examples p {
+  color: var(--muted);
+  line-height: 1.6;
+  margin: 0.6rem 0;
+}
+@media (max-width: 760px) {
+  .overlay-examples {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2.5rem;
+  }
+  .overlay-examples figure:first-child .game-shot {
+    max-width: 415px;
+    margin-inline: auto;
+  }
+}
+
 .trade-preview {
   width: min(100%, 620px);
   margin: 0;
