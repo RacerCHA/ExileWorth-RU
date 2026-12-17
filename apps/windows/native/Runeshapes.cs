@@ -118,6 +118,7 @@ internal static class Runeshapes
         var resolved = new Dictionary<string, (string Name, bool Inferred)>();
         var units = new HashSet<string>();
         var partials = new HashSet<string>();
+        var ambiguous = new List<string[]>();
         foreach (var raw in rows)
         {
             var m = Regex.Match(raw, @"^([1-9]\d{0,3}|\?)x (.+)$");
@@ -141,7 +142,7 @@ internal static class Runeshapes
                 {
                     var alternatives = catalog.Where(n => n.StartsWith(key, StringComparison.Ordinal)).Take(3).ToArray();
                     if (alternatives.Length == 2 && alternatives.All(n => n.Split(' ')[0] == alternatives[0].Split(' ')[0]))
-                        foreach (var candidate in alternatives) partials.Add(candidate);
+                        ambiguous.Add(alternatives);
                 }
                 // Show a possible clipped rune separately, never as a winner.
                 if (Regex.IsMatch(key, @"^(greater|lesser|perfect) [a-z]{3,}$"))
@@ -170,6 +171,11 @@ internal static class Runeshapes
                 if (rates.Contains(saga)) partials.Add(saga);
             }
         }
+        // A second OCR pass can truncate an already complete Orb to its stem.
+        // Only offer alternatives if neither name has been read in full.
+        var known = resolved.Values.Select(v => v.Name).Concat(units).ToHashSet();
+        foreach (var pair in ambiguous)
+            if (!pair.Any(known.Contains)) partials.UnionWith(pair);
         foreach (var match in resolved.Values) { units.Remove(match.Name); partials.Remove(match.Name); }
         partials.ExceptWith(units);
         var normalized = rows.Where(r => Gem(r) || r == "Verisium Pile")

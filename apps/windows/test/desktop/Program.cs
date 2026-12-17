@@ -62,7 +62,7 @@ internal static class Program
             !coverage.Text.Contains("2 unread") || !coverage.Text.Contains("Unavailable"))
             throw new InvalidOperationException("Incomplete scans should separate unread rows from missing prices.");
         string[] photographed = ["#visible=9", "1x Olroth's Saga", "1x Vorana's Saga", "1x Uhtred's Saga",
-            "1x Medved Saga", "3x Artificer's Orb", "1x Greater Robust Rene", "?x Greater Robust Rune",
+            "1x Medved Saga", "3x Artificer", "3x Artificer's Orb", "1x Greater Robust Rene", "?x Greater Robust Rune",
             "?x Greater Resolve Rune", "1x Greater Adept Rune"];
         var offline = ExileWorth.Windows.Runeshapes.Rank(photographed, [], new(), true);
         if (!offline.Partial || offline.Priced != 0 || !offline.Text.Contains("Exchange prices unavailable")
@@ -70,9 +70,9 @@ internal static class Program
             throw new Exception("Missing exchange prices must retain readable labels without guessing values.");
         var recovered = ExileWorth.Windows.Runeshapes.Rank(photographed,
             [("Olroth's Saga", 31), ("Vorana's Saga", 23), ("Uhtred's Saga", 52), ("Medved's Saga", 16),
-             ("Artificer's Orb", 1.3), ("Greater Robust Rune", 4), ("Greater Resolve Rune", 60), ("Greater Adept Rune", 3)],
+             ("Artificer's Shard", 5), ("Artificer's Orb", 1.3), ("Greater Robust Rune", 4), ("Greater Resolve Rune", 60), ("Greater Adept Rune", 3)],
             new(), true);
-        if (recovered.Priced != 7 || recovered.Detected != 9 || !recovered.Text.StartsWith("★ BEST SEEN   1× Uhtred's Saga")
+        if (recovered.Text.Contains("Shard") || recovered.Priced != 7 || recovered.Detected != 9 || !recovered.Text.StartsWith("★ BEST SEEN   1× Uhtred's Saga")
             || !recovered.Text.Contains("check quantity") || !recovered.Text.Contains("1 unread"))
             throw new Exception("Saga and Greater Rune recovery must preserve quantities and gaps.");
         var sagaPanel = ExileWorth.Windows.Runeshapes.Rank(
