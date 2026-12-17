@@ -31,7 +31,18 @@ internal sealed class HomePage : Panel
     private bool pending, editing, dirty;
     public bool Editing => editing;
     public event Action? EditorClosed;
-    private long next, lastSave;
+    private long next, lastSave, nextNotificationCheck;
+    private bool notificationsOff;
+    private static bool NotificationsDisabled()
+    {
+        try
+        {
+            return Microsoft.Win32.Registry.GetValue(
+                @"HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\PushNotifications",
+                "ToastEnabled", null) is 0;
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return false; }
+    }
     private readonly Dictionary<string, long> attempts = [];
     private readonly Action<string, string> notify;
     private readonly Func<bool> available;
@@ -207,6 +218,17 @@ internal sealed class HomePage : Panel
     public void Poll()
     {
         dirty |= Clock.Tick(data);
+        if (Now >= nextNotificationCheck && items.Any(i => i.Target > 0))
+        {
+            nextNotificationCheck = Now + 5000;
+            bool disabled = NotificationsDisabled();
+            if (disabled != notificationsOff)
+            {
+                notificationsOff = disabled;
+                if (!disabled) { data.HideAlertReminder = false; Save(); }
+                RenderList();
+            }
+        }
         if (dirty && Now - lastSave >= 30000) Save();
         if (Visible && Parent != null) UpdateStats();
         if (pending || editing || league == null || Now < next || !available()) return;
@@ -390,6 +412,23 @@ internal sealed class HomePage : Panel
             line.Add(Pair(sellers, Ui.Row(live, refresh, edit)));
             rows.Add(line);
         }
+        if (items.Any(i => i.Target > 0))
+        {
+            var settings = new FlatButton(ButtonKind.Chip, "Notification settings ↗");
+            settings.Click += (_, _) =>
+            {
+                try { Process.Start(new ProcessStartInfo("ms-settings:notifications") { UseShellExecute = true }); }
+                catch (System.ComponentModel.Win32Exception) { message.Text = "Open Windows Settings → System → Notifications."; }
+            };
+            if (notificationsOff && !data.HideAlertReminder)
+            {
+                rows.Add(Detail("Windows notifications are off. Enable them for price alerts."));
+                var dismiss = new FlatButton(ButtonKind.Chip, "Hide reminder");
+                dismiss.Click += (_, _) => { data.HideAlertReminder = true; Save(); RenderList(); };
+                rows.Add(Ui.Row(settings, dismiss));
+            }
+            else rows.Add(settings);
+        }
         if (items.Count > 0) rows.Add(Detail("Live Search opens the trade site. Sign in and select Activate Live Search if prompted. Keep the tab open."));
         FitLabels(watchCard);
         rows.ResumeLayout();
@@ -461,9 +500,12 @@ internal sealed class HomePage : Panel
         var old = index < 0 ? null : items[index];
         bool sent = old?.Alerted == true && old.SellerStatus == item.SellerStatus && old.Target == item.Target && old.TargetCurrency == item.TargetCurrency;
         bool fresh = Now - item.Checked < 60000;
-        if (item.Hit && fresh && !sent)
+        if (item.Hit && fresh && !sent && !NotificationsDisabled())
+        {
             notify(item.Name + " reached your target", $"{league} · {item.Price} {item.Currency} (target {item.Target})");
-        item = item with { Alerted = item.Hit && (sent || fresh) };
+            sent = true;
+        }
+        item = item with { Alerted = item.Hit && sent };
         if (index < 0) items.Insert(0, item);
         else items[index] = item;
         Save();

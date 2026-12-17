@@ -75,6 +75,15 @@ internal static class Program
         if (recovered.Text.Contains("Shard") || recovered.Priced != 7 || recovered.Detected != 9 || !recovered.Text.StartsWith("★ BEST SEEN   1× Uhtred's Saga")
             || !recovered.Text.Contains("check quantity") || !recovered.Text.Contains("1 unread"))
             throw new Exception("Saga and Greater Rune recovery must preserve quantities and gaps.");
+        var repaired = ExileWorth.Windows.Runeshapes.Rank(
+            ["1x Rune of the Hun", "3x Regal Or", "1x Rune of Accumulaiion"],
+            [("Rune of the Hunt", 1), ("Regal Orb", 2), ("Rune of Accumulation", 3)], new(), true);
+        if (!repaired.Partial || repaired.Priced != 3 || !repaired.Text.Contains("6 ex total (verify)"))
+            throw new Exception("Clipped offer recovery failed.");
+        var ambiguous = ExileWorth.Windows.Runeshapes.Rank(
+            ["#visible=2", "3x Regal Or", "1x Rune of Accumulaiion"],
+            [("Regal Orb", 2), ("Regal Orb Shard", 1), ("Rune of Accumulation", 3), ("Rune of Accumulasion", 4)], new(), true);
+        if (ambiguous.Priced != 0) throw new Exception("Ambiguous rewards cannot be ranked.");
         var sagaPanel = ExileWorth.Windows.Runeshapes.Rank(
             ["1x Clroth's Saga", "1x Uhtrd's Saga", "1x Vorana's Saga", "1x Medved's", "?x Olroth's Saga", "3x Artifice"],
             [("Olroth's Saga", 25), ("Uhtred's Saga", 39), ("Vorana's Saga", 18), ("Medved's Saga", 15), ("Artificer's Orb", 99)],

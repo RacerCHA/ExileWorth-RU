@@ -3,9 +3,9 @@ import gems from '../../../windows/src/runeshape-gems.json';
 import { compareRewards } from './runeshapes';
 
 type Market = { name: string; rate: number }[];
-type Ask = { amount: number; currency: string };
+type Ask = { queryId: string; amount: number; currency: string };
 type Gem = { label: string; name: string; level?: number };
-type Row = { label: string; total: number | null; note: string };
+type Row = { queryId?: string; label: string; total: number | null; note: string };
 export type Panel = {
   rows: Row[];
   status: string;
@@ -287,7 +287,9 @@ export async function scanPrices(
         const first = listings
           .map((entry) => entry.listing.price)
           .find((price) => price && price.amount > 0);
-        ask = first ? { amount: first.amount, currency: first.currency } : null;
+        ask = first
+          ? { queryId: q.id, amount: first.amount, currency: first.currency }
+          : null;
         cache.set(key, { ask, until: Date.now() + 120000 });
         if (cache.size > 100) cache.delete(cache.keys().next().value!);
       } catch (error) {
@@ -306,6 +308,7 @@ export async function scanPrices(
       row.note = ask === null ? 'No asks' : 'Unavailable';
       continue;
     }
+    row.queryId = ask.queryId;
     const unit = units[ask.currency];
     const rate =
       ask.currency === 'exalted'

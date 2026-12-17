@@ -476,7 +476,7 @@ internal sealed class PriceWindow : Form
             0 => running ? "Overlay armed" : "Waiting for the game",
             _ => $"Shortcut error {error}",
         };
-        statusMeta.Text = error == 0 ? $"{preferences.Shortcut} on hover" : "Change in Settings";
+        statusMeta.Text = error == 0 ? hotkey?.Unavailable ?? $"{preferences.Shortcut} on hover" : "Change in Settings";
     }
 
     /// <summary>
@@ -721,7 +721,7 @@ internal sealed class PriceWindow : Form
 
     protected override void WndProc(ref Message m)
     {
-        if (m.Msg == GameHotkey.Message && m.WParam == GameHotkey.Id)
+        if (m.Msg == GameHotkey.Message && (m.WParam == GameHotkey.Id || m.WParam == GameHotkey.PinnedId || m.WParam == GameHotkey.ToggleId))
         {
             nint game = GameHotkey.ForegroundGame();
             if (game != 0)
@@ -732,6 +732,13 @@ internal sealed class PriceWindow : Form
                     _ = SelectGame(detected);
                     if (detected != this.game) { base.WndProc(ref m); return; }
                 }
+                if (m.WParam == GameHotkey.ToggleId)
+                {
+                    overlay.TogglePrice(game, preferences.NearCursor);
+                    return;
+                }
+                bool pinOnOpen = m.WParam == GameHotkey.PinnedId;
+                if (pinOnOpen) overlay.PinPrice();
                 // Reopen the countdown without replacing the pending check.
                 // With the panel already visible a new item can supersede it.
                 if (busy || (CooldownSeconds > 0 && !overlay.Visible))
@@ -739,7 +746,7 @@ internal sealed class PriceWindow : Form
                     overlay.Open(game, preferences.NearCursor);
                     Render();
                 }
-                else _ = CaptureAsync(game);
+                else _ = CaptureAsync(game, pinOnOpen);
             }
         }
         base.WndProc(ref m);
@@ -876,7 +883,7 @@ internal sealed class PriceWindow : Form
         currentListings = [];
     }
 
-    private Task CaptureAsync(nint game) => RunAsync(async () =>
+    private Task CaptureAsync(nint game, bool pinOnOpen = false) => RunAsync(async () =>
     {
         statusText = "Copying item from Path of Exile…";
         ClearPrice(capturing: true);
@@ -884,7 +891,7 @@ internal sealed class PriceWindow : Form
         string? text;
         try
         {
-            text = await GameHotkey.CopyItemAsync(game, preferences.Shortcut.Key, preferences.AdvancedItemCopy != true);
+            text = await GameHotkey.CopyItemAsync(game, pinOnOpen ? Keys.E : preferences.Shortcut.Key, preferences.AdvancedItemCopy != true);
             if (this.game == "poe2" && text is not null && !text.Contains("Rarity:", StringComparison.OrdinalIgnoreCase))
             {
                 statusText = "Reading Runeshape rewards…";

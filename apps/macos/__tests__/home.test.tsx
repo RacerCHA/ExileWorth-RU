@@ -42,7 +42,7 @@ jest.mock('../src/state/SettingsContext', () => ({
 jest.mock('../src/hooks/useLeagues', () => ({ useLeagues: () => ({ leagues: [] }) }));
 jest.mock('../src/native/VLTrade', () => ({
   watchNotifications: jest.fn(async () => true),
-  notifyWatch: jest.fn(),
+  notifyWatch: jest.fn(async () => true),
   homeActivity: jest.fn(async () => ({
     day: 123,
     checks: 47,
@@ -344,10 +344,17 @@ it('alerts once when an Instant Mageblood listing reaches 348 divine', async () 
         targetCurrency: 'divine',
       },
     ]);
-    await Promise.resolve();
+    for (let i = 0; i < 6; i++) await Promise.resolve();
   };
   await check(349);
   expect(notifyWatch).not.toHaveBeenCalled();
+  jest.mocked(watchNotifications).mockResolvedValueOnce(false);
+  await check(348);
+  expect(notifyWatch).not.toHaveBeenCalled();
+  jest.mocked(notifyWatch).mockResolvedValueOnce(false);
+  await check(348);
+  expect(notifyWatch).toHaveBeenCalledTimes(1);
+  jest.mocked(notifyWatch).mockClear();
   await check(348);
   expect(notifyWatch).toHaveBeenCalledWith(
     'Mageblood reached your target',

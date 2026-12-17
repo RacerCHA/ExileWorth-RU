@@ -7,6 +7,16 @@ internal sealed class GameHotkey : IDisposable
 {
     public const int Message = 0x0312;
     public const int Id = 1;
+    public const int PinnedId = 2, ToggleId = 3;
+    private bool pinRegistered, toggleRegistered;
+    public string? Unavailable { get; private set; }
+    private void ReleaseKeys()
+    {
+        if (registered) UnregisterHotKey(window, Id);
+        if (pinRegistered) UnregisterHotKey(window, PinnedId);
+        if (toggleRegistered) UnregisterHotKey(window, ToggleId);
+        registered = pinRegistered = toggleRegistered = false;
+    }
     private readonly nint window;
     private readonly WinEvent callback;
     private readonly nint hook;
@@ -42,22 +52,22 @@ internal sealed class GameHotkey : IDisposable
             activeGame = front;
             focusChanged(front);
         }
-        if (eligible && !registered)
+        if (!eligible) { ReleaseKeys(); return; }
+        if (!registered)
         {
             registered = RegisterHotKey(window, Id, 0x4000 | shortcut.Modifiers, (uint)shortcut.Key);
             RegistrationError = registered ? 0 : Marshal.GetLastPInvokeError();
         }
-        else if (!eligible && registered)
-        {
-            UnregisterHotKey(window, Id);
-            registered = false;
-        }
+        var pin = shortcut == new Shortcut(3, Keys.E) ? new Shortcut(5, Keys.E) : new Shortcut(3, Keys.E);
+        if (!pinRegistered) pinRegistered = RegisterHotKey(window, PinnedId, 0x4000 | pin.Modifiers, (uint)pin.Key);
+        if (!toggleRegistered) toggleRegistered = RegisterHotKey(window, ToggleId, 0x4006, (uint)Keys.Space);
+        Unavailable = !pinRegistered ? $"{pin} unavailable" : !toggleRegistered ? "Ctrl + Shift + Space unavailable" : null;
     }
 
     public void SetShortcut(Shortcut value)
     {
         if (shortcut == value) return;
-        if (registered) UnregisterHotKey(window, Id);
+        ReleaseKeys();
         registered = false;
         RegistrationError = 0;
         shortcut = value;
@@ -248,7 +258,7 @@ internal sealed class GameHotkey : IDisposable
     {
         focusCheck.Dispose();
         if (hook != 0) UnhookWinEvent(hook);
-        if (registered) UnregisterHotKey(window, Id);
+        ReleaseKeys();
     }
 
     [StructLayout(LayoutKind.Sequential)]

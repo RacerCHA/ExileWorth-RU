@@ -1,5 +1,7 @@
-Improved PoE 2 Expedition reward pricing on Mac.
+Pinned checks, Runeshape improvements and watchlist alerts
 
-- Runeshape comparisons use your selected league’s exchange prices even when the trade site limits requests for item icons.
-- Scans recognize more Saga names and flag corrected readings for verification. Missing quantities stay out of the ranking.
-- Reading a partial name alongside a complete Orb no longer suggests an extra Shard. If exchange prices are unavailable, the overlay keeps the reward names visible and tells you to retry.
+- Windows now opens pinned checks with Ctrl + Alt + E. If you already use that for regular checks, press Alt + Shift + E to pin. Ctrl + Shift + Space hides or restores the overlay. The pin button still works.
+- Windows recognizes more clipped Rune and Orb names and flags corrections. Ambiguous names and unknown stack sizes stay out of the ranking.
+- On Windows, Find character reads recent level-ups from the selected game’s local log for your Home portrait. You can clear the selection at any time.
+- On Mac, Trade site opens the matching search when a gem has the highest priced Runeshape offer.
+- Windows adds a shortcut to notification settings. Mac retries eligible watchlist alerts on a later check if notification permission was denied or the system rejected the request.

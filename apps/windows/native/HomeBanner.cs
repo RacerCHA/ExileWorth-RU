@@ -19,6 +19,8 @@ internal sealed class HomeBanner : Panel
     private readonly HomeData data;
     private readonly Action save;
     private readonly FlatButton choose = new(ButtonKind.Secondary, "Choose artwork ▾");
+    private readonly FlatButton find = new(ButtonKind.Secondary, "Find character ▾");
+    private string? logPath;
     private readonly FlatButton compact = new(ButtonKind.Chip);
     private readonly ContextMenuStrip menu = WindowTheme.Menu();
     private readonly Font heading = new("Georgia", 20, FontStyle.Bold);
@@ -38,7 +40,36 @@ internal sealed class HomeBanner : Panel
         Dock = DockStyle.Top;
         DoubleBuffered = ResizeRedraw = true;
         Margin = new Padding(0, 0, 0, this.Px(14));
-        Controls.AddRange([choose, compact]);
+        Controls.AddRange([choose, find, compact]);
+        find.Click += async (_, _) =>
+        {
+            string selected = game;
+            find.Enabled = false;
+            BannerCharacter[] found = [];
+            string? path = logPath ?? GameHotkey.FindClientLog(selected);
+            string hint = path == null ? "Launch the selected game first" : "No recent level-ups in this game";
+            try
+            {
+                if (path != null) found = await Task.Run(() => BannerCharacter.Recent(path, selected));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { hint = "Could not read Client.txt"; }
+            finally { if (!IsDisposed) find.Enabled = true; }
+            if (IsDisposed || selected != game || !Visible) return;
+            while (menu.Items.Count > 0) menu.Items[0].Dispose();
+            void SelectProfile(BannerCharacter? character)
+            {
+                if (game != selected) return;
+                if (character == null) data.Characters.Remove(game);
+                else { data.Characters[game] = character; data.Artwork.Remove(game); }
+                SetPortrait();
+                save();
+            }
+            menu.Items.Add("Clear character", null, (_, _) => SelectProfile(null));
+            if (found.Length == 0) menu.Items.Add(hint).Enabled = false;
+            foreach (var c in found)
+                menu.Items.Add($"{c.Name} · {c.Role} · Lv. {c.Level}", null, (_, _) => SelectProfile(c));
+            menu.Show(find, new Point(0, find.Height + this.Px(4)));
+        };
         choose.Click += (_, _) =>
         {
             while (menu.Items.Count > 0) menu.Items[0].Dispose();
@@ -70,7 +101,7 @@ internal sealed class HomeBanner : Panel
 
     private void Fit()
     {
-        choose.Visible = !data.CompactBanner;
+        choose.Visible = find.Visible = !data.CompactBanner;
         compact.Text = data.CompactBanner ? "Expand ▾" : "Compact ▴";
         compact.AccessibleName = compact.Text;
         Height = this.Px(data.CompactBanner ? 84 : 144);
@@ -83,11 +114,13 @@ internal sealed class HomeBanner : Panel
         base.OnLayout(e);
         if (compact == null) return;
         choose.Location = new Point(this.Px(18), Height - choose.Height - this.Px(14));
+        find.Location = new Point(choose.Right + this.Px(6), choose.Top);
         compact.Location = new Point(Width - compact.Width - this.Px(14), Height - compact.Height - this.Px(14));
     }
 
     public void RefreshActivity(string selected, AreaClock clock)
     {
+        logPath = clock.SourceFor(selected);
         if (game != selected)
         {
             game = selected;
@@ -103,9 +136,11 @@ internal sealed class HomeBanner : Panel
         }
         SetPortrait();
         var (area, level, seconds) = clock.Visit(game);
-        string nextTitle = area ?? "Welcome, Exile";
+        var profile = data.Characters.GetValueOrDefault(game);
+        string nextTitle = profile == null ? area ?? "Welcome, Exile" : $"{profile.Name} · Lv. {profile.Level}";
         string nextSubtitle = area == null ? "Enter an area to see your visit time." :
             (level == null ? "" : $"Area level {level}   ·   ") + $"{(int)seconds / 60}:{(int)seconds % 60:00} this visit";
+        if (profile != null) nextSubtitle = area == null ? profile.Role : $"{area} · {nextSubtitle}";
         if (nextTitle == title && nextSubtitle == subtitle) return;
         title = nextTitle;
         subtitle = nextSubtitle;
@@ -115,7 +150,7 @@ internal sealed class HomeBanner : Panel
 
     private void SetPortrait()
     {
-        string name = data.Artwork.GetValueOrDefault(game) ?? "";
+        string name = data.Artwork.GetValueOrDefault(game) ?? data.Characters.GetValueOrDefault(game)?.Base ?? "";
         if (!Classes.Contains(name)) name = Classes[index];
         if (portrait == name) return;
         var (sheet, row) = Art[name];

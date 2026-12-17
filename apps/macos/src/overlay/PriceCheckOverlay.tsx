@@ -478,6 +478,20 @@ export function PriceCheckOverlay({
     [spread, display, base],
   );
 
+  const best =
+    readingRewards &&
+    estimate?.input === rewards &&
+    estimate.league === league &&
+    estimate.panel.complete
+      ? estimate.panel.rows[0]
+      : undefined;
+  const gemUrl =
+    best?.total && best.queryId && league
+      ? tradeSearchUrl(league, best.queryId, 'poe2')
+      : null;
+  const siteDisabled = readingRewards
+    ? !gemUrl
+    : (state.status !== 'done' && state.status !== 'exchange') || dirty;
   return (
     <View style={styles.panel}>
       {/* Measure the complete scrollable region and the fixed footer
@@ -750,17 +764,14 @@ export function PriceCheckOverlay({
           ) : null}
         </View>
         <Pressable
-          style={[
-            styles.ghost,
-            ((state.status !== 'done' && state.status !== 'exchange') || dirty) &&
-              styles.disabled,
-          ]}
+          style={[styles.ghost, siteDisabled && styles.disabled]}
           onPress={() => {
-            if (state.status === 'done' && league !== null) {
+            if (gemUrl) void Linking.openURL(gemUrl);
+            else if (state.status === 'done' && league !== null) {
               void Linking.openURL(tradeSearchUrl(league, state.queryId, game));
             } else if (state.status === 'exchange') void Linking.openURL(state.quote.url);
           }}
-          disabled={(state.status !== 'done' && state.status !== 'exchange') || dirty}
+          disabled={siteDisabled}
         >
           <Text style={styles.ghostText}>
             {state.status === 'exchange' ? 'Exchange site' : 'Trade site'}

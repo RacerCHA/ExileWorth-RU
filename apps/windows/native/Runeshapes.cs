@@ -84,6 +84,18 @@ internal static class Runeshapes
         var repaired = Regex.Replace(key, @"^([a-z]{4,})(?: s)? saga$", "$1's saga");
         repaired = Regex.Replace(repaired, @"^((?:greater|lesser|perfect) [a-z]{4,}) rene$", "$1 rune");
         if (repaired != key) return catalog.Contains(repaired) ? repaired : null;
+        // Only recover one missing final letter or a single substitution
+        // in a full Rune of ... name. Exact catalog entries always win.
+        if (Regex.IsMatch(key, @"^(?:rune of [a-z ]{3,}|[a-z]+ or)$"))
+        {
+            var prefix = catalog.Where(n => n.StartsWith(key, StringComparison.Ordinal)).Take(2).ToArray();
+            if (prefix.Length == 1 && prefix[0].Length == key.Length + 1 &&
+                (key.StartsWith("rune of ") || prefix[0].EndsWith(" orb"))) return prefix[0];
+            if (!key.StartsWith("rune of ") || key.Length < 14) return null;
+            var choices = catalog.Where(n => n.StartsWith("rune of ")
+                && n.Length == key.Length && OneEdit(key, n)).Take(2).ToArray();
+            return choices.Length == 1 ? choices[0] : null;
+        }
         var parts = Regex.Match(key, @"^(greater |lesser |perfect |)([a-z]{4,})( rune|'s saga)$");
         if (!parts.Success) return null;
         var matches = catalog.Where(k => k.StartsWith(parts.Groups[1].Value, StringComparison.Ordinal)

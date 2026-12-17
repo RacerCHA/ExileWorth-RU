@@ -93,7 +93,7 @@ RCT_EXTERN_METHOD(setPinned : (nonnull NSNumber *)pinned)
 
 @interface RCT_EXTERN_MODULE (VLTrade, NSObject)
 RCT_EXTERN_METHOD(watchNotifications : (BOOL)request resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
-RCT_EXTERN_METHOD(notifyWatch : (NSString *)title body : (NSString *)body)
+RCT_EXTERN_METHOD(notifyWatch : (NSString *)title body : (NSString *)body resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(decodeSearch : (NSString *)token resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(recentCharacters : (NSString *)game resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
 RCT_EXTERN_METHOD(homeActivity : (NSString *)game resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)

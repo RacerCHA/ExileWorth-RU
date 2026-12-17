@@ -226,3 +226,26 @@ it('can load PoE 2 reward names without the trade API during a cooldown', async 
     globalThis.fetch = original;
   }
 });
+
+it('retains the winning gem trade search across a cached rescan', async () => {
+  const search = jest.fn().mockResolvedValue({ id: 'gemlink', result: ['item'] });
+  const fetchListings = jest
+    .fn()
+    .mockResolvedValue([{ listing: { price: { currency: 'exalted', amount: 12 } } }]);
+  for (let i = 0; i < 2; i++) {
+    const panels: Panel[] = [];
+    await scanPrices(
+      ['Support: Healing Runes', '1x Resolve Rune'],
+      'LinkLeague',
+      { search, fetchListings },
+      async () => market,
+      (p) => panels.push(p),
+      () => false,
+    );
+    expect(panels[panels.length - 1]?.rows[0]).toMatchObject({
+      queryId: 'gemlink',
+      total: 12,
+    });
+  }
+  expect(search).toHaveBeenCalledTimes(1);
+});

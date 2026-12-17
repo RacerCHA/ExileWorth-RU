@@ -31,6 +31,8 @@ internal sealed class HomeData
 {
     public Dictionary<string, List<WatchItem>> Lists { get; set; } = [];
     public Dictionary<string, string> Artwork { get; set; } = [];
+    public bool HideAlertReminder { get; set; }
+    public Dictionary<string, BannerCharacter> Characters { get; set; } = [];
     public bool FastWatch { get; set; }
     public bool CompactBanner { get; set; }
     public Dictionary<string, DailyActivity> Days { get; set; } = [];
@@ -75,6 +77,7 @@ internal sealed partial class AreaClock
     private DateTime previous = DateTime.Now;
     private string? active;
     private string? source;
+    public string? SourceFor(string game) => source != null && GameHotkey.GameOfLog(source) == game ? source : null;
     private string? area;
     private (string Pid, string Level, long At)? generation;
     private string? level;

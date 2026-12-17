@@ -97,6 +97,7 @@ internal sealed class ReleaseNews : Panel
         enlarge.Click += Zoom;
         Label Line(string text) => Ui.Label(text, WindowTheme.Sans(10), WindowTheme.Body, true);
         content.Add(Ui.Section(notes.Title, notes.Summary, binding,
+            Line("Pin on open with Ctrl + Alt + E (Alt + Shift + E if your check uses Ctrl + Alt + E). Show or hide with Ctrl + Shift + Space."),
             Line($"Change it under Settings → Price-check shortcut. Choose Reset to default to use {Shortcut.Default}."),
             Line(notes.Display)));
         content.Add(Ui.Section("Scan and pin offers", null,

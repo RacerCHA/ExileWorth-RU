@@ -63,6 +63,7 @@ export function onWatchChange(listener: () => void) {
     listeners.delete(listener);
   };
 }
+const pendingAlerts = new Set<string>();
 export function saveWatch(game: Game, league: string, items: WatchItem[]) {
   const previous = readWatch(game, league);
   const alerts: WatchItem[] = [];
@@ -77,28 +78,57 @@ export function saveWatch(game: Game, league: string, items: WatchItem[]) {
     const fresh = item.checked !== undefined && Date.now() - item.checked < 60000;
     const notified = same && old.alerted === true;
     if (hit && fresh && !notified) alerts.push(item);
-    return { ...item, alerted: hit && (fresh || notified) };
+    return { ...item, alerted: hit && notified };
   });
   Settings.set({ ['ew.watch.' + game + '.' + league]: JSON.stringify(saved) });
   listeners.forEach((fn) => fn());
-  if (alerts.length)
+  for (const item of alerts) {
+    const id = JSON.stringify([
+      game,
+      league,
+      item.url,
+      item.target,
+      item.targetCurrency ?? item.currency,
+      item.sellerStatus,
+    ]);
+    if (pendingAlerts.has(id)) continue;
+    pendingAlerts.add(id);
+    const matches = (entry: WatchItem) =>
+      entry.url === item.url &&
+      entry.target === item.target &&
+      entry.sellerStatus === item.sellerStatus &&
+      entry.currency === item.currency &&
+      atTarget(entry) &&
+      !entry.alerted;
     void watchNotifications(false)
-      .then((allowed) => {
-        if (allowed)
-          for (const item of alerts)
-            notifyWatch(
-              item.name + ' reached your target',
-              league +
-                ' · ' +
-                item.price +
-                ' ' +
-                item.currency +
-                ' (target ' +
-                item.target +
-                ')',
-            );
+      .then(async (allowed) => {
+        if (!allowed) return;
+        const current = readWatch(game, league).find(matches);
+        if (!current || !current.checked || Date.now() - current.checked >= 60000) return;
+        const accepted = await notifyWatch(
+          current.name + ' reached your target',
+          league +
+            ' · ' +
+            current.price +
+            ' ' +
+            current.currency +
+            ' (target ' +
+            current.target +
+            ')',
+        );
+        if (!accepted) return;
+        const latest = readWatch(game, league);
+        if (!latest.some(matches)) return;
+        Settings.set({
+          ['ew.watch.' + game + '.' + league]: JSON.stringify(
+            latest.map((entry) => (matches(entry) ? { ...entry, alerted: true } : entry)),
+          ),
+        });
+        listeners.forEach((fn) => fn());
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => pendingAlerts.delete(id));
+  }
 }
 
 export function validAmount(value: string) {

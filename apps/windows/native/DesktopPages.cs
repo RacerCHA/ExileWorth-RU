@@ -271,7 +271,8 @@ internal sealed class DesktopPages : IDisposable
         stack.Add(Ui.Section("Price-check shortcut",
             "Press it while hovering an item in Path of Exile. It only works while the game is in front, " +
             $"and ExileWorth copies the item once. The default is {Shortcut.Default}. Choose another shortcut if it conflicts with a game binding.",
-            Ui.Row(modifier, plus, key, reset)));
+            Ui.Row(modifier, plus, key, reset),
+            Ui.Label("Ctrl + Alt + E opens a pinned check. If that’s your normal shortcut, use Alt + Shift + E to pin. Ctrl + Shift + Space hides or restores the overlay.", WindowTheme.Sans(9), WindowTheme.Secondary, wrap: true)));
 
         // Trade replies.
         var thanksField = new TextField(DesktopPreferences.DefaultThanks) { Width = 420 };

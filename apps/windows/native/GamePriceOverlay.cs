@@ -596,14 +596,27 @@ internal sealed class GamePriceOverlay : Form
         };
     }
 
+    private bool temporarilyHidden;
+    public void PinPrice()
+    {
+        temporarilyHidden = false;
+        SetPin(true);
+    }
+    public void TogglePrice(nint target, bool nearCursor)
+    {
+        if (Visible) { temporarilyHidden = true; Hide(); }
+        else Open(target, nearCursor);
+    }
     public void HideForCapture()
     {
+        temporarilyHidden = true;
         if (autoPin) SetPin(false);
         Hide();
     }
 
     public void Open(nint target, bool nearCursor)
     {
+        temporarilyHidden = false;
         game = target;
         bool leavingTrades = tradeTab.Selected;
         if (autoPin) SetPin(false);
@@ -633,6 +646,7 @@ internal sealed class GamePriceOverlay : Form
         if (target != 0) game = target;
         picker.Visible = false;
         presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
+        temporarilyHidden = false;
         autoPin = !pin.Selected;
         pin.Icon = FixedPin;
         pin.AccessibleName = "Unpin overlay";
@@ -652,7 +666,7 @@ internal sealed class GamePriceOverlay : Form
         nint target = GameHotkey.ForegroundGame();
         if (target != 0) game = target;
         launcher.Follow(!Visible && !pinned ? target : 0);
-        if (!pinned) return;
+        if (!pinned || temporarilyHidden) return;
         bool gameInFront = target != 0 || HasKeyboardFocus;
         if (gameInFront && !Visible) Show();
         else if (!gameInFront && Visible) FocusLost();

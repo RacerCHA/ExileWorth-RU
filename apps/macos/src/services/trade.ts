@@ -8,7 +8,7 @@ import type { FetchLike, MarketCatalog } from '@vaaluation/trade-client';
 import type { Game } from '@vaaluation/shared-types';
 
 const limits = new TradeLimits();
-export const APP_VERSION = '0.1.27';
+export const APP_VERSION = '0.1.28';
 export const PROJECT_URL = 'https://github.com/wild-butterfly/ExileWorth';
 
 /**
