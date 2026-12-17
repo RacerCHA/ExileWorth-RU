@@ -72,20 +72,21 @@ const histories: Record<Game, CurrencyHistoryClient> = {
 };
 // Item names (RePoE, GGG-owned game data) and GGG's catalogue load once per
 // worker and game, only when the Currency page asks for them.
-const catalogs = new Map<Game, Promise<MarketCatalog>>();
-function marketCatalog(game: Game): Promise<MarketCatalog> {
-  let catalog = catalogs.get(game);
+const catalogs = new Map<Game | 'rewards', Promise<MarketCatalog>>();
+function marketCatalog(game: Game, rewards = false): Promise<MarketCatalog> {
+  const key = rewards ? 'rewards' : game;
+  let catalog = catalogs.get(key);
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(20_000) }),
       'ExileWorth/0.1.41 (+https://github.com/wild-butterfly/ExileWorth)',
-      clients[game].getStaticData(),
+      rewards ? Promise.resolve(null) : clients[game].getStaticData(),
       game,
     ).catch((error: unknown) => {
-      catalogs.delete(game);
+      catalogs.delete(key);
       throw error;
     });
-    catalogs.set(game, catalog);
+    catalogs.set(key, catalog);
   }
   return catalog;
 }
@@ -241,16 +242,29 @@ async function run() {
         );
         continue;
       }
-      if (request.action === 'market') {
+      if (request.action === 'market' || request.action === 'rewardMarket') {
         // The Currency page follows the game switch: its leagues, items,
         // completed-trade history and base unit are the chosen game's.
         const game = gameOf(request.game);
-        const { selected } = await engines[game].leagues(request.preferred);
+        // Scans already have a league. The exchange CDN and item names
+        // work independently of trade league and icon API cooldowns.
+        const rewards = request.action === 'rewardMarket';
+        if (rewards && game !== 'poe2') throw new Error('Expected PoE 2.');
+        const selected = rewards
+          ? request.preferred?.trim()
+          : (await engines[game].leagues(request.preferred)).selected;
         if (!selected) throw new Error('No PC trade league is available.');
         const period = request.period ?? '24h';
         if (!isPeriod(period)) throw new Error('Unsupported market period.');
-        const items = await marketCatalog(game);
-        const snapshot = await loadMarket(histories[game], items, selected, period);
+        const items = await marketCatalog(game, rewards);
+        const deadline = Date.now() + 35000;
+        const snapshot = await loadMarket(
+          histories[game],
+          items,
+          selected,
+          period,
+          () => rewards && Date.now() >= deadline,
+        );
         const profile = marketProfile(game);
         process.stdout.write(
           JSON.stringify({

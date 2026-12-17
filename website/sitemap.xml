@@ -2,24 +2,24 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://wild-butterfly.github.io/ExileWorth/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-mac-1680.webp</image:loc></image:image>
   </url>
-  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/</loc><lastmod>2026-12-13</lastmod></url>
-  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/install/</loc><lastmod>2026-12-14</lastmod></url>
+  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/</loc><lastmod>2026-12-17</lastmod></url>
+  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/install/</loc><lastmod>2026-12-17</lastmod></url>
   <url>
     <loc>https://wild-butterfly.github.io/ExileWorth/guides/price-check/</loc>
-    <lastmod>2026-12-15</lastmod>
+    <lastmod>2026-12-17</lastmod>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/price-check-detail.webp</image:loc></image:image>
   </url>
   <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/</loc><lastmod>2026-12-14</lastmod></url>
-  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/windows/</loc><lastmod>2026-12-14</lastmod></url>
+  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/windows/</loc><lastmod>2026-12-17</lastmod></url>
   <url>
     <loc>https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/</loc>
     <lastmod>2026-12-14</lastmod>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-mac-1680.webp</image:loc></image:image>
   </url>
-  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/</loc><lastmod>2026-12-15</lastmod></url>
+  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/</loc><lastmod>2026-12-17</lastmod><image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/runeshapes.png</image:loc></image:image></url>
   <url>
     <loc>https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/</loc>
     <lastmod>2026-12-14</lastmod>

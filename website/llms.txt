@@ -53,7 +53,7 @@ Use these permanent links for the latest stable downloads. Older version numbers
 - [Troubleshooting](https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/): shortcuts, permissions and empty searches
 
 - [Runeshape rewards](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes) — compare visible PoE 2 rewards, pin the overlay and scan additional rows.
-- Home watchlists support price alerts in the saved currency, one-minute or five-minute checks and Live Search on the official trade site.
+- [Watchlist price alerts and Live Search](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#watchlist) — Home watchlists support price alerts in the saved currency, one-minute or five-minute checks and Live Search on the official trade site.
 
 ## Project
 

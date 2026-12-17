@@ -61,6 +61,20 @@ internal static class Program
         if (coverage.Detected != 4 || coverage.Priced != 1 || !coverage.Partial ||
             !coverage.Text.Contains("2 unread") || !coverage.Text.Contains("Unavailable"))
             throw new InvalidOperationException("Incomplete scans should separate unread rows from missing prices.");
+        string[] photographed = ["#visible=9", "1x Olroth's Saga", "1x Vorana's Saga", "1x Uhtred's Saga",
+            "1x Medved Saga", "3x Artificer's Orb", "1x Greater Robust Rene", "?x Greater Robust Rune",
+            "?x Greater Resolve Rune", "1x Greater Adept Rune"];
+        var offline = ExileWorth.Windows.Runeshapes.Rank(photographed, [], new(), true);
+        if (!offline.Partial || offline.Priced != 0 || !offline.Text.Contains("Exchange prices unavailable")
+            || !offline.Text.Contains("olroth's saga") || offline.Text.Contains("BEST"))
+            throw new Exception("Missing exchange prices must retain readable labels without guessing values.");
+        var recovered = ExileWorth.Windows.Runeshapes.Rank(photographed,
+            [("Olroth's Saga", 31), ("Vorana's Saga", 23), ("Uhtred's Saga", 52), ("Medved's Saga", 16),
+             ("Artificer's Orb", 1.3), ("Greater Robust Rune", 4), ("Greater Resolve Rune", 60), ("Greater Adept Rune", 3)],
+            new(), true);
+        if (recovered.Priced != 7 || recovered.Detected != 9 || !recovered.Text.StartsWith("★ BEST SEEN   1× Uhtred's Saga")
+            || !recovered.Text.Contains("check quantity") || !recovered.Text.Contains("1 unread"))
+            throw new Exception("Saga and Greater Rune recovery must preserve quantities and gaps.");
         var sagaPanel = ExileWorth.Windows.Runeshapes.Rank(
             ["1x Clroth's Saga", "1x Uhtrd's Saga", "1x Vorana's Saga", "1x Medved's", "?x Olroth's Saga", "3x Artifice"],
             [("Olroth's Saga", 25), ("Uhtred's Saga", 39), ("Vorana's Saga", 18), ("Medved's Saga", 15), ("Artificer's Orb", 99)],

@@ -80,6 +80,10 @@ internal static class Runeshapes
     private static string? Correct(string name, string[] catalog)
     {
         var key = Key(name);
+        // Require the full stem and tier when OCR drops the possessive or misreads Rune.
+        var repaired = Regex.Replace(key, @"^([a-z]{4,})(?: s)? saga$", "$1's saga");
+        repaired = Regex.Replace(repaired, @"^((?:greater|lesser|perfect) [a-z]{4,}) rene$", "$1 rune");
+        if (repaired != key) return catalog.Contains(repaired) ? repaired : null;
         var parts = Regex.Match(key, @"^(greater |lesser |perfect |)([a-z]{4,})( rune|'s saga)$");
         if (!parts.Success) return null;
         var matches = catalog.Where(k => k.StartsWith(parts.Groups[1].Value, StringComparison.Ordinal)
@@ -94,7 +98,7 @@ internal static class Runeshapes
         var rates = market.ToLookup(x => Key(x.Name));
         double Rate(string name)
         {
-            if (name == "Exalted Orb") return 1;
+            if (Key(name) == "exalted orb") return 1;
             var matches = rates[Key(name)].ToArray();
             return matches.Length == 1 && double.IsFinite(matches[0].Rate) && matches[0].Rate > 0 ? matches[0].Rate : 0;
         }
@@ -109,6 +113,7 @@ internal static class Runeshapes
         int detected = rows.Length > 0 && rows[0].StartsWith("#visible=") && int.TryParse(rows[0][9..], out int countHint)
             ? Math.Clamp(countHint, 0, 32) : 0;
         bool unread = false;
+        var offline = new HashSet<string>();
         var catalog = rates.Select(group => group.Key).ToArray();
         var resolved = new Dictionary<string, (string Name, bool Inferred)>();
         var units = new HashSet<string>();
@@ -122,6 +127,13 @@ internal static class Runeshapes
             var canonical = exact ? key : Correct(key, catalog);
             if (canonical == null)
             {
+                if (rates.Count == 0)
+                {
+                    // Preserve complete OCR labels for verification, never rank them.
+                    if (Regex.IsMatch(key, @"^(?:[a-z]+(?:'s)? saga|(?:greater |lesser |perfect )?[a-z]+ rune|rune of [a-z ]+|[a-z]+(?:'s)? orb|orb of [a-z ]+)$"))
+                        offline.Add(key);
+                    continue;
+                }
                 unread = true;
                 // If a long stem matches exactly two currency names, show both
                 // unit rates for comparison without choosing or multiplying either.
@@ -202,9 +214,15 @@ internal static class Runeshapes
         }
         foreach (var name in partials)
             if (Rate(name) > 0) pending.Add($"Possible {rates[name].First().Name} · {Rate(name):G4} ex each (verify)");
-        int unseen = Math.Max(0, detected - recognized.Length);
+        if (rates.Count == 0 && rows.Any(r => Regex.IsMatch(r, @"^(?:[0-9]+|\?)x ") && !Key(r).EndsWith(" exalted orb")))
+        {
+            pending.Add("Exchange prices unavailable. Retry later.");
+            pending.AddRange(offline.Select(n => $"{n} · unpriced (verify)"));
+            detected = Math.Max(detected, recognized.Length + offline.Count);
+        }
+        int unseen = Math.Max(0, detected - recognized.Length - offline.Count);
         if (unseen > 0)
-            pending.Add(rates.Count == 0 ? $"{unseen} unresolved · no exchange data" : $"{unseen} unread or unverified · uncover and rescan");
+            pending.Add(rates.Count == 0 ? $"{unseen} more rows unverified" : $"{unseen} unread or unverified · uncover and rescan");
         if (unread && (detected == 0 || unseen > 0)) pending.Add("Partial scan. Keep rewards visible and scan again.");
         // Unresolved rows can still be filled by the exchange or a pending gem request.
         // Only completed snapshots can report missing prices or recommend a winner.

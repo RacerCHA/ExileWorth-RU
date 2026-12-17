@@ -805,12 +805,12 @@ internal sealed class PriceWindow : Form
             try
             {
                 var snapshot = await worker.SendAsync<MarketResult>(
-                    new { action = "market", preferred = league, period = "24h", game = "poe2" }, TimeSpan.FromSeconds(45));
+                    new { action = "rewardMarket", preferred = league, period = "24h", game = "poe2" }, TimeSpan.FromSeconds(75));
                 if (!Current()) return;
-                if (snapshot.GameId == "poe2" && snapshot.League == league)
+                if (snapshot.GameId == "poe2" && snapshot.League == league && snapshot.Rows.Length > 0)
                 {
                     rewardMarket = snapshot;
-                    rewardExpiry = Environment.TickCount64 + 300000;
+                    rewardExpiry = Environment.TickCount64 + (snapshot.FailedHours > 0 ? 60000 : 300000);
                 }
             }
             catch (Exception e) when (e is TradeException or IOException or TimeoutException)

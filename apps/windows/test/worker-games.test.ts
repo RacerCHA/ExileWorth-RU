@@ -90,6 +90,25 @@ async function ask(request: object): Promise<{ result: unknown; urls: string[] }
 }
 
 describe('Windows worker keeps each game apart', () => {
+  it('prices Runeshapes without calling trade endpoints during a trade cooldown', async () => {
+    const { result, urls } = await ask({
+      action: 'rewardMarket',
+      game: 'poe2',
+      preferred: 'Conquerors of Wraeclast',
+    });
+    expect(result).toMatchObject({
+      league: 'Conquerors of Wraeclast',
+      game: 'poe2',
+      rows: [{ name: 'Divine Orb', chaos: 300 }],
+    });
+    expect(
+      urls.every(
+        (url) =>
+          url.includes('/poe2/base_items') || url.includes('/currency-exchange/poe2/'),
+      ),
+    ).toBe(true);
+  });
+
   it('prices the Urn Trap even if the character cannot equip it', async () => {
     const text = [
       'Item Class: Traps',

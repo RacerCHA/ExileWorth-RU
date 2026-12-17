@@ -8,20 +8,6 @@ using System.Runtime.Versioning;
 [SupportedOSPlatform("windows")]
 internal static class DesktopLaunch
 {
-    [System.Diagnostics.Conditional("EW_STEAM_TEST")]
-    private static void Record(string result)
-    {
-        try
-        {
-            string root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "ExileWorth TEST 0.1.39.3");
-            Directory.CreateDirectory(root);
-            File.AppendAllText(Path.Combine(root, "steam-test.log"),
-                $"{DateTimeOffset.Now:O} Helper PID {Environment.ProcessId}: {result}{Environment.NewLine}");
-        }
-        catch (Exception) { /* Diagnostics must never affect launch. */ }
-    }
-
     internal static void StartTray()
     {
         try
@@ -29,13 +15,12 @@ internal static class DesktopLaunch
             if (Mutex.TryOpenExisting(@"Local\Vaaluation.Windows", out var running))
             {
                 running.Dispose();
-                Record("Existing instance, no launch requested");
                 return;
             }
 
             string directory = AppContext.BaseDirectory;
             string app = Path.Combine(directory, "ExileWorth.exe");
-            if (!File.Exists(app)) { Record("Missing ExileWorth.exe"); return; }
+            if (!File.Exists(app)) return;
 
             var windowsType = Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"), true)!;
             var windows = (IShellWindows)Activator.CreateInstance(windowsType)!;
@@ -51,13 +36,11 @@ internal static class DesktopLaunch
             const uint background = 0;
             dynamic folder = view.GetItemObject(background, ref dispatch);
             folder.Application.ShellExecute(app, "--tray --with-game", directory, "open", 1);
-            Record("Desktop ShellExecute returned");
         }
         catch (Exception error)
         {
             // Never fall back to creating a Steam-owned persistent process.
             // The game is already running and the user can still open the app.
-            Record(error.ToString());
             System.Diagnostics.Trace.WriteLine(error);
         }
     }

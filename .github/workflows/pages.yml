@@ -9,6 +9,7 @@ on:
       - scripts/prepare-downloads.py
       - assets/app-icon.svg
       - apps/macos/macos/Vaaluation-macOS/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png
+      - apps/macos/src/assets/runeshapes.png
       - docs/screenshots/**
       - docs/social-preview.jpg
       - .github/workflows/pages.yml
@@ -45,6 +46,7 @@ jobs:
           cp apps/macos/macos/Vaaluation-macOS/Assets.xcassets/AppIcon.appiconset/icon_128x128@2x.png _site/assets/app-icon.png
           # Keep PNG URLs available for older cached pages and external image links.
           cp docs/screenshots/price-check.png _site/assets/price-check.png
+          cp apps/macos/src/assets/runeshapes.png docs/screenshots/price-check-detail.png _site/assets/
           cp docs/screenshots/trades.png _site/assets/trades.png
           cp docs/social-preview.jpg _site/assets/social-preview.jpg
       - name: Resolve the latest public download for each platform
