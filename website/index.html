@@ -123,6 +123,8 @@
             "license": "https://github.com/wild-butterfly/ExileWorth/blob/main/LICENSE",
             "featureList": [
               "In-game PoE 1 and PoE 2 item price checks on Mac and Windows",
+              "PoE 2 Runeshape reward comparisons and pinned overlays",
+              "Watchlist price alerts, Fast refresh and Live Search",
               "Rare equipment comparisons by category and stats",
               "Unique item price checks by name and selected rolls",
               "Map and waystone comparisons by tier",
@@ -147,7 +149,7 @@
                 "name": "How do I run a PoE price check?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "With the English Path of Exile 1 or Path of Exile 2 client in front, hover an item and press Alt + D on Windows or Control + D on Mac. Select your league, compare several asking prices, and adjust the selected modifiers before searching again."
+                  "text": "With the English Path of Exile 1 or Path of Exile 2 client in front, hover an item and press Alt + E on Windows or Control + E on Mac. Select your league, compare several asking prices, and adjust the selected modifiers before searching again."
                 }
               },
               {
@@ -155,7 +157,7 @@
                 "name": "Does ExileWorth work on Mac and Windows?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. ExileWorth runs natively on Apple silicon and Intel Macs with macOS 14 Sonoma or later. Press Control + D over an item to open the overlay while Path of Exile stays in focus. A preview is available for Windows 11 x64. See the Mac setup guide or the Windows setup guide ."
+                  "text": "Yes. ExileWorth runs natively on Apple silicon and Intel Macs with macOS 14 Sonoma or later. Press Control + E over an item to open the overlay while Path of Exile stays in focus. A preview is available for Windows 11 x64. See the Mac setup guide or the Windows setup guide ."
                 }
               },
               {
@@ -203,7 +205,7 @@
                 "name": "Does ExileWorth support Path of Exile 2 on Mac and Windows?",
                 "acceptedAnswer": {
                   "@type": "Answer",
-                  "text": "Yes. ExileWorth supports Path of Exile 2 (PoE 2) on Windows 11 x64 and macOS 14 or later. The Mac version offers PoE 2 as a preview. The same app also supports Path of Exile 1. Select PoE 2 in Price Check, choose your league and hover an item. Press Alt + D on Windows or Control + D on Mac."
+                  "text": "Yes. ExileWorth supports Path of Exile 2 (PoE 2) on Windows 11 x64 and macOS 14 or later. The Mac version offers PoE 2 as a preview. The same app also supports Path of Exile 1. Select PoE 2 in Price Check, choose your league and hover an item. Press Alt + E on Windows or Control + E on Mac."
                 }
               }
             ]
@@ -254,7 +256,7 @@
           <p class="lede">
             ExileWorth is a free, open-source item price checker for Path of Exile 1 and
             <a href="./guides/poe2-price-checker/">Path of Exile 2</a> on Mac and Windows.
-            Hover an inventory item and press Alt + D on Windows or Control + D on Mac to
+            Hover an inventory item and press Alt + E on Windows or Control + E on Mac to
             compare asking prices from the official trade site. Filter by item modifiers
             to find similar listings in your league.
           </p>
@@ -289,8 +291,8 @@
             need a <a href="#manual-update">one-time manual upgrade</a>.
           </p>
           <ul class="trust-list" aria-label="Release information">
-            <li>Mac v0.1.25 · signed &amp; notarized</li>
-            <li>Windows v0.1.40 · Windows 11 x64 preview</li>
+            <li>Mac v0.1.26 · signed &amp; notarized</li>
+            <li>Windows v0.1.41 · Windows 11 x64 preview</li>
             <li>Formerly Vaaluation</li>
           </ul>
         </div>
@@ -319,7 +321,7 @@
           </div>
           <p class="shortcut-chip" aria-label="Default shortcuts">
             Hover an item, then press
-            <kbd>Control</kbd><kbd>D</kbd> on Mac or <kbd>Alt</kbd><kbd>D</kbd> on Windows
+            <kbd>Control</kbd><kbd>E</kbd> on Mac or <kbd>Alt</kbd><kbd>E</kbd> on Windows
           </p>
         </div>
       </section>
@@ -437,6 +439,45 @@
               computer, and requests stay inside GGG's rate limits.
             </p>
           </article>
+          <article class="card feature">
+            <span class="icon-tile" aria-hidden="true"
+              ><svg class="card-icon" viewBox="0 0 24 24">
+                <path d="M12 2 3 12l9 10 9-10Z M12 7v10 M8 12h8" /></svg
+            ></span>
+            <h3>Compare Runeshape rewards</h3>
+            <p>
+              See which visible PoE 2 reward stack is worth the most. Compare runes,
+              currency, skill gems and support gems.
+              <a href="./guides/poe2-price-checker/#runeshapes">Set up reward scanning</a
+              >.
+            </p>
+          </article>
+          <article class="card feature">
+            <span class="icon-tile" aria-hidden="true"
+              ><svg class="card-icon" viewBox="0 0 24 24">
+                <path d="m14 3 7 7-3 1-4 4-1 4-8-8 4-1 4-4Z M9 15l-6 6" /></svg
+            ></span>
+            <h3>Pin the overlay</h3>
+            <p>
+              Keep prices on screen while you read or take a screenshot. For longer
+              Runeshape lists, scroll in game and scan again to add rewards without
+              counting overlapping offers twice.
+            </p>
+          </article>
+          <article class="card feature">
+            <span class="icon-tile" aria-hidden="true"
+              ><svg class="card-icon" viewBox="0 0 24 24">
+                <path
+                  d="M18 9a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8Z M10 20q2 3 4 0"
+                /></svg
+            ></span>
+            <h3>Watch for price drops</h3>
+            <p>
+              Set a target in the displayed currency. Choose one-minute or five-minute
+              checks, see the last automatic check time, or open Live Search on the trade
+              site. Trade limits can delay checks.
+            </p>
+          </article>
         </div>
       </section>
 
@@ -458,7 +499,7 @@
             <span class="flow-number">2</span>
             <h3>Press the shortcut</h3>
             <p>
-              <kbd>Control</kbd><kbd>D</kbd> on Mac, <kbd>Alt</kbd><kbd>D</kbd> on Windows
+              <kbd>Control</kbd><kbd>E</kbd> on Mac, <kbd>Alt</kbd><kbd>E</kbd> on Windows
               by default. Both platforms support custom shortcuts in Settings.
             </p>
           </li>
@@ -572,7 +613,7 @@
               </svg>
               <div>
                 <h3>macOS</h3>
-                <p class="version">Version 0.1.25</p>
+                <p class="version">Version 0.1.26</p>
               </div>
             </div>
             <ul class="checks">
@@ -600,7 +641,7 @@
               </svg>
               <div>
                 <h3>Windows</h3>
-                <p class="version">Version 0.1.40 · preview</p>
+                <p class="version">Version 0.1.41 · preview</p>
               </div>
             </div>
             <ul class="checks">
@@ -629,8 +670,8 @@
           <article class="card">
             <h3><a href="./guides/install/">PoE price check for Mac</a></h3>
             <p>
-              Set up the app, grant its one permission, and check your first item. Enable
-              open at login in Settings to have ExileWorth ready when you sign in.
+              Set up the app, enable Accessibility, and check your first item. Enable open
+              at login in Settings to have ExileWorth ready when you sign in.
             </p>
           </article>
           <article class="card">
@@ -657,8 +698,8 @@
             </h3>
             <p>
               Check prices on
-              <a href="./guides/poe2-price-checker/#mac">Mac with Control + D</a> or
-              <a href="./guides/poe2-price-checker/#windows">Windows with Alt + D</a>.
+              <a href="./guides/poe2-price-checker/#mac">Mac with Control + E</a> or
+              <a href="./guides/poe2-price-checker/#windows">Windows with Alt + E</a>.
             </p>
           </article>
           <article class="card">
@@ -698,7 +739,7 @@
             <summary>How do I run a PoE price check?</summary>
             <p>
               With the English Path of Exile 1 or Path of Exile 2 client in front, hover
-              an item and press Alt + D on Windows or Control + D on Mac. Select your
+              an item and press Alt + E on Windows or Control + E on Mac. Select your
               league, compare several asking prices, and adjust the selected modifiers
               before searching again.
             </p>
@@ -708,7 +749,7 @@
             <summary>Does ExileWorth work on Mac and Windows?</summary>
             <p>
               Yes. ExileWorth runs natively on Apple silicon and Intel Macs with macOS 14
-              Sonoma or later. Press <kbd>Control</kbd> + <kbd>D</kbd> over an item to
+              Sonoma or later. Press <kbd>Control</kbd> + <kbd>E</kbd> over an item to
               open the overlay while Path of Exile stays in focus. A preview is available
               for Windows 11 x64. See the
               <a href="./guides/install/">Mac setup guide</a> or the
@@ -771,7 +812,7 @@
               14 or later. The Mac version offers PoE 2 as a preview. The same app also
               supports Path of Exile 1. Select
               <a href="./guides/poe2-price-checker/">PoE 2</a> in Price Check, choose your
-              league and hover an item. Press Alt + D on Windows or Control + D on Mac.
+              league and hover an item. Press Alt + E on Windows or Control + E on Mac.
             </p>
           </details>
         </div>

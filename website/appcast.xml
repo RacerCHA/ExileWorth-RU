@@ -6,15 +6,15 @@
     <description>Signed, notarized updates for ExileWorth on macOS. Sparkle reads this feed; Windows updates come from GitHub releases.</description>
     <language>en</language>
     <item>
-      <title>ExileWorth 0.1.25</title>
-      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.25-macos</link>
-      <pubDate>Tue, 15 Dec 2026 09:46:13 GMT</pubDate>
-      <sparkle:version>25</sparkle:version>
-      <sparkle:shortVersionString>0.1.25</sparkle:shortVersionString>
+      <title>ExileWorth 0.1.26</title>
+      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.26-macos</link>
+      <pubDate>Thu, 17 Dec 2026 09:35:48 GMT</pubDate>
+      <sparkle:version>26</sparkle:version>
+      <sparkle:shortVersionString>0.1.26</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.25-macos</sparkle:fullReleaseNotesLink>
-      <description><![CDATA[<p>ExileWorth can start quietly when you launch Path of Exile or Path of Exile 2 through Steam.</p><ul><li>In Settings → Startup, copy the Steam launch option and paste it into each game's Properties → Launch Options. If you used an earlier option, replace it. Copy it again if you move the app.</li><li>Time by map now scrolls within Home and lists the areas where you spent the most time first.</li><li>The artwork menu matches the app theme, and the Trades shortcut is easier to see.</li><li>Unique item searches match names and bases more accurately and handle modifiers with multiple numbers.</li><li>More Path of Exile 2 currency items display their artwork.</li></ul>]]></description>
-      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.25-macos/ExileWorth-0.1.25-macOS.zip" length="22552213" type="application/octet-stream" sparkle:edSignature="u5adUZDZ6WFHCYvZ3SpDvWHnn6HCxvNOBaGCGNgCTrsPvklQ5iNJ+My0cB04Lyd3mQ1jmsY8KlZUAILjNQkQBQ=="/>
+      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.26-macos</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>Compare PoE 2 Runeshape rewards and keep the results on screen.</p><ul><li>Hover a visible reward and use your price check shortcut. ExileWorth compares stack totals and highlights the best priced offer. Check uncertain names and quantities before choosing.</li><li>Pin the overlay to keep it open. Scroll the game list and scan again to include more rewards. Close the overlay to reset the comparison.</li><li>On Mac, enable Accessibility and Screen &amp; System Audio Recording for ExileWorth in System Settings → Privacy &amp; Security, then reopen the app. Scans run locally.</li><li>On Home, choose Fast for one-minute watchlist checks or Standard for five minutes. Auto-checked shows the last successful automatic check. Rate limits may delay checks.</li><li>Price targets use the currency shown beside the amount. Live Search opens the official trade site, where you can set a maximum price and activate the search.</li><li>The default price check is Control + E on Mac and Alt + E on Windows. Check Settings for your saved shortcut.</li></ul>]]></description>
+      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.26-macos/ExileWorth-0.1.26-macOS.zip" length="25699151" type="application/octet-stream" sparkle:edSignature="oLXA+A0THAcc4gPfVSHNRrvgGbPVBL3+DTEJCd4c1YcOGw3WDfKNViLBI2V8eBQ7X4gh/14G8YYIoxZCJGpKDw=="/>
     </item>
   </channel>
 </rss>

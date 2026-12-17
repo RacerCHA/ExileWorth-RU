@@ -1,6 +1,6 @@
 # ExileWorth
 
-> ExileWorth is a free, open-source in-game item price checker for PoE 1 and PoE 2 on macOS and Windows. It supports the English Path of Exile 1 and Path of Exile 2 clients on both Mac and Windows, with a PoE 1 / PoE 2 switch. Hover an item in game and press Control + D (Mac) or Alt + D (Windows) to compare live asking prices from the official Path of Exile trade site. ExileWorth was formerly called Vaaluation.
+> ExileWorth is a free, open-source in-game item price checker for PoE 1 and PoE 2 on macOS and Windows. It supports the English Path of Exile 1 and Path of Exile 2 clients on both Mac and Windows, with a PoE 1 / PoE 2 switch. Hover an item in game and press Control + E (Mac) or Alt + E (Windows) to compare live asking prices from the official Path of Exile trade site. ExileWorth was formerly called Vaaluation.
 
 ## How does the inventory price checker estimate item value?
 
@@ -17,14 +17,14 @@ Yes. ExileWorth supports Path of Exile 2 (PoE 2) and Path of Exile 1 on Windows 
 
 ## Key facts
 
-- Mac: macOS 14 Sonoma or later, Apple silicon and Intel. Signed with an Apple Developer ID and notarized by Apple. Needs Accessibility permission only (no Screen Recording or Input Monitoring). Path of Exile 1 and Path of Exile 2 (on Mac from 0.1.19, preview), with separate leagues per game; an item copied from the PoE 2 client switches to PoE 2.
+- Mac: macOS 14 Sonoma or later, Apple silicon and Intel. Signed with an Apple Developer ID and notarized by Apple. Accessibility lets ExileWorth copy the hovered item. Optional PoE 2 Runeshape scanning also needs Screen Recording. Path of Exile 1 and Path of Exile 2 (on Mac from 0.1.19, preview), with separate leagues per game; an item copied from the PoE 2 client switches to PoE 2.
 - Pricing: compare equipment by category and stats, identified uniques by name and rolls, and maps and waystones by tier, rarity, corruption and selected modifiers. Supported currency, essences and fragments use Bulk Item Exchange.
-- Windows: Windows 11 x64 (preview), portable ZIP with no installer. Path of Exile 1 and Path of Exile 2, with separate leagues per game. Windows 0.1.40 checks for updates every 15 minutes, includes a Home watchlist, follows the active game and restores a hidden window when ExileWorth is launched again.
+- Windows: Windows 11 x64 (preview), portable ZIP with no installer. Path of Exile 1 and Path of Exile 2, with separate leagues per game. Windows 0.1.41 checks for updates every 15 minutes, includes a Home watchlist, follows the active game and restores a hidden window when ExileWorth is launched again.
 - On Mac and Windows, Home shows your Watchlist, play time and price checks. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select Choose artwork to keep a favourite or Compact to shrink the banner.
 - Features: in-game item price checks with editable modifier filters, Currency Exchange prices with 24-hour, 7-day and 30-day history, and a trade whisper overlay on Mac and Windows.
 - Prices are asking prices from the official trade site, not completed sales. Currency history uses Grinding Gear Games' completed-trade data.
 - Steam launch: In Settings → Startup, copy the launch option and paste it into each game’s Steam Properties → Launch Options. Replace older ExileWorth commands.
-- Updates: the apps tell users about new versions and update themselves. Windows (from 0.1.29) checks GitHub releases, shows a notification and banner, and Update now downloads the ZIP, verifies its SHA-256 checksum and restarts; it rolls back if files cannot be replaced. Mac 0.1.25 checks at launch and every 15 minutes while running by default. Mac (from 0.1.16) uses Sparkle with signed, notarized updates installed in place. Settings → Updates can check now or turn automatic checks off. Older copies need one manual download. Windows and Mac have separate version numbers and release tags.
+- Updates: the apps tell users about new versions and update themselves. Windows (from 0.1.29) checks GitHub releases, shows a notification and banner, and Update now downloads the ZIP, verifies its SHA-256 checksum and restarts; it rolls back if files cannot be replaced. Mac 0.1.26 checks at launch and every 15 minutes while running by default. Mac (from 0.1.16) uses Sparkle with signed, notarized updates installed in place. Settings → Updates can check now or turn automatic checks off. Older copies need one manual download. Windows and Mac have separate version numbers and release tags.
 - Free, open source, no account required. Not affiliated with Grinding Gear Games.
 
 ## Download
@@ -37,20 +37,23 @@ Use these permanent links for the latest stable downloads. Older version numbers
 
 ## Price checks and trade overlays
 
-- [PoE price check for Mac](https://wild-butterfly.github.io/ExileWorth/guides/install/#first-check) — grant Accessibility permission and press Control + D over an item.
+- [PoE price check for Mac](https://wild-butterfly.github.io/ExileWorth/guides/install/#first-check) — grant Accessibility permission and press Control + E over an item.
 - [PoE 2 price check for Mac](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#mac) — the Mac preview detects the PoE 2 client when copying an item.
-- [PoE price checker for Windows](https://wild-butterfly.github.io/ExileWorth/guides/windows/#price-check) — press Alt + D in the English game client on Windows 11 x64.
+- [PoE price checker for Windows](https://wild-butterfly.github.io/ExileWorth/guides/windows/#price-check) — press Alt + E in the English game client on Windows 11 x64.
 - [PoE 2 price checker for Windows](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#windows) — check the league and compare Instant Buyout listings.
 - [PoE and PoE 2 trade overlay](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/) — ExileWorth reads trade whispers from the local game log. Each chat action sends one command.
 
 ## Guides
 
-- [PoE 2 price checker for Mac and Windows](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/): price Path of Exile 2 items with Alt + D (Control + D on Mac), Instant Buyout filtering and automatic new leagues
+- [PoE 2 price checker for Mac and Windows](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/): price Path of Exile 2 items with Alt + E (Control + E on Mac), Instant Buyout filtering and automatic new leagues
 - [PoE price checker for Mac: which one works?](https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/): Path of Exile price checkers that run on macOS, compared for PoE 1 and PoE 2
 - [Install ExileWorth on Mac](https://wild-butterfly.github.io/ExileWorth/guides/install/): download, Accessibility permission and first price check
 - [Install ExileWorth on Windows](https://wild-butterfly.github.io/ExileWorth/guides/windows/): download, setup, and choosing Path of Exile 1 or 2
 - [PoE price checker guide](https://wild-butterfly.github.io/ExileWorth/guides/price-check/): reading results, modifier filters and Currency Exchange prices
 - [Troubleshooting](https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/): shortcuts, permissions and empty searches
+
+- [Runeshape rewards](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes) — compare visible PoE 2 rewards, pin the overlay and scan additional rows.
+- Home watchlists support price alerts in the saved currency, one-minute or five-minute checks and Live Search on the official trade site.
 
 ## Project
 

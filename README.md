@@ -6,7 +6,7 @@
 [![License: MIT](https://img.shields.io/github/license/wild-butterfly/ExileWorth?color=151013)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/wild-butterfly/ExileWorth?style=social)](https://github.com/wild-butterfly/ExileWorth/stargazers)
 
-[**ExileWorth**](https://wild-butterfly.github.io/ExileWorth/) is a free, open-source in-game item price checker for Path of Exile 1 and Path of Exile 2. Hover an item in your inventory and press **Control + D on Mac** or **Alt + D on Windows** to compare asking prices in your league.
+[**ExileWorth**](https://wild-butterfly.github.io/ExileWorth/) is a free, open-source in-game item price checker for Path of Exile 1 and Path of Exile 2. Hover an item in your inventory and press **Control + E (⌃E) on Mac** or **Alt + E on Windows** to compare asking prices in your league.
 
 [Estimate what your gear is worth](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#item-value) by comparing rare items by category and stats or uniques by name and rolls. The trade overlay also lets you reply to buyers in game.
 
@@ -39,21 +39,26 @@ Price checks compare gear by category and selected stats, and identified uniques
 - **Updates itself.** A new version shows up in the app and in game, and installs with one click.
 - **Free and private.** No account, no ads, no paid features. MIT licensed.
 
+## What’s new
+
+- **[PoE 2 Runeshape rewards](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)** — Compare visible rewards by total value. Pin the overlay, scroll in game and scan again to add more rows.
+- **Watchlist alerts** — Choose Fast or Standard checks, see the last automatic check time, and set a target in the displayed currency. Open Live Search for new listings on the trade site.
+
 ## Download
 
 Use the links below for the latest release on each platform.
 
 | Platform                            | Build                                                                                     | Default price check               | Setup                                                                        |
 | ----------------------------------- | ----------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------------------- |
-| macOS 14+ · Apple silicon and Intel | [Download for Mac](https://wild-butterfly.github.io/ExileWorth/download/mac.html)         | <kbd>Control</kbd> + <kbd>D</kbd> | [Mac setup](https://wild-butterfly.github.io/ExileWorth/guides/install/)     |
-| Windows 11 x64 · Preview            | [Download for Windows](https://wild-butterfly.github.io/ExileWorth/download/windows.html) | <kbd>Alt</kbd> + <kbd>D</kbd>     | [Windows setup](https://wild-butterfly.github.io/ExileWorth/guides/windows/) |
+| macOS 14+ · Apple silicon and Intel | [Download for Mac](https://wild-butterfly.github.io/ExileWorth/download/mac.html)         | <kbd>Control</kbd> + <kbd>E</kbd> | [Mac setup](https://wild-butterfly.github.io/ExileWorth/guides/install/)     |
+| Windows 11 x64 · Preview            | [Download for Windows](https://wild-butterfly.github.io/ExileWorth/download/windows.html) | <kbd>Alt</kbd> + <kbd>E</kbd>     | [Windows setup](https://wild-butterfly.github.io/ExileWorth/guides/windows/) |
 
 Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](#how-do-i-update-exileworth)
 
 ## Price check in three steps
 
 1. Open Path of Exile in **Windowed** or **Windowed Fullscreen** mode.
-2. Hover an item and press <kbd>Control</kbd> + <kbd>D</kbd> on Mac or <kbd>Alt</kbd> + <kbd>D</kbd> on Windows.
+2. Hover an item and press <kbd>Control</kbd> + <kbd>E</kbd> on Mac or <kbd>Alt</kbd> + <kbd>E</kbd> on Windows.
 3. Read the typical price and the cheapest listings, then tick modifiers to find closer matches.
 
 [In-game price check shortcuts](https://wild-butterfly.github.io/ExileWorth/guides/price-check/) · [PoE 2 price checker](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) · [Mac price check example](https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/#one-match) · [Trade whisper example](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/#two-buyers) · [Troubleshooting](https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/)
@@ -83,17 +88,19 @@ _The Trades screenshot shows a simulated whisper._
 
 - **Mac:** Unzip the signed and notarized build, move `ExileWorth.app` to **Applications**, and open it. Grant Accessibility when prompted so ExileWorth can copy items and send the trade commands you choose. If the app still shows **Permission needed**, [refresh the permission for the installed copy](https://wild-butterfly.github.io/ExileWorth/guides/install/).
 - **Windows:** Extract the entire ZIP and run `ExileWorth.exe` from the extracted folder. ExileWorth copies the item with <kbd>Ctrl</kbd> + <kbd>C</kbd> to avoid triggering the game's Alt-based tooltip pin.
-- **Both:** Bring Path of Exile to the front, hover an inventory item, and press your price check shortcut. Change the shortcut in **Settings**; the Windows default is **Alt + D**. Existing installations using the previous default migrate once; other custom bindings are kept. Enable **Start with Windows** or **Open at login** to keep ExileWorth ready after sign-in. See the [price check guide](https://wild-butterfly.github.io/ExileWorth/guides/price-check/) for modifier filters and search tips.
+- **Both:** Bring Path of Exile to the front, hover an inventory item, and press your price check shortcut. Change the shortcut in **Settings**; the defaults are **Alt + E on Windows** and **Control + E (⌃E) on Mac**. Saved shortcuts take priority. Enable **Start with Windows** or **Open at login** to keep ExileWorth ready after sign-in. See the [price check guide](https://wild-butterfly.github.io/ExileWorth/guides/price-check/) for modifier filters and search tips.
 
 ## Frequently asked questions
 
 ### Does ExileWorth support Path of Exile 2 on Mac and Windows?
 
-Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.40, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
+Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. The Mac app offers PoE 2 as a preview. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.41, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
 
 **Start with Steam** — In ExileWorth, open **Settings → Startup → Copy Steam launch option**. Paste it into **Steam → Properties → Launch Options** for each game. Replace any previous ExileWorth option and copy it again if you move the app. On Windows, extract the whole ZIP so ExileWorthSteam.exe stays beside ExileWorth.exe.
 
-On Mac and Windows, Home shows your Watchlist, play time and price checks. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.25 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
+On Mac and Windows, Home shows your Watchlist, play time and price checks. Choose **Standard** (5 minutes) or **Fast** (1 minute) for watchlist refreshes. Searches run one at a time, at least 30 seconds apart, and pause for trade limits. **Live Search** opens the matching official trade search in your browser. Sign in and activate live search if needed. Keep the tab open and set a maximum price there to filter cheaper offers. Your app target stays local.
+
+With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.26 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
 
 ### Where do ExileWorth's item prices come from?
 
