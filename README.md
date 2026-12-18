@@ -10,7 +10,7 @@
 
 [Compare gear](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#item-value) by selected modifiers or unique rolls. Filter maps and waystones by tier, rarity and corruption. Reply to buyers from the Trades panel without leaving the game.
 
-- **[PoE 2 Runeshape scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)** compares whole stacks of runes, Expedition Sagas, currency and gems. Pin the overlay and scan after scrolling to include more offers without double counting.
+- **[PoE 2 Runeshape scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)** compares whole stacks of runes, Expedition Sagas, currency and gems. Pin the overlay, then scroll and pause to add more offers automatically. Overlapping offers count once.
 - **[Watchlist price alerts](https://wild-butterfly.github.io/ExileWorth/#watchlist)** track saved trade searches in PoE 1 and PoE 2. Set a buy target for desktop alerts or open Live Search on the official trade site.
 - **[Currency tab and price history](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#currency-history)** show completed Currency Exchange trades in your league. Change the pricing currency, compare 24-hour volume and open 24-hour, 7-day or 30-day charts.
 
@@ -67,9 +67,9 @@ Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](
 
 ## In-game price checker and Runeshape screenshots
 
-| [PoE item price checker](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#filters)                                            | [PoE 2 Runeshape reward scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)                                               |
-| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [![Sapphire Ring modifier filters and Chaos Orb listings](docs/screenshots/price-check-detail.png)](docs/screenshots/price-check-detail.png) | [![Runeshape Combinations ranked by stack value with Rune of Liberation highlighted](apps/macos/src/assets/runeshapes.png)](apps/macos/src/assets/runeshapes.png) |
+| [PoE item price checker](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#filters)                                            | [PoE 2 Runeshape reward scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)                                             |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [![Sapphire Ring modifier filters and Chaos Orb listings](docs/screenshots/price-check-detail.png)](docs/screenshots/price-check-detail.png) | [![Runeshape rewards across five scans with Saqawal’s Rune of the Sky highlighted](apps/macos/src/assets/runeshapes.png)](apps/macos/src/assets/runeshapes.png) |
 
 ## PoE and PoE 2 Watchlist price alerts
 
@@ -108,7 +108,7 @@ _The Trades screenshot shows a simulated whisper._
 
 ### Does ExileWorth support Path of Exile 2 on Mac and Windows?
 
-Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.42, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
+Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.43, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
 
 **Start with Steam** — In ExileWorth, open **Settings → Startup → Copy Steam launch option**. Paste it into **Steam → Properties → Launch Options** for each game. Replace any previous ExileWorth option and copy it again if you move the app. On Windows, extract the whole ZIP so ExileWorthSteam.exe stays beside ExileWorth.exe.
 
@@ -116,7 +116,7 @@ On Mac and Windows, Home shows your Watchlist, play time and price checks. Choos
 
 To open a pinned price check, press **Ctrl + Alt + E** on Windows or **Control + Option + E** on Mac. If Ctrl + Alt + E is already your Windows price check, use **Alt + Shift + E** to pin. Show or hide the last panel with **Ctrl + Shift + Space** on Windows or **Shift + Space** on Mac.
 
-Use **Find character** on Home to choose a character from recent local level-ups for your portrait. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.28 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
+Use **Find character** on Home to choose a character from recent local level-ups for your portrait. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.29 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
 
 ### Where do ExileWorth's item prices come from?
 
@@ -128,7 +128,7 @@ Check the game and league before retrying. For example, a Harlequin Mask belongs
 
 ### How do I update ExileWorth?
 
-You don't need to download it again. With automatic checks enabled, Windows checks on startup, when reopened from the tray and every 15 minutes. Mac checks on its own schedule. Both show an available update in the app and in the in-game panel. Click **Update now** and it installs in place, keeps your settings and restarts.
+You don't need to download it again. With automatic checks enabled, Windows checks on startup, when reopened from the tray and every 15 minutes. Mac checks at launch and every 15 minutes. Both show an available update in the app and in the in-game panel. Click **Update now** and it installs in place, keeps your settings and restarts.
 
 - **Windows (from 0.1.29):** the update is checked against the SHA-256 checksum GitHub publishes. If any file cannot be replaced, ExileWorth puts the old files back and keeps running.
 - **Mac (from 0.1.16):** updates use [Sparkle](https://sparkle-project.org), the standard Mac updater. Every update is notarized by Apple and signed with ExileWorth's update key, and scheduled checks never pop up over the game.

@@ -86,14 +86,14 @@ scanner. Replay the same PoE 2 panel on both platforms with the same league.
   exchange unavailable, keep names visible without inventing a winning offer.
 - Verify corrected names are flagged, unknown quantities stay unranked, and
   reading a partial Orb label twice does not add a Shard.
-- Pin, scroll and rescan to verify overlapping rewards count once and distinct
+- Pin, scroll and pause to verify overlapping rewards count once and distinct
   stack sizes remain separate.
 
 ## Releases and updates
 
-Windows and Mac have separate version lines and tags: `v0.1.42` (Windows,
-asset `ExileWorth-0.1.42-Windows-x64.zip`) and `v0.1.28-macos` (Mac, asset
-`ExileWorth-0.1.28-macOS.zip`). The apps rely on these names to find their own
+Windows and Mac have separate version lines and tags: `v0.1.43` (Windows,
+asset `ExileWorth-0.1.43-Windows-x64.zip`) and `v0.1.29-macos` (Mac, asset
+`ExileWorth-0.1.29-macOS.zip`). The apps rely on these names to find their own
 updates (`packages/updates`), so keep them exactly.
 
 - **Windows** checks the GitHub releases API and installs the release ZIP
