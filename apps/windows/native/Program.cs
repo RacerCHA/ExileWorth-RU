@@ -6,7 +6,7 @@ internal static class Program
 {
     public static string Version => Application.ProductVersion.Split('+')[0];
 
-    /// <summary>Passed by the Steam launch option (Settings → Startup) together with <c>--tray</c>.</summary>
+    /// <summary>Passed by the Steam launch option (Settings → Startup).</summary>
     public const string WithGameArgument = "--with-game";
 
     [System.Runtime.InteropServices.DllImport("user32.dll")]
@@ -35,12 +35,14 @@ internal static class Program
         // Create before taking the lock so a second click during startup is queued.
         using var reveal = new EventWaitHandle(false, EventResetMode.AutoReset, RevealEvent(Environment.ProcessId));
         using var singleInstance = new Mutex(true, "Local\\Vaaluation.Windows", out bool first);
-        // Steam's launch option starts ExileWorth with every Play: when it is already open, step aside
-        // silently instead of showing a dialog in front of the game.
-        if (!first && (args.Contains(WithGameArgument) || args.Contains("--tray"))) return;
-        if (!first && !ReplaceOlderInstance(singleInstance)) return;
+        // Sign-in stays quiet. Steam should reveal the running desktop without
+        // prompting the player to replace another version during game launch.
+        bool steam = args.Contains(WithGameArgument, StringComparer.OrdinalIgnoreCase);
+        bool startHidden = !steam && args.Contains("--tray", StringComparer.OrdinalIgnoreCase);
+        if (!first && startHidden) return;
+        if (!first && !ReplaceOlderInstance(singleInstance, steam)) return;
         ApplicationConfiguration.Initialize();
-        Application.Run(new PriceWindow(reveal));
+        Application.Run(new PriceWindow(reveal, startHidden));
     }
 
     /// <summary>
@@ -48,7 +50,7 @@ internal static class Program
     /// download exited and the tray reopened the old window, so fixes looked
     /// missing. Name both versions and offer to replace the running copy.
     /// </summary>
-    private static bool ReplaceOlderInstance(Mutex singleInstance)
+    private static bool ReplaceOlderInstance(Mutex singleInstance, bool steam)
     {
         using var current = Process.GetCurrentProcess();
         var running = Process.GetProcessesByName(current.ProcessName).Where(process => process.Id != current.Id && process.SessionId == current.SessionId).ToArray();
@@ -66,6 +68,7 @@ internal static class Program
                 }
                 return false;
             }
+            if (steam) return false;
             string? other = running.Select(VersionOf).FirstOrDefault(version => version is not null);
             if (other is null || other == Version)
             {

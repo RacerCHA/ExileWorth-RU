@@ -3,12 +3,15 @@ import {
   TradeLimits,
   CurrencyHistoryClient,
   loadMarketCatalog,
+  MarketCatalog,
+  marketProfile,
 } from '@vaaluation/trade-client';
-import type { FetchLike, MarketCatalog } from '@vaaluation/trade-client';
+import currencies from '../../../windows/src/runeshape-currencies.json';
+import type { FetchLike } from '@vaaluation/trade-client';
 import type { Game } from '@vaaluation/shared-types';
 
 const limits = new TradeLimits();
-export const APP_VERSION = '0.1.28';
+export const APP_VERSION = '0.1.29';
 export const PROJECT_URL = 'https://github.com/wild-butterfly/ExileWorth';
 
 /**
@@ -59,8 +62,7 @@ export function getCurrencyHistoryClient(game: Game = 'poe1'): CurrencyHistoryCl
 const marketCatalogs = new Map<Game | 'rewards', Promise<MarketCatalog>>();
 
 /**
- * Item names (the community RePoE table, GGG-owned game data downloaded at
- * runtime, never bundled) and GGG's catalogue, loaded once per session for
+ * The full RePoE name table and GGG catalogue load once per session for
  * each game: PoE 2 has its own ids, names and trade catalogue.
  */
 export function getMarketCatalog(
@@ -78,6 +80,16 @@ export function getMarketCatalog(
       game,
     ).catch((error: unknown) => {
       marketCatalogs.delete(key);
+      // Keep pricing common stacks from league trades if RePoE is unavailable.
+      // Leave the cache empty so the next refresh retries the full catalogue.
+      if (key === 'rewards')
+        return new MarketCatalog(
+          Object.fromEntries(
+            Object.entries(currencies).map(([id, name]) => [id, { name }]),
+          ),
+          null,
+          marketProfile(game).categories,
+        );
       throw error;
     });
     marketCatalogs.set(key, catalog);

@@ -42,8 +42,8 @@ export function ReleaseCard({
 }) {
   return (
     <View style={s.card}>
-      <Pressable accessibilityLabel="View Runeshape guide" onPress={open}>
-        <Image source={screenshot} resizeMode="cover" style={s.thumb} />
+      <Pressable accessibilityLabel="View Runeshape updates" onPress={open}>
+        <Image source={screenshot} resizeMode="contain" style={s.thumb} />
       </Pressable>
       <View style={s.flex}>
         <Text style={s.kicker}>✧ WHAT’S NEW</Text>
@@ -72,32 +72,29 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
       <Text style={s.kicker}>PATH OF EXILE 2 / MAC</Text>
       <Text style={s.heading}>{notes.title}</Text>
       <Text style={s.body}>{notes.summary}</Text>
+      <Pressable
+        onPress={() => setZoom(!zoom)}
+        accessibilityLabel="Toggle screenshot size"
+      >
+        <Image
+          source={screenshot}
+          resizeMode="contain"
+          style={[s.image, zoom && s.zoom]}
+        />
+        <Text style={s.link}>{zoom ? 'Show smaller image' : 'Enlarge screenshot ↗'}</Text>
+      </Pressable>
+      <Text style={s.body}>{notes.caption}</Text>
       <View style={s.history}>
-        <Text style={s.kicker}>MAC SETUP</Text>
-        <Text style={s.heading}>
-          Price check · {formatCombo(hotkeys.priceCheck)}
-          {'\u3000'} Pin on open · {formatCombo(hotkeys.priceCheckPersistent)}
-        </Text>
-        <Text style={s.body}>
-          The default is Control + E (⌃E). Change either shortcut in Settings → Keyboard
-          Shortcuts.
-        </Text>
-        <Text style={s.body}>
-          Open System Settings → Privacy &amp; Security. Enable the copy you use
-          (ExileWorth or ExileWorth TEST) in both places, then quit and reopen it.
-        </Text>
-        <Text style={s.body}>
-          1. Accessibility (Device Control and Data Access on some Macs) lets ExileWorth
-          copy the hovered item.
-        </Text>
-        <Text style={s.body}>
-          2. Screen &amp; System Audio Recording (formerly Screen Recording) lets it read
-          visible rewards. No audio is needed.
-        </Text>
-        <Text style={s.body}>{notes.display}</Text>
+        <Text style={s.heading}>Other improvements</Text>
+        <Text style={s.body}>• {notes.mac}</Text>
+        {notes.changes.map((change) => (
+          <Text key={change} style={s.body}>
+            • {change}
+          </Text>
+        ))}
       </View>
       <View style={s.history}>
-        <Text style={s.heading}>Scan and pin offers</Text>
+        <Text style={s.heading}>Compare a long list</Text>
         {notes.steps.map((step, i) => (
           <Text key={step} style={s.body}>
             {i + 1}. {step}
@@ -110,24 +107,39 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
         <Text style={s.body}>{notes.partial}</Text>
       </View>
       <View style={s.history}>
-        <Text style={s.heading}>Runeshape improvements</Text>
-        {notes.changes.map((change) => (
-          <Text key={change} style={s.body}>
-            • {change}
+        <Text style={s.kicker}>PREVIOUS UPDATE · POE 1 &amp; POE 2</Text>
+        <Text style={s.heading}>{notes.watchlist.title}</Text>
+        <Text style={s.body}>{notes.watchlist.intro}</Text>
+        {notes.watchlist.steps.map((step, i) => (
+          <Text key={step} style={s.body}>
+            {i + 1}. {step}
           </Text>
         ))}
+        <Text style={s.body}>{notes.watchlist.live}</Text>
       </View>
-      <Pressable
-        onPress={() => setZoom(!zoom)}
-        accessibilityLabel="Toggle screenshot size"
-      >
-        <Image
-          source={screenshot}
-          resizeMode="contain"
-          style={[s.image, zoom && s.zoom]}
-        />
-        <Text style={s.link}>{zoom ? 'Show smaller image' : 'Enlarge screenshot ↗'}</Text>
-      </Pressable>
+      <View style={s.history}>
+        <Text style={s.kicker}>MAC SETTINGS</Text>
+        <Text style={s.heading}>
+          Price check · {formatCombo(hotkeys.priceCheck)}
+          {'\u3000'} Pin on open · {formatCombo(hotkeys.priceCheckPersistent)}
+        </Text>
+        <Text style={s.body}>
+          Change either shortcut in Settings → Keyboard Shortcuts.
+        </Text>
+        <Text style={s.body}>
+          Open System Settings → Privacy &amp; Security. Enable ExileWorth in both places,
+          then quit and reopen the app.
+        </Text>
+        <Text style={s.body}>
+          1. Accessibility (Device Control and Data Access on some Macs) lets ExileWorth
+          copy the hovered item.
+        </Text>
+        <Text style={s.body}>
+          2. Screen &amp; System Audio Recording (formerly Screen Recording) lets it read
+          visible rewards. No audio is needed.
+        </Text>
+        <Text style={s.body}>{notes.display}</Text>
+      </View>
     </ScrollView>
   );
 }
@@ -161,7 +173,7 @@ const s = StyleSheet.create({
   title: { fontSize: 25, fontWeight: '700', color: '#fff' },
   image: {
     width: '100%',
-    aspectRatio: 1702 / 1244,
+    aspectRatio: 1756 / 1234,
     maxHeight: 300,
     backgroundColor: '#191516',
     borderRadius: 10,

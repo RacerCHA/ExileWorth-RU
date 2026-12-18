@@ -1,19 +1,31 @@
 {
-  "id": "runeshapes-1",
-  "title": "Compare Runeshape rewards",
-  "summary": "Compare visible PoE 2 rewards by total value. Pin the overlay to keep the best offer in view as you scan more rows.",
+  "id": "runeshapes-scroll-2",
+  "title": "Runeshape prices update as you scroll",
+  "summary": "Pin the PoE 2 price overlay, then scroll and pause to compare new rewards without pressing the shortcut again.",
+  "caption": "In this example, Saqawal’s Rune of the Sky leads at 15.41 ex. Best Seen highlights the highest total among the rewards priced so far.",
   "steps": [
-    "Select PoE 2 and your league. Open Runeshape Combinations in the English client. With the game in front, hover a visible reward and press your price check shortcut.",
-    "When the game copies no item, ExileWorth reads the visible list locally. Keep the text uncovered and wait for pricing to finish.",
-    "Click the pin icon to keep the overlay open for reading or screenshots. For a longer list, scroll in the game and press the shortcut again. Overlapping offers count once.",
-    "Click the pin again to restore normal dismissal. Close the overlay with × to clear the comparison before scanning a new list."
+    "Select PoE 2 and your league. Open Runeshape Combinations in the English client. Hover over a reward, use your price check shortcut, then click the pin.",
+    "Scroll the reward list in the game, then pause briefly. ExileWorth reads the visible rows and keeps earlier offers. Overlapping offers count once.",
+    "Close the overlay to clear the comparison before starting a new list."
   ],
-  "pricing": "Gold marks the highest total among priced offers so far. Stack totals include quantity. Exchange estimates use 24 hours of trades in Exalted Orbs. Skill and support gems use asking prices. “Any level” is an estimate.",
-  "display": "Keep your current display mode if the overlay and rewards are visible. If Fullscreen hides the overlay or the scan comes back blank, try Windowed Fullscreen or Windowed.",
-  "partial": "A partial scan can miss a better offer. Check names, levels and quantities, move anything covering the list and scan again. Unverified or unpriced offers stay out of the ranking. Undiscovered rewards have no visible name. You can also enter rewards under Currency → Runeshapes.",
+  "pricing": "ExileWorth compares stack totals, including quantity. Exchange estimates use the last 24 hours of trades in Exalted Orbs. Gem prices come from trade listings. An “any level” price may differ from the price at your gem’s level.",
+  "display": "If Fullscreen hides the overlay or returns a blank scan, try Windowed Fullscreen or Windowed.",
+  "partial": "A partial scan can miss a higher offer. Check names, levels and quantities. Uncover any hidden rows and scroll back to retry, or enter rewards under Currency → Runeshapes.",
   "changes": [
-    "Runeshape scans now recheck faint rows and better distinguish rune tiers, stack sizes, gem names and levels.",
-    "Follow pricing progress as offers load. A partial scan highlights the best priced offer seen so far.",
-    "Pin the overlay to read results or take a screenshot without keeping your cursor over it."
-  ]
+    "Improved recognition of 1× and 2× stacks on faint or partially obscured rows. Unconfirmed quantities stay out of the ranking.",
+    "Fixed cases where repeated scans at different brightness levels could show conflicting quantities for the same reward.",
+    "Fixed an issue that could leave the ExileWorth window hidden when launching PoE or PoE 2 through a configured Steam shortcut."
+  ],
+  "mac": "Faster scans of mixed rewards on Mac. ExileWorth reuses results for unchanged rows and asks Apple Vision to recheck incomplete currency lists.",
+  "windows": "Faster full scans on low-memory PCs. The portable ZIP includes native Tesseract and a fallback reader for uncertain results. No extra installation or download is required.",
+  "watchlist": {
+    "title": "Watchlist price alerts",
+    "intro": "Track a trade search in PoE or PoE 2 and get a desktop alert when a listing meets your target.",
+    "steps": [
+      "Select your game and league. In Home → Watchlist, choose + Add item and paste the full trade search URL with filters. You can also choose Watch item after a desktop price check.",
+      "Choose Check price if prompted. Enter your maximum price in the currency shown and select Save. A target of 348 Divine Orbs includes listings at 348 or less in that currency.",
+      "Allow notifications and keep ExileWorth running. Choose Standard (5 minutes) or Fast (1 minute). Searches run one at a time, at least 30 seconds apart. Trade limits can delay checks."
+    ],
+    "live": "For new listings between checks, open Live Search. Sign in on the trade site, set your maximum price there, activate the search and keep the tab open. Your Watchlist target stays in ExileWorth."
+  }
 }

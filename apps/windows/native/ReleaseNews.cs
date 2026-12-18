@@ -4,7 +4,8 @@ namespace ExileWorth.Windows;
 
 internal sealed class ReleaseNews : Panel
 {
-    private record Notes(string Id, string Title, string Summary, string[] Steps, string Pricing, string Partial, string Display, string[] Changes);
+    private record WatchGuide(string Title, string Intro, string[] Steps, string Live);
+    private record Notes(string Id, string Title, string Summary, string[] Steps, string Pricing, string Partial, string Display, string[] Changes, string Caption, string Windows, WatchGuide Watchlist);
     private static Stream Resource(string name) =>
         typeof(ReleaseNews).Assembly.GetManifestResourceStream("Release." + name)
         ?? throw new InvalidDataException(name);
@@ -96,19 +97,21 @@ internal sealed class ReleaseNews : Panel
         image.Click += Zoom;
         enlarge.Click += Zoom;
         Label Line(string text) => Ui.Label(text, WindowTheme.Sans(10), WindowTheme.Body, true);
-        content.Add(Ui.Section(notes.Title, notes.Summary, binding,
+        content.Add(Ui.Section(notes.Title, notes.Summary, image,
+            Ui.Label(notes.Caption, WindowTheme.Sans(9), WindowTheme.Secondary, true), enlarge));
+        content.Add(Ui.Section("Other improvements", null,
+            notes.Changes.Prepend(notes.Windows).Select(change => Line("•  " + change)).ToArray()));
+        content.Add(Ui.Section("Compare a long list", null,
+            notes.Steps.Select((step,i) => Line($"{i+1}.  {step}")).ToArray()));
+        content.Add(Ui.Section("Reading the results", null, Line(notes.Pricing), Line(notes.Partial)));
+        var watch = notes.Watchlist;
+        content.Add(Ui.Section(watch.Title, watch.Intro,
+            [Ui.Eyebrow("Previous update · PoE 1 & PoE 2"),
+             .. watch.Steps.Select((step, i) => Line($"{i+1}.  {step}")), Line(watch.Live)]));
+        content.Add(Ui.Section("Windows settings", null, binding,
             Line("Pin on open with Ctrl + Alt + E (Alt + Shift + E if your check uses Ctrl + Alt + E). Show or hide with Ctrl + Shift + Space."),
             Line($"Change it under Settings → Price-check shortcut. Choose Reset to default to use {Shortcut.Default}."),
             Line(notes.Display)));
-        content.Add(Ui.Section("Scan and pin offers", null,
-            notes.Steps.Select((step,i) => Line($"{i+1}.  {step}")).ToArray()));
-        content.Add(Ui.Section("Reading the results", null, Line(notes.Pricing), Line(notes.Partial)));
-        content.Add(Ui.Section("Runeshape improvements", null,
-            notes.Changes
-                .Select(change => Line("•  " + change)).ToArray()));
-        content.Add(Ui.Section("Runeshape example", null, image, enlarge,
-            Ui.Label("Earlier Windows scan. The updated reader also found the level 17 Flux and three Regal Orbs in this example.",
-                WindowTheme.Sans(9), WindowTheme.Secondary,true)));
         Controls.Add(content);
     }
 

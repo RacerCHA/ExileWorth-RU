@@ -6,7 +6,7 @@ using System.Text.Json;
 
 namespace ExileWorth.Windows;
 
-internal static class RuneshapeReader
+internal sealed class RuneshapeReader : IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
     private struct Bounds { public int Left, Top, Right, Bottom; }
@@ -15,7 +15,7 @@ internal static class RuneshapeReader
     private static extern bool GetWindowRect(nint window, out Bounds bounds);
 
     // One local crop after a failed game copy. Only this foreground game's visible bounds.
-    public static async Task<string[]> ReadAsync(nint game)
+    public async Task<string[]> ReadAsync(nint game, Action<string[]> preview)
     {
         if (GameHotkey.ForegroundGame() != game || !GetWindowRect(game, out var b)) return [];
         var cursor = Cursor.Position;
@@ -26,6 +26,51 @@ internal static class RuneshapeReader
         int width = Math.Min(2100, bounds.Width), height = Math.Min(2100, bounds.Height);
         var area = new Rectangle(Math.Clamp(cursor.X - width / 2, bounds.Left, bounds.Right - width),
             Math.Clamp(cursor.Y - height / 2, bounds.Top, bounds.Bottom - height), width, height);
+        var pixels = Capture(game, area);
+        if (pixels.Length == 0) return [];
+
+        // PriceWindow serializes captures on the UI thread. Keep the model warm
+        // between scans, but never reuse a pipe after a failed or timed-out frame.
+        reader ??= Start();
+        var process = reader;
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(22));
+        try
+        {
+            var header = new byte[8];
+            BitConverter.TryWriteBytes(header.AsSpan(), area.Width);
+            BitConverter.TryWriteBytes(header.AsSpan(4), area.Height);
+            var stream = process.StandardInput.BaseStream;
+            await stream.WriteAsync(header, limit.Token);
+            await stream.WriteAsync(pixels, limit.Token);
+            await stream.FlushAsync(limit.Token);
+            while (true)
+            {
+                var line = await process.StandardOutput.ReadLineAsync(limit.Token)
+                    ?? throw new IOException("Runeshape reader stopped. Retry the scan.");
+                if (line.StartsWith('[')) return JsonSerializer.Deserialize<string[]>(line) ?? [];
+                using var message = JsonDocument.Parse(line);
+                if (message.RootElement.TryGetProperty("ocr", out var boxes))
+                {
+                    var labels = await windowsOcr.ReadAsync(pixels, area.Width, boxes.Deserialize<int[][]>() ?? []);
+                    var reply = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(labels) + "\n");
+                    await stream.WriteAsync(reply, limit.Token);
+                    await stream.FlushAsync(limit.Token);
+                    continue;
+                }
+                preview(message.RootElement.GetProperty("preview").Deserialize<string[]>() ?? []);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            Dispose();
+            throw new TimeoutException("Runeshape reading timed out. Hover the reward and retry.");
+        }
+        catch { Dispose(); throw; }
+    }
+
+    // Release the four-channel screenshot before either OCR engine runs.
+    private static byte[] Capture(nint game, Rectangle area)
+    {
         using var image = new Bitmap(area.Width, area.Height, PixelFormat.Format32bppArgb);
         using (var g = Graphics.FromImage(image))
         {
@@ -45,7 +90,14 @@ internal static class RuneshapeReader
             }
         }
         finally { image.UnlockBits(bits); }
+        return pixels;
+    }
 
+    private readonly WindowsRewardOcr windowsOcr = new();
+    private Process? reader;
+
+    private static Process Start()
+    {
         var info = new ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "node.exe"))
         {
             CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true,
@@ -54,20 +106,16 @@ internal static class RuneshapeReader
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("NODE_PATH");
         info.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "runeshapes.cjs"));
-        info.ArgumentList.Add(area.Width.ToString());
-        info.ArgumentList.Add(area.Height.ToString());
-        using var reader = Process.Start(info) ?? throw new IOException("Cannot start the Runeshape reader.");
-        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(22));
-        try
-        {
-            await reader.StandardInput.BaseStream.WriteAsync(pixels, limit.Token);
-            reader.StandardInput.Close();
-            string result = await reader.StandardOutput.ReadToEndAsync(limit.Token);
-            await reader.WaitForExitAsync(limit.Token);
-            if (reader.ExitCode != 0) throw new IOException("Runeshape reader failed. Check that the full archive was extracted.");
-            return JsonSerializer.Deserialize<string[]>(result) ?? [];
-        }
-        catch (OperationCanceledException) { throw new TimeoutException("Runeshape reading timed out. Hover the reward and retry."); }
-        finally { if (!reader.HasExited) reader.Kill(); }
+        info.ArgumentList.Add("--stream");
+        info.ArgumentList.Add("--windows-ocr");
+        return Process.Start(info) ?? throw new IOException("Cannot start the Runeshape reader.");
+    }
+
+    public void Dispose()
+    {
+        if (reader == null) return;
+        try { if (!reader.HasExited) reader.Kill(); }
+        catch (InvalidOperationException) { }
+        finally { reader.Dispose(); reader = null; }
     }
 }

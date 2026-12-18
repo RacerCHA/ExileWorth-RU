@@ -5,6 +5,20 @@ clients on Windows 11 x64. Each game keeps its own trade league, and PoE 2 price
 Exalted Orbs. It includes its runtimes. Extract the entire ZIP into a folder and run
 `ExileWorth.exe` from that folder. The Windows app is unsigned, so Microsoft Defender SmartScreen may show a warning.
 
+Runeshape recognition runs offline. Keep `RewardOCR.exe` alongside the app.
+It uses the English model already bundled in `runeshapes.cjs` and exits after
+each full panel. No extra installation, language download or NPU is required.
+Uncertain panels use the original multi-pass reader.
+
+For long Runeshape lists, start at the top. Press **Ctrl + Alt + E** to open
+a pinned check (or pin a regular check). Scroll the **game list**, pausing
+on each new page until the comparison updates. Keep one or two rows in view
+between pages. Scrolling inside the overlay only scrolls the results.
+The count covers detected offers so far. Identical offers are listed once,
+and different stack sizes stay separate. If a page is missed, press the
+shortcut again with the list visible. Close the overlay before starting
+a different list. Comparisons expire after five minutes without a new scan.
+
 1. Use Windowed or Windowed Fullscreen in Path of Exile.
 2. With the game in front, hover an inventory item and press **Alt + E**.
    ExileWorth sends **Ctrl + C** once. Enable **Settings → Item copy → Use advanced item copy** for extra modifier details. Advanced copy uses Alt and may pin the game’s tooltip. It leaves that text on the Windows clipboard.
@@ -53,7 +67,11 @@ Trade history is currently a macOS feature.
 
 ## Build from source
 
-On Windows or macOS, install Node.js 22 and the .NET 10 SDK. From the repository
+Install Node.js 22, the .NET 10 SDK and CMake 3.25 or newer. Windows
+builds use Visual Studio with Desktop development with C++. On macOS,
+put Ninja and LLVM-MinGW (x86_64-w64-mingw32-clang) on PATH.
+The build downloads checksum-pinned Tesseract and Leptonica sources
+and compiles a standalone x64 helper. From the repository
 root, run `npm ci`, then `npm run package:windows`. The ZIP is written to
 `dist/ExileWorth-Windows-x64.zip`. Publishing on macOS can compile the Windows
 executable; the tray, clipboard, and game shortcut must be tested on Windows.

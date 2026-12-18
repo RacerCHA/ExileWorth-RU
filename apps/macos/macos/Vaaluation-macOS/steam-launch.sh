@@ -11,10 +11,10 @@ case "$game" in
 esac
 [ -x "$game" ] || exit 66
 
-# This script lives inside the copy that generated the option. An existing
-# instance already handles both games. Never block Play on an overlay failure.
+# Launch Services reopens an existing window or starts the installed copy.
+# An unavailable desktop must not prevent Steam from starting the game.
 app=${0%/Contents/Resources/steam-launch.sh}
-if [ -d "$app/Contents/MacOS" ] && ! /usr/bin/pgrep -x -u "$(/usr/bin/id -u)" ExileWorth >/dev/null; then
-  /usr/bin/open -g "$app" --args --with-game || :
+if [ -d "$app/Contents/MacOS" ]; then
+  /usr/bin/open "$app" || :
 fi
 exec "$game" "$@"

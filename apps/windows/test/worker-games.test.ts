@@ -70,8 +70,11 @@ beforeAll(async () => {
 
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-async function ask(request: object): Promise<{ result: unknown; urls: string[] }> {
-  const child = spawn(process.execPath, ['--import', stub, worker], {
+async function ask(
+  request: object,
+  fixture = stub,
+): Promise<{ result: unknown; urls: string[] }> {
+  const child = spawn(process.execPath, ['--import', fixture, worker], {
     stdio: ['pipe', 'pipe', 'pipe'],
   });
   let out = '';
@@ -107,6 +110,28 @@ describe('Windows worker keeps each game apart', () => {
           url.includes('/poe2/base_items') || url.includes('/currency-exchange/poe2/'),
       ),
     ).toBe(true);
+  });
+
+  it('uses league trades for currency stacks when the name service is down', async () => {
+    const fallback = join(folder, 'no-names.mjs');
+    writeFileSync(
+      fallback,
+      STUB.replace(
+        'seen.push(url);',
+        "seen.push(url); if (url.includes('base_items')) throw new Error('offline');",
+      ).replaceAll(DIVINE, 'Metadata/Items/Currency/CurrencyWeaponQuality'),
+    );
+    const { result } = await ask(
+      {
+        action: 'rewardMarket',
+        game: 'poe2',
+        preferred: 'Conquerors of Wraeclast',
+      },
+      fallback,
+    );
+    expect(result).toMatchObject({
+      rows: [{ name: "Blacksmith's Whetstone", chaos: 300 }],
+    });
   });
 
   it('prices the Urn Trap even if the character cannot equip it', async () => {

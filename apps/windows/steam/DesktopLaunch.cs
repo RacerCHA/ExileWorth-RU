@@ -2,22 +2,16 @@ using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 
 // Steam follows descendants even when the launcher disposes its Process handle.
-// Ask the existing interactive desktop's automation object to create the tray
+// Ask the existing interactive desktop's automation object to start the desktop
 // process. A local Shell.Application or Process.Start would lose that boundary.
 // https://devblogs.microsoft.com/oldnewthing/20131118-00/?p=2643
 [SupportedOSPlatform("windows")]
 internal static class DesktopLaunch
 {
-    internal static void StartTray()
+    internal static void OpenDesktop()
     {
         try
         {
-            if (Mutex.TryOpenExisting(@"Local\Vaaluation.Windows", out var running))
-            {
-                running.Dispose();
-                return;
-            }
-
             string directory = AppContext.BaseDirectory;
             string app = Path.Combine(directory, "ExileWorth.exe");
             if (!File.Exists(app)) return;
@@ -35,7 +29,7 @@ internal static class DesktopLaunch
             var dispatch = new Guid("00020400-0000-0000-C000-000000000046");
             const uint background = 0;
             dynamic folder = view.GetItemObject(background, ref dispatch);
-            folder.Application.ShellExecute(app, "--tray --with-game", directory, "open", 1);
+            folder.Application.ShellExecute(app, "--with-game", directory, "open", 1);
         }
         catch (Exception error)
         {

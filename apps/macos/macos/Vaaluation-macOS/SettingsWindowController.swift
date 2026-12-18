@@ -106,6 +106,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
   func show(route: String) {
     showWindow(nil)
+    if window?.isMiniaturized == true { window?.deminiaturize(nil) }
     window?.makeKeyAndOrderFront(nil)
     // orderFrontRegardless still raises the window when our menu-bar app is
     // not the active application, which is the normal case while playing.

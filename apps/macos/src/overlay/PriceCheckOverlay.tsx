@@ -43,14 +43,14 @@ import {
   useTheme,
 } from '@vaaluation/ui';
 import type { Theme } from '@vaaluation/ui';
-import { scanPrices, type Panel } from '../state/runeshapePanel';
+import { rewardRates, scanPrices, type Panel } from '../state/runeshapePanel';
 import { loadMarket, marketProfile } from '@vaaluation/trade-client';
 import {
   getTradeClient,
   getCurrencyHistoryClient,
   getMarketCatalog,
 } from '../services/trade';
-import { onItemCopied, type ItemCopiedPayload } from '../native/VLEvents';
+import { onHotkey, onItemCopied, type ItemCopiedPayload } from '../native/VLEvents';
 import { useTradeCooldown } from '../hooks/useTradeCooldown';
 import { PriceModifiers, PriceFilterActions } from '../components/PriceModifiers';
 import { ExchangePriceCard } from '../components/ExchangePriceCard';
@@ -156,6 +156,49 @@ export function PriceCheckOverlay({
     league: string;
     panel: Panel;
   } | null>(null);
+  const rates = useMemo(
+    () =>
+      rewardRates(async () => {
+        const empty = { rates: [], partial: true };
+        if (game !== 'poe2' || !league) return empty;
+        const catalog = await getMarketCatalog('poe2', 'rewards');
+        const deadline = Date.now() + 35000;
+        const snapshot = await loadMarket(
+          getCurrencyHistoryClient('poe2'),
+          catalog,
+          league,
+          '24h',
+          () => Date.now() >= deadline,
+        );
+        if (
+          snapshot.game !== 'poe2' ||
+          snapshot.league !== league ||
+          !snapshot.rows.length
+        )
+          return empty;
+        return {
+          partial: snapshot.failedHours > 0,
+          rates: [
+            ...snapshot.rows.map((row) => ({ name: row.item.name, rate: row.chaos })),
+            { name: marketProfile('poe2').baseName, rate: 1 },
+          ],
+        };
+      }),
+    [game, league],
+  );
+  useEffect(() => {
+    if (game !== 'poe2' || !league) return;
+    const timer = setTimeout(() => {
+      void rates();
+    }, 1500);
+    const unsubscribe = onHotkey((action) => {
+      if (action === 'priceCheck' || action === 'priceCheckPersistent') void rates();
+    });
+    return () => {
+      clearTimeout(timer);
+      unsubscribe();
+    };
+  }, [game, league, rates]);
   const readingRewards = game === 'poe2' && rewards.length > 0;
   useEffect(() => {
     if (!readingRewards || !league) return;
@@ -164,30 +207,14 @@ export function PriceCheckOverlay({
       rewards,
       league,
       getTradeClient('poe2'),
-      async () => {
-        const catalog = await getMarketCatalog('poe2', 'rewards');
-        if (cancelled) return [];
-        const deadline = Date.now() + 35000;
-        const snapshot = await loadMarket(
-          getCurrencyHistoryClient('poe2'),
-          catalog,
-          league,
-          '24h',
-          () => cancelled || Date.now() >= deadline,
-        );
-        if (snapshot.game !== 'poe2' || snapshot.league !== league) return [];
-        return [
-          ...snapshot.rows.map((row) => ({ name: row.item.name, rate: row.chaos })),
-          { name: marketProfile('poe2').baseName, rate: 1 },
-        ];
-      },
+      rates,
       (panel) => setEstimate({ input: rewards, league, panel }),
       () => cancelled,
     );
     return () => {
       cancelled = true;
     };
-  }, [league, readingRewards, rewards]);
+  }, [league, readingRewards, rewards, rates]);
   const [item, setItem] = useState<ParsedItem | null>(null);
   /**
    * The client the item was copied from. A copy from the other game switches
@@ -482,7 +509,8 @@ export function PriceCheckOverlay({
     readingRewards &&
     estimate?.input === rewards &&
     estimate.league === league &&
-    estimate.panel.complete
+    estimate.panel.complete &&
+    !estimate.panel.missingCount
       ? estimate.panel.rows[0]
       : undefined;
   const gemUrl =
@@ -562,11 +590,12 @@ export function PriceCheckOverlay({
                 <Text style={styles.itemMeta}>{estimate.panel.summary}</Text>
                 <Text style={styles.itemMeta}>{league} · Trade asks & 24h exchange</Text>
                 <Text style={styles.itemMeta}>
-                  Pin, scroll the game list and scan again to add offers. Close to reset.
+                  Pin, then scroll the game list and pause to add offers. Close to reset.
                 </Text>
                 {estimate.panel.rows.map((row, index) => {
                   const best =
                     estimate.panel.complete &&
+                    !estimate.panel.missingCount &&
                     row.total !== null &&
                     row.total === estimate.panel.rows[0]?.total;
                   return (

@@ -7,6 +7,34 @@ struct RewardPages {
   private var expires: TimeInterval = 0
   private(set) var scans = 0
 
+  private static func key(_ row: String) -> String {
+    row.lowercased().replacingOccurrences(of: "’", with: "'").replacingOccurrences(of: "×", with: "x")
+      .replacingOccurrences(of: #"^[il]x\s"#, with: "1x ", options: .regularExpression)
+  }
+
+  // Vision can return a column of labels without a visible-row hint.
+  private static func isList(_ page: [String]) -> Bool {
+    let labels = page.filter { !$0.hasPrefix("#") && !$0.isEmpty }
+    return labels.count >= 3 || (labels.count >= 2 && page.contains {
+      $0.hasPrefix("#visible=") && (Int($0.dropFirst(9)) ?? 0) >= 3
+    })
+  }
+
+  var hasList: Bool { Self.isList(saved) }
+
+  func canContinue(league: String?, process: Int32,
+                   now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> Bool {
+    self.league == league && self.process == process && now < expires && hasList
+  }
+
+  mutating func appendScroll(_ page: [String], league: String?, process: Int32,
+                             now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> [String]? {
+    guard canContinue(league: league, process: process, now: now), Self.isList(page) else { return nil }
+    let known = Set(saved.map(Self.key))
+    guard page.contains(where: { !$0.hasPrefix("#") && !$0.isEmpty && !known.contains(Self.key($0)) }) else { return nil }
+    return add(page, pinned: true, league: league, process: process, now: now)
+  }
+
   mutating func add(_ page: [String], pinned: Bool, league: String?, process: Int32,
                     now: TimeInterval = ProcessInfo.processInfo.systemUptime) -> [String] {
     if !pinned || league != self.league || process != self.process || now >= expires {
@@ -23,7 +51,7 @@ struct RewardPages {
     let all = saved + page
     let visible = all.filter { $0.hasPrefix("#visible=") }.compactMap { Int($0.dropFirst(9)) }.max() ?? 0
     var seen = Set<String>()
-    saved = ["#visible=\(visible)"] + all.filter { !$0.hasPrefix("#visible=") && seen.insert($0).inserted }
+    saved = ["#visible=\(visible)"] + all.filter { !$0.hasPrefix("#visible=") && seen.insert(Self.key($0)).inserted }
     return scans > 1 ? ["#scans=\(scans)"] + saved : saved
   }
 }
@@ -136,7 +164,9 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
       guard awayFromGame else { return }
       awayFromGame = false
       panel.orderFrontRegardless()
+      syncRewardScrolling()
     } else if panel.isVisible {
+      stopRewardScrolling()
       if isPinned {
         awayFromGame = true
         panel.orderOut(nil)
@@ -156,7 +186,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     guard let panel = window as? OverlayPanel else { return }
     defer { onVisibilityChange?() }
     isPinned = pinned
-    position(for: anchor)
+    position(for: anchor, opening: true)
     installMonitors()
     VLEventsModule.emitOverlayState(visible: true, pinned: pinned)
     // A trade request that arrives while another app is in front waits for
@@ -167,12 +197,76 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     }
     awayFromGame = false
     panel.orderFrontRegardless()
+    syncRewardScrolling()
     panel.makeKey()
   }
 
   var rewardPages = RewardPages()
 
+  private var scrollMonitor: Any?
+  private var scrollDelay: Task<Void, Never>?
+  private var scrollRevision = 0
+  private var readingScroll = false
+  private var scrollReady = false
+
+  func stopRewardScrolling() {
+    if let scrollMonitor { NSEvent.removeMonitor(scrollMonitor) }
+    scrollMonitor = nil
+    scrollRevision &+= 1
+    scrollDelay?.cancel()
+    scrollDelay = nil
+    scrollReady = false
+  }
+
+  private func syncRewardScrolling() {
+    stopRewardScrolling()
+    guard isPinned, anchor == .cursor, rewardPages.hasList, !awayFromGame else { return }
+    // Observe wheel and trackpad motion delivered to the game. Never send input.
+    scrollMonitor = NSEvent.addGlobalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+      guard let self, event.scrollingDeltaY != 0, self.scrollGame() != nil else { return }
+      self.scrollReady = false
+      self.scrollDelay?.cancel()
+      self.scrollDelay = Task { @MainActor [weak self] in
+        do { try await Task.sleep(nanoseconds: 420_000_000) } catch { return }
+        guard !Task.isCancelled else { return }
+        self?.scrollReady = true
+        self?.readNextPage()
+      }
+    }
+  }
+
+  private func scrollGame() -> NSRunningApplication? {
+    guard isPinned, anchor == .cursor, !awayFromGame, let panel = window, panel.isVisible,
+          !panel.frame.contains(NSEvent.mouseLocation),
+          let app = NSWorkspace.shared.frontmostApplication, GameLocator.isGame(app),
+          GameLocator.game(of: app) == "poe2", SettingsStore.shared.game == "poe2",
+          rewardPages.canContinue(league: SettingsStore.shared.tradeLeague, process: app.processIdentifier)
+    else { return nil }
+    return app
+  }
+
+  private func readNextPage() {
+    // A pause during Vision queues just the latest page behind the current read.
+    guard scrollReady, !readingScroll else { return }
+    scrollReady = false
+    guard let app = scrollGame() else { return }
+    readingScroll = true
+    let revision = scrollRevision
+    Task { @MainActor in
+      defer {
+        readingScroll = false
+        readNextPage()
+      }
+      let (page, _) = await RuneshapeCapture.read(app)
+      guard revision == scrollRevision, scrollGame()?.processIdentifier == app.processIdentifier,
+            let combined = rewardPages.appendScroll(page, league: SettingsStore.shared.tradeLeague,
+                                                    process: app.processIdentifier) else { return }
+      VLEventsModule.emitItemCopied(text: "", persistent: true, game: "poe2", switched: false, rewards: combined)
+    }
+  }
+
   func hide(forCapture: Bool = false) {
+    stopRewardScrolling()
     if !forCapture { rewardPages = RewardPages() }
     isPinned = false
     let wasAway = awayFromGame
@@ -195,6 +289,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
   func setPinned(_ pinned: Bool) {
     if !pinned { rewardPages = RewardPages() }
     isPinned = pinned
+    syncRewardScrolling()
     VLEventsModule.emitOverlayState(visible: isVisible, pinned: pinned)
   }
 
@@ -227,8 +322,9 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     panel.setFrameOrigin(origin)
   }
 
-  func position(for anchor: Anchor) {
+  func position(for anchor: Anchor, opening: Bool = false) {
     self.anchor = anchor
+    if !opening { syncRewardScrolling() }
     guard let panel = window else { return }
     switch anchor {
     case .cursor: positionNearCursor(panel)
@@ -302,6 +398,7 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
   }
 
   deinit {
+    stopRewardScrolling()
     removeMonitors()
     if let appSwitchObserver {
       NSWorkspace.shared.notificationCenter.removeObserver(appSwitchObserver)

@@ -1,4 +1,10 @@
-// Short-lived, offline reader. Input is one green channel byte per pixel, via stdin.
+// Offline reader. Each frame contains width and height (uint32 LE), then one byte per pixel.
+const { Buffer } = require('node:buffer');
+const { createHash } = require('node:crypto');
+const { consumePasses, startPasses, thresholds } = require('./runeshape-passes.cjs');
+const { workerData, parentPort } = require('node:worker_threads');
+const { confirmFullPanel } = require('./runeshape-native.cjs');
+const strips = new Map();
 // The model and WASM are embedded in the shipped script. No network or image files.
 const { readFileSync } = require('node:fs');
 const { gunzipSync } = require('node:zlib');
@@ -6,6 +12,21 @@ const create = require('tesseract.js-core/tesseract-core-simd-lstm.wasm.js');
 const english = require('@tesseract.js-data/eng/4.0.0_best_int/eng.traineddata.gz');
 
 const { supports, skills } = require('./runeshape-gems.json');
+
+const {
+  currencyStack,
+  hasStackPrefix,
+  missingRune,
+  needsCurrencyRetry,
+  needsSagaRetry,
+  mergeStackReads,
+  thaneStack,
+  findRows,
+  panelReading,
+  completeBands,
+  nativeCandidates,
+  nativeMatches,
+} = require('./runeshape-rows.cjs');
 
 // Merge complete catalog names across passes. A hidden level is never borrowed
 // from another row. Tooltip levels apply only to their exact title.
@@ -96,78 +117,6 @@ function readPanel(list, titles, candidates, heading) {
   return [...rows, ...candidates].slice(0, 96);
 }
 
-// Find runs of pale parchment separated by darker horizontal gutters.
-// Sample vertical strips to avoid icons, tooltips and perspective skew.
-function bands(w, h, pixels, brightLimit = 213, rowLimit = 202) {
-  let best = [],
-    score = 0;
-  const half = Math.max(12, Math.round(Math.min(w, h) / 32));
-  for (let x = half; x < w - half; x += half) {
-    const runs = [];
-    let top = -1;
-    for (let y = 0; y <= h; y++) {
-      let n = 0;
-      for (let i = x - half; i < x + half; i += 2) if (pixels[y * w + i] >= rowLimit) n++;
-      if (n >= half * 0.56) {
-        if (top < 0) top = y;
-        continue;
-      }
-      if (top >= 0) {
-        const last = runs.at(-1);
-        if (last && top - last.end <= 3) last.end = y;
-        else runs.push({ top, end: y });
-        top = -1;
-      }
-    }
-    for (const size of new Set(runs.map((r) => r.end - r.top))) {
-      if (size < 14 || size > h * 0.13) continue;
-      let group = [];
-      for (const a of runs) {
-        const len = a.end - a.top;
-        if (len < size * 0.76 || len > size * 2.23) continue;
-        const gap = a.top - (group.at(-1)?.end ?? 0);
-        if (gap > size * 0.62) group = [];
-        group.push(a);
-        if (group.length < 3 || group.length > 32) continue;
-        const value =
-          group.length +
-          group.filter((b) => Math.abs(b.end - b.top - size) < size * 0.14).length * 0.5 +
-          size / 1000;
-        if (value > score) {
-          score = value;
-          best = group.map((b) => ({ x, top: b.top, end: b.end, size }));
-        }
-      }
-    }
-  }
-  return best.flatMap(({ x, top, end, size }) => {
-    const step = Math.max(4, Math.round(size / 5));
-    function bright(i) {
-      let hits = 0,
-        n = 0;
-      for (let y = top; y < end; y += 2)
-        for (let j = i; j < Math.min(w, i + step); j += 2) {
-          hits += pixels[y * w + j] > brightLimit;
-          n++;
-        }
-      return hits / n;
-    }
-    let right = x,
-      left = x;
-    while (right < w && bright(right) > 0.4) right += step;
-    while (left > step && bright(left - step) > 0.4) left -= step;
-    if (right - left < size * 2.8) return [];
-    return [
-      {
-        x: Math.max(0, left - size),
-        right: Math.min(w, right),
-        top: end - top > size * 1.48 ? end - size : top,
-        end,
-        size,
-      },
-    ];
-  });
-}
 // OCR single reward strips independently before the wider fallback passes.
 // Only retry a missing leading digit when the SAME row contains the
 // multiplication mark. Require two independent threshold reads to agree.
@@ -198,7 +147,7 @@ function leadingDigit(api, core, ptr, pixels, width, x, top, end, size) {
   }
 }
 
-function readStrip(api, core, ptr, pixels, width, box, scale, recover = false) {
+function stripBounds(pixels, width, box, recover) {
   let { x, right, top, end } = box;
   // The right-aligned label follows the blank space after the symbols.
   const pad = Math.floor((end - top) * 0.15);
@@ -219,8 +168,19 @@ function readStrip(api, core, ptr, pixels, width, box, scale, recover = false) {
       break;
     }
   }
-  top += pad;
-  end -= pad;
+  return { x, right, top: top + pad, end: end - pad, separated };
+}
+
+function readStrip(api, core, ptr, pixels, width, box, scale, mode = 'plain') {
+  const { x, right, top, end, separated } = stripBounds(
+    pixels,
+    width,
+    box,
+    mode !== 'plain',
+  );
+  // A missing gutter could mean a clipped quantity. Only accelerate
+  // fully separated labels, and never use a reconstructed digit here.
+  if ((mode === 'verify' || mode === 'contrast') && !separated) return '';
   const w = (right - x) * scale,
     h = (end - top) * scale;
   const mask = core.HEAPU8.subarray(ptr, ptr + w * h);
@@ -229,20 +189,57 @@ function readStrip(api, core, ptr, pixels, width, box, scale, recover = false) {
     const offset = (top + Math.floor(j / scale)) * width + x;
     for (let i = 0; i < w; i++) {
       const g = pixels[offset + Math.floor(i / scale)];
-      mask[j * w + i] = scale === 1 ? g : Math.max(0, Math.min(255, (g - 157) * 4));
+      mask[j * w + i] =
+        mode === 'contrast'
+          ? Math.max(0, Math.min(255, (g - 100) * 5))
+          : scale === 1
+            ? g
+            : Math.max(0, Math.min(255, (g - 157) * 4));
     }
   }
-  api.SetImage(ptr, w, h, 1, w);
-  api.SetPageSegMode(7);
-  const text = api.GetUTF8Text().trim().replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
-  if (recover && separated && /^x\s+[a-z]/i.test(text)) {
+  // Cache just the raw read. Leading digit recovery also looks outside this mask.
+  const key = w + ':' + h + ':' + createHash('sha256').update(mask).digest('hex');
+  let text = strips.get(key);
+  if (text === undefined) {
+    api.SetImage(ptr, w, h, 1, w);
+    api.SetPageSegMode(7);
+    text = api.GetUTF8Text().trim().replace(/[’‘]/g, "'").replace(/\s+/g, ' ');
+    if (/thane /i.test(text)) text = thaneStack(text) ?? text;
+    if (text) strips.set(key, text);
+    if (strips.size > 192) strips.delete(strips.keys().next().value);
+  }
+  if (mode === 'recover' && separated && /^x\s+[a-z]/i.test(text)) {
+    if (/\brune\b/i.test(text) && !hasStackPrefix(pixels, width, x, top, end, box.size))
+      return text;
     const digit = leadingDigit(api, core, ptr, pixels, width, x, top, end, box.size);
     if (digit) return digit + text;
   }
   return text;
 }
 
-async function scan(width, height, pixels) {
+let engine;
+async function initialize() {
+  const core = await create({ print: () => {}, printErr: () => {} });
+  core.FS.writeFile('eng.traineddata', gunzipSync(english));
+  const api = new core.TessBaseAPI();
+  if (api.Init(null, 'eng', 1) !== 0) throw new Error('Could not load English');
+  return { core, api, cache: {} };
+}
+
+async function assist(job) {
+  const { core, api } = await initialize();
+  const ptr = core._malloc(job.pixels.length * 4);
+  try {
+    consumePasses({ core, api, ptr }, job, (index, text) =>
+      parentPort.postMessage({ index, text }),
+    );
+  } finally {
+    api.Clear();
+    core._free(ptr);
+  }
+}
+
+async function scan(width, height, pixels, preview, budget, native) {
   if (
     !Number.isInteger(width) ||
     !Number.isInteger(height) ||
@@ -253,17 +250,15 @@ async function scan(width, height, pixels) {
     pixels.length !== width * height
   )
     throw new Error('Invalid crop');
-  const core = await create({ print: () => {}, printErr: () => {} });
-  core.FS.writeFile('eng.traineddata', gunzipSync(english));
-  const api = new core.TessBaseAPI();
-  if (api.Init(null, 'eng', 1) !== 0) throw new Error('Could not load English');
+  const { core, api, cache } = await (engine ??= initialize());
   // Two enlarged passes help separate narrow digits and apostrophes.
   const ptr = core._malloc(pixels.length * 4);
-  const candidates = new Set();
+  const stripReads = [];
   const singles = new Map();
   let heading = false;
   const list = [];
   const titles = [];
+  let finishPasses;
   try {
     // Dark lettering on bright parchment. Multiple thresholds help with different brightness settings.
     const start = Date.now();
@@ -275,30 +270,19 @@ async function scan(width, height, pixels) {
     while (peak > 0 && (samples += histogram[peak]) < pixels.length / 700) peak--;
     if (peak >= 140 && peak < 220)
       pixels = pixels.map((v) => Math.min(255, Math.round((v * 235) / peak)));
-    let boxes = bands(width, height, pixels);
-    const dim = bands(width, height, pixels, 203);
-    // Require multiple extra strips, not just the header or a decorative footer.
-    if (dim.length >= Math.max(3, boxes.length + 2)) boxes = dim;
-    if (boxes.length < 4) {
-      const faint = bands(width, height, pixels, 190, 185);
-      if (faint.length >= 4 && faint.length > boxes.length) boxes = faint;
-    }
-    // Letter strokes can split a bright strip and clip the right-aligned
-    // stack or level. Keep the common right edge of neighbouring rows.
-    const shaded = bands(width, height, pixels, 175, 190);
-    if (
-      shaded.length >= 3 &&
-      shaded.length > boxes.length &&
-      (!boxes.length || shaded[0].size >= boxes[0].size * 0.75)
-    )
-      boxes = shaded;
+    const boxes = findRows(width, height, pixels);
+    let orbRight = width;
     if (boxes.length >= 3) {
       const ends = boxes.map((b) => b.right).sort((a, b) => b - a);
       const common = ends[1];
       for (const box of boxes) {
-        if (box.right < common - box.size / 2) box.right = common;
+        if (box.right < common) box.right = common;
       }
       const edge = Math.max(...boxes.map((b) => b.right));
+      // Leave two row heights past the widest band. Keep the entire
+      // frame when there is no clear space for a separate side panel.
+      const padded = edge + 2 * boxes[0].size;
+      if (width - padded > width * 0.22) orbRight = padded;
       // A separate tooltip pass preserves the skill level at small scales.
       if (width - edge > width * 0.22) {
         core.HEAPU8.set(
@@ -311,22 +295,119 @@ async function scan(width, height, pixels) {
         titles.push(...api.GetUTF8Text().split('\n'));
       }
     }
+    // Allow the full reader to resolve missing quantities, tooltip levels
+    // and off-list rewards whenever either strip pass is uncertain.
+    const complete = completeBands(boxes, width, height, pixels);
+    const readLabel = (box, contrast, scale = 1) => {
+      if (Date.now() - start > 5000) return '';
+      const mode = contrast ? 'contrast' : 'verify';
+      return readStrip(api, core, ptr, pixels, width, box, scale, mode);
+    };
+    const coversTooltip = (rows) =>
+      !titles.length || readPanel([], titles, new Set(rows), true).length === rows.length;
+    let triedNative = false;
+    async function confirm(rows) {
+      triedNative = true;
+      const crops = boxes.map((b) => {
+        const { x, right, top, end } = stripBounds(pixels, width, b, true);
+        return [x, top, right - x, end - top];
+      });
+      // A mismatch always requires the full scan. Only an unavailable
+      // helper may be replaced by the OS reader.
+      const result = await confirmFullPanel(rows, pixels, width, crops, core);
+      return result ?? (native && nativeMatches(rows, await native(crops)));
+    }
+    if (complete) {
+      // Check both original-size strips before enlarged recovery can
+      // mistake a narrow stroke for another digit.
+      const panel = panelReading(boxes, readLabel);
+      if (
+        panel &&
+        coversTooltip(panel.labels) &&
+        (!panel.needsNative || (await confirm(panel.labels)))
+      )
+        return ['#visible=' + boxes.length, ...panel.labels];
+    }
+    function beginFullScan() {
+      // Crop only the fallback view. Strip coordinates still refer to the
+      // original frame while the helpers work on their shared copy.
+      let from = 0,
+        to = height;
+      if (boxes.length >= 3 && height > width) {
+        from = Math.max(0, boxes[0].top - 6 * boxes[0].size);
+        to = Math.min(height, boxes.at(-1).end + 6 * boxes.at(-1).size);
+      }
+      return startPasses(
+        pixels.subarray(from * width, to * width),
+        width,
+        to - from,
+        start + 15500,
+        module.filename,
+        undefined,
+        orbRight,
+        // Only the Orb stack check ignores titles and tooltips. Narrow it
+        // vertically only when the full reward list passed the band checks.
+        complete
+          ? {
+              top: Math.max(0, boxes[0].top - from - boxes[0].size),
+              bottom: Math.min(to - from, boxes.at(-1).end - from + boxes.at(-1).size),
+            }
+          : undefined,
+      );
+    }
+    const observed = [];
+    const stacks = new Set();
     for (const box of boxes) {
-      if (Date.now() - start > 5000) break;
-      const reads = new Map();
+      if (Date.now() - start > 5000) {
+        if (budget) budget.partial = true;
+        break;
+      }
+      const reads = new Set();
+      stripReads.push(reads);
+      const labels = [];
       for (const scale of [1, 2]) {
-        const label = readStrip(api, core, ptr, pixels, width, box, scale, true)
+        const label = readStrip(api, core, ptr, pixels, width, box, scale, 'recover')
           .replace(/[.,!:|]+$/, '')
           .trim();
+        labels.push(label);
+        // Keep the unit price when the multiplication mark survived alone.
+        // A complete row or page can still supply the actual quantity.
+        const missing = missingRune(label);
+        if (missing) singles.set(missing.toLowerCase(), missing);
         const match =
           /^([1-9]\d{0,3}|[Il])\s*[x×]\s*([A-Za-z][A-Za-z' ()0-9-]{2,70})$/i.exec(label);
-        if (match) {
-          const key = match[2].toLowerCase(),
-            count = Number(match[1]) || 1;
-          reads.set(key, reads.has(key) && reads.get(key) !== count ? null : count);
+        if (match) reads.add((Number(match[1]) || 1) + 'x ' + match[2].toLowerCase());
+      }
+      let stack = currencyStack(labels);
+      // Sampling can include a border stroke or clip the final letter.
+      // Retry just this strip, never resolve contradictory stacks by cropping.
+      if (stack === undefined && needsCurrencyRetry(labels)) {
+        const delta = Math.round(box.size * 0.15);
+        for (const right of [box.right - delta, box.right + delta]) {
+          if (right <= box.x || right > width) continue;
+          labels.push(
+            readStrip(api, core, ptr, pixels, width, { ...box, right }, 1, 'recover'),
+          );
+        }
+        stack = currencyStack(labels);
+      }
+      if (complete && !finishPasses) observed.push(labels);
+      if (stack) {
+        stacks.add(stack);
+        reads.clear();
+        reads.add(stack);
+        continue;
+      }
+      // From this row on, the all-currency shortcut is impossible.
+      if (!finishPasses && complete && !triedNative) {
+        const rows = nativeCandidates(boxes, readLabel, observed, (b) =>
+          readLabel(b, false, 2),
+        );
+        if (rows && coversTooltip(rows)) {
+          if (await confirm(rows)) return ['#visible=' + boxes.length, ...rows];
         }
       }
-      for (const [name, count] of reads) if (count) candidates.add(count + 'x ' + name);
+      finishPasses ??= beginFullScan();
       for (const scale of [1, 2]) {
         const text = readStrip(api, core, ptr, pixels, width, box, scale);
         const label = text.replace(/\s+'s /g, "'s ").replace(/ (?:[iIl]{1,3}|1)$/, '');
@@ -335,10 +416,16 @@ async function scan(width, height, pixels) {
           /(?:^|\s)([Il1-9]\d{0,3})\s*[x×]\s*([A-Za-z][A-Za-z' ()0-9-]{2,75})$/i.exec(
             label,
           );
-        if (m) candidates.add((Number(m[1]) || 1) + 'x ' + m[2]);
+        if (m) reads.add((Number(m[1]) || 1) + 'x ' + m[2]);
         // A wide blank gutter can confuse segmentation on stacked labels.
         // Require the same count on both reads before trusting a tighter crop.
-        if (scale === 2 && box.right - box.x > 4 * box.size) {
+        const previous = /(?:^|\s)([Il1-9]\d{0,3})\s*[x×]\s*([a-z]{4})/i.exec(label);
+        if (
+          previous &&
+          scale === 2 &&
+          box.right - box.x > 4 * box.size &&
+          needsSagaRetry(previous[2])
+        ) {
           const narrow = {
             ...box,
             x: box.right - 4 * box.size,
@@ -351,14 +438,12 @@ async function scan(width, height, pixels) {
           const stack = /(?:^|\s)([Il1-9]\d{0,3})\s*[x×]\s*([a-z]+'s Saga)\b/i.exec(
             retry,
           );
-          const previous = /(?:^|\s)([Il1-9]\d{0,3})\s*[x×]\s*([a-z]{4})/i.exec(label);
           if (
             stack &&
-            previous &&
             (Number(stack[1]) || 1) === (Number(previous[1]) || 1) &&
             stack[2].toLowerCase().startsWith(previous[2].toLowerCase())
           )
-            candidates.add((Number(stack[1]) || 1) + 'x ' + stack[2]);
+            reads.add((Number(stack[1]) || 1) + 'x ' + stack[2]);
         }
         if (
           /^(?:Support|Skill(?: Level \d+)?): /i.test(text) &&
@@ -367,89 +452,43 @@ async function scan(width, height, pixels) {
           break;
       }
     }
-    // Preserve room for tooltips while avoiding unrelated HUD and chat text.
-    if (boxes.length >= 3 && height > width) {
-      const from = Math.max(0, boxes[0].top - 6 * boxes[0].size);
-      const to = Math.min(height, boxes.at(-1).end + 6 * boxes.at(-1).size);
-      pixels = pixels.subarray(from * width, to * width);
-      height = to - from;
+    // A photographed panel can include its short, inset title band.
+    // Exclude it only when empty and every following strip is a Thane offer.
+    const titleBand =
+      boxes.length >= 4 &&
+      stripReads.length === boxes.length &&
+      boxes[0].x > boxes[1].x + boxes[0].size &&
+      !stripReads[0].size &&
+      stripReads
+        .slice(1)
+        .every((group) => [...group].some((label) => /^\d+x thane /i.test(label)));
+    const visible = boxes.length - Number(titleBand);
+    // Only skip full-frame OCR for a complete, distinct currency list.
+    if (boxes.length >= 3 && stacks.size === boxes.length)
+      return ['#visible=' + boxes.length, ...stacks];
+    if (preview && boxes.length >= 3) {
+      const preliminary = readPanel(list, titles, mergeStackReads(stripReads), heading);
+      if (preliminary.length >= 2) preview(preliminary);
     }
-    for (const threshold of [0, 135, 26, 32, 185, 210, -185, -12, 186, 193, 165]) {
-      // Leave time for the host to render partial matches on slower PCs.
-      if (Date.now() - start > 15500) break;
-      const scale = threshold < 0 ? 2 : 1;
-      const stride = width * scale;
-      const mask = core.HEAPU8.subarray(ptr, ptr + pixels.length * scale * scale);
-      mask.fill(255);
-      if (threshold < 0) {
-        for (let y = 10; y < height - 10; y++)
-          for (let x = 10; x < width - 10; x++) {
-            const i = y * width + x;
-            const bg =
-              (pixels[i - 5] +
-                pixels[i + 5] +
-                pixels[i - width * 5] +
-                pixels[i + width * 5] +
-                pixels[i - 6 * width - 7] +
-                pixels[i + 6 * width + 7] +
-                pixels[i + 6 * width - 7] +
-                pixels[i - 6 * width + 7]) /
-              8;
-            if (bg < (threshold === -185 ? 184 : 180)) continue;
-            const value =
-              threshold === -185
-                ? 128 + 8 * (pixels[i] - 185)
-                : 255 - 5 * (bg - pixels[i] - 12);
-            const j = y * 2 * stride + x * 2;
-            mask[j] =
-              mask[j + 1] =
-              mask[j + stride] =
-              mask[j + stride + 1] =
-                Math.max(0, Math.min(255, value));
-          }
+    const finish = finishPasses ?? beginFullScan();
+    finishPasses = undefined;
+    const texts = await finish({ core, api, ptr, cache });
+    const frameReads = [];
+    for (const [index, threshold] of thresholds.entries()) {
+      const text = texts[index];
+      if (text === undefined) {
+        if (budget) budget.partial = true;
+        continue;
       }
-      if (threshold > 165 || (threshold > 0 && threshold < 100))
-        for (let y = 8; y < height - 8; y++) {
-          for (let i = y * width + 8; i < (y + 1) * width - 8; i++) {
-            if (
-              // Local contrast recovers narrow quantity digits against uneven parchment.
-              (threshold < 100
-                ? pixels[i] + threshold <
-                  Math.max(
-                    pixels[i - 6],
-                    pixels[i + 6],
-                    pixels[i - width * 6],
-                    pixels[i + width * 6],
-                  )
-                : pixels[i] < threshold) &&
-              pixels[i - 8] +
-                pixels[i + 8] +
-                pixels[i - 8 * width] +
-                pixels[i + 8 * width] >
-                690
-            )
-              mask[i] = 0;
-          }
-        }
-      // Keep the thin leading 1 on bright double-height currency rows.
-      // Only accept complete Orb stacks from this extra contrast pass.
-      if (threshold === 135)
-        for (let i = 0; i < pixels.length; i++)
-          mask[i] = Math.max(0, Math.min(255, (pixels[i] - 135) * 4));
-      if (threshold === 0) mask.set(pixels);
-      if (threshold === 165) {
-        for (let i = 0; i < pixels.length; i++) mask[i] = pixels[i] > 165 ? 255 : 0;
-      }
-      api.SetImage(ptr, stride, height * scale, 1, stride);
-      api.SetPageSegMode(11);
-      const text = api.GetUTF8Text();
+      const reads = new Set();
+      frameReads.push(reads);
       if (threshold === 135) {
         for (const line of text.split('\n')) {
           const orb =
             /^([1-9]\d{0,3}|[Il])\s*[x×]\s*((?:Perfect|Greater|Lesser) (?:[a-z]+ Orb|Orb of [a-z]+)|Chaos Orb)[ |}]*$/i.exec(
               line.trim(),
             );
-          if (orb) candidates.add((Number(orb[1]) || 1) + 'x ' + orb[2]);
+          if (orb) reads.add((Number(orb[1]) || 1) + 'x ' + orb[2]);
         }
         continue;
       }
@@ -465,6 +504,11 @@ async function scan(width, height, pixels) {
           .replace(/[’‘]/g, "'")
           .replace(/'\s+s\b/g, "'s")
           .replace(/[\s;|:.,!{}[\]’']+$/, '');
+        const thane = /thane /i.test(clean) && thaneStack(clean);
+        if (thane) {
+          reads.add(thane);
+          continue;
+        }
         const match =
           /^([1-9][0-9]{0,3}|[Iil])?\s*[xX×]\s*([A-Za-z][A-Za-z' :\-0-9()]{2,75})$/.exec(
             clean,
@@ -474,10 +518,11 @@ async function scan(width, height, pixels) {
           .replace(/( Saga| Rune| Orb) [iIl]$/i, '$1')
           .replace(/(Rune of [a-z ]+)\)$/i, '$1')
           .replace(/\s+/g, ' ');
-        if (match[1]) candidates.add((Number(match[1]) || 1) + 'x ' + name);
+        if (match[1]) reads.add((Number(match[1]) || 1) + 'x ' + name);
         else singles.set(name.toLowerCase(), name);
       }
     }
+    const candidates = mergeStackReads(stripReads, frameReads);
     // A missing digit means we only know a unit price. Never overwrite a
     // confirmed quantity, or guess the missing digit from another offer.
     for (const row of candidates)
@@ -485,15 +530,94 @@ async function scan(width, height, pixels) {
     for (const name of singles.values()) candidates.add('?x ' + name);
     const rows = readPanel(list, titles, candidates, heading);
     if (boxes.length >= 3 && (heading || rows.length >= 2))
-      rows.unshift('#visible=' + boxes.length);
+      rows.unshift('#visible=' + visible);
     return rows;
   } finally {
-    api.End();
+    api.Clear();
     core._free(ptr);
+    if (finishPasses) await finishPasses();
   }
 }
-scan(Number(process.argv[2]), Number(process.argv[3]), readFileSync(0))
-  .then((rows) => process.stdout.write(JSON.stringify(rows)))
-  .catch(() => {
-    process.exitCode = 1;
-  });
+async function serve() {
+  // Handle pipe fragmentation without repeatedly copying a multi-megabyte frame.
+  engine = initialize();
+  await engine;
+  let lastKey, lastRows;
+  const header = Buffer.alloc(8);
+  let frame = header,
+    offset = 0,
+    width,
+    height;
+  const input = process.stdin[Symbol.asyncIterator]();
+  // The host sends one frame at a time. Only an opted-in host can receive
+  // a crop request, and it must reply before sending the next frame.
+  let native =
+    process.argv[3] === '--windows-ocr'
+      ? async (ocr) => {
+          process.stdout.write(JSON.stringify({ ocr }) + '\n');
+          let bytes = Buffer.alloc(0);
+          while (!bytes.includes(10)) {
+            const part = await input.next();
+            if (part.done || bytes.length + part.value.length > 32768)
+              throw new Error('Invalid OCR response');
+            bytes = Buffer.concat([bytes, part.value]);
+          }
+          const rows = JSON.parse(bytes.toString('utf8'));
+          if (rows === null) native = undefined;
+          return rows;
+        }
+      : undefined;
+  for await (const chunk of input) {
+    let pos = 0;
+    while (pos < chunk.length) {
+      const count = chunk.copy(frame, offset, pos);
+      offset += count;
+      pos += count;
+      if (offset !== frame.length) continue;
+      offset = 0;
+      if (frame === header) {
+        width = header.readUInt32LE(0);
+        height = header.readUInt32LE(4);
+        if (Math.min(width, height) < 20 || Math.max(width, height) > 2100)
+          throw new Error('Invalid crop');
+        frame = Buffer.alloc(width * height);
+      } else {
+        const key =
+          width + ':' + height + ':' + createHash('sha256').update(frame).digest('hex');
+        let rows = lastRows;
+        if (key !== lastKey) {
+          const budget = { partial: false };
+          rows = await scan(
+            width,
+            height,
+            frame,
+            (preview) => process.stdout.write(JSON.stringify({ preview }) + '\n'),
+            budget,
+            native,
+          );
+          // Let another scan retry an empty or time-limited read.
+          if (rows.length && !budget.partial) {
+            lastRows = rows;
+            lastKey = key;
+          }
+        }
+        frame.fill(0);
+        frame = header;
+        process.stdout.write(JSON.stringify(rows) + '\n');
+      }
+    }
+  }
+  if (frame !== header || offset) throw new Error('Incomplete frame');
+}
+
+const run = parentPort
+  ? assist(workerData)
+  : process.argv[2] === '--stream'
+    ? serve()
+    : scan(Number(process.argv[2]), Number(process.argv[3]), readFileSync(0)).then(
+        (rows) => process.stdout.write(JSON.stringify(rows)),
+      );
+run.catch(() => {
+  process.exitCode = 1;
+  if (!parentPort) process.stdin.destroy();
+});

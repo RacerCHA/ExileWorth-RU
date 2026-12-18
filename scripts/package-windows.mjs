@@ -1,5 +1,6 @@
 /* global fetch, AbortSignal */
 
+import { buildRewardOcr } from './build-reward-ocr.mjs';
 import { Buffer } from 'node:buffer';
 
 import { spawnSync } from 'node:child_process';
@@ -47,6 +48,7 @@ try {
     join(root, 'node_modules/tesseract.js-core/LICENSE'),
     join(bundle, 'TESSERACT-LICENSE.txt'),
   );
+  await buildRewardOcr(root, scratch, bundle, run);
   for (const project of ['steam/SteamLauncher', 'native/Vaaluation.Windows']) {
     run('dotnet', [
       'publish',

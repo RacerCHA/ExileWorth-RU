@@ -133,11 +133,28 @@ internal sealed class GamePriceOverlay : Form
         TabStop = false, AccessibleName = "Pin overlay", Anchor = AnchorStyles.Right, Margin = Padding.Empty
     };
     public bool CombiningPages => pin.Selected;
+    public bool WatchingRewards => Visible && CombiningPages && rewards.Visible && !tradeTab.Selected;
+    public event Action<nint>? RewardsScrolled;
+    private readonly System.Windows.Forms.Timer scrollPause = new() { Interval = 420 };
+    private nint scrollTarget;
+
+    private void OnScrollPause(object? sender, EventArgs e)
+    {
+        if (WatchingRewards && game == scrollTarget && GetForegroundWindow() == game)
+        {
+            // Keep only the latest pending position while a page is being priced.
+            if (busy) return;
+            scrollPause.Stop();
+            RewardsScrolled?.Invoke(game);
+        }
+        else scrollPause.Stop();
+    }
+
     public int ComparisonRevision { get; private set; }
     private void SetPin(bool value)
     {
         autoPin = false;
-        if (!value) ComparisonRevision++;
+        if (!value) { scrollPause.Stop(); ComparisonRevision++; }
         pin.Selected = value;
         pin.Icon = value ? FixedPin : FreePin;
         pin.AccessibleName = value ? "Unpin overlay" : "Pin overlay";
@@ -186,6 +203,7 @@ internal sealed class GamePriceOverlay : Form
         base.OnVisibleChanged(e);
         if (!Visible)
         {
+            scrollPause.Stop();
             StopWatchingInput();
             return;
         }
@@ -203,6 +221,17 @@ internal sealed class GamePriceOverlay : Form
     /// </summary>
     private nint ObserveClick(int code, nint message, nint data)
     {
+        // Observe user scrolling only. Do not consume or synthesize game input.
+        if (code >= 0 && message == 0x020A && WatchingRewards && IsHandleCreated && game != 0)
+        {
+            var point = new NativePoint(Marshal.ReadInt32(data), Marshal.ReadInt32(data, sizeof(int)));
+            if (GetForegroundWindow() == game && GetAncestor(WindowFromPhysicalPoint(point), 2) == game)
+            {
+                scrollTarget = game;
+                scrollPause.Stop();
+                scrollPause.Start();
+            }
+        }
         if (code >= 0 && (message == 0x0201 || message == 0x0204 || message == 0x0207) && IsHandleCreated)
         {
             // Low-level hook points are physical pixels. Asking which window is
@@ -322,7 +351,13 @@ internal sealed class GamePriceOverlay : Form
         strip.SetColumnSpan(league, strip.ColumnCount - 2);
         strip.Controls.Add(pin, 5, 1);
         strip.SetColumnSpan(pin, 2);
-        pin.Click += (_, _) => SetPin(!pinned);
+        scrollPause.Tick += OnScrollPause;
+        pin.Click += (_, _) =>
+        {
+            SetPin(!pinned);
+            if (rewards.Visible && !busy)
+                status.Text = CombiningPages ? "Scroll the game list and pause · Close to reset" : "Scan again to start a new comparison";
+        };
         strip.Paint += (_, e) =>
         {
             using var line = new Pen(WindowTheme.Hairline);
@@ -614,6 +649,12 @@ internal sealed class GamePriceOverlay : Form
         Hide();
     }
 
+    public void RestoreAfterScroll()
+    {
+        temporarilyHidden = false;
+        FollowGame();
+    }
+
     public void Open(nint target, bool nearCursor)
     {
         temporarilyHidden = false;
@@ -837,7 +878,7 @@ internal sealed class GamePriceOverlay : Form
 
     private void ShowTrades(bool show)
     {
-        if (show) { tradePage.Visible = true; FitToTrades(); }
+        if (show) { scrollPause.Stop(); tradePage.Visible = true; FitToTrades(); }
         else if (ClientSize != PriceSize) ClientSize = PriceSize;
         priceTab.Selected = !show;
         tradeTab.Selected = show;
@@ -911,6 +952,7 @@ internal sealed class GamePriceOverlay : Form
     {
         if (disposing)
         {
+            scrollPause.Dispose();
             StopWatchingInput();
             CurrencyIcons.Changed -= ShowCurrency;
             WindowTheme.ThemeChanged -= OnThemeChanged;

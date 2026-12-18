@@ -1,5 +1,10 @@
 import { getMarketCatalog } from '../src/services/trade';
-import { scanExchange, scanPrices, type Panel } from '../src/state/runeshapePanel';
+import {
+  rewardRates,
+  scanExchange,
+  scanPrices,
+  type Panel,
+} from '../src/state/runeshapePanel';
 import { compareRewards } from '../src/state/runeshapes';
 
 const market = [
@@ -212,15 +217,22 @@ it('recovers Expedition labels from Vision without ranking uncertain quantities 
 });
 it('can load PoE 2 reward names without the trade API during a cooldown', async () => {
   const original = globalThis.fetch;
-  const fetcher = jest.fn().mockResolvedValue({
-    ok: true,
-    text: async () => JSON.stringify({ saga: { name: "Medved's Saga" } }),
-  });
+  const fetcher = jest
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValue({
+      ok: true,
+      text: async () => JSON.stringify({ saga: { name: "Medved's Saga" } }),
+    });
   globalThis.fetch = fetcher;
   try {
+    const fallback = await getMarketCatalog('poe2', 'rewards');
+    expect(fallback.item('Metadata/Items/Currency/CurrencyWeaponQuality').name).toBe(
+      "Blacksmith's Whetstone",
+    );
     const catalog = await getMarketCatalog('poe2', 'rewards');
     expect(catalog.item('saga').name).toBe("Medved's Saga");
-    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect(fetcher).toHaveBeenCalledTimes(2);
     expect(fetcher.mock.calls[0][0]).toContain('/poe2/base_items');
   } finally {
     globalThis.fetch = original;
@@ -271,4 +283,171 @@ it('keeps Perfect Chaos Orb tiers and quantities separate across OCR passes', ()
   expect(scanExchange(['1x Perfect Chaos Orb'], rates.slice(1))[0]?.total).toBeNull();
   expect(scanExchange(['?x Perfect Chaos Orb'], rates)[0]?.total).toBeNull();
   expect(scanExchange(['1x Perfect Chaos Or'], rates)[0]?.total).toBe(80);
+});
+
+it('shares preloads with OCR and expires incomplete snapshots sooner', async () => {
+  const now = jest.spyOn(Date, 'now').mockReturnValue(1000);
+  try {
+    const load = jest
+      .fn()
+      .mockResolvedValueOnce({ rates: market, partial: true })
+      .mockResolvedValue({ rates: market, partial: false });
+    const rates = rewardRates(load);
+    const first = rates();
+    expect(rates()).toBe(first);
+    expect(await first).toBe(market);
+    now.mockReturnValue(60999);
+    await rates();
+    expect(load).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(61000);
+    await rates();
+    now.mockReturnValue(360999);
+    await rates();
+    expect(load).toHaveBeenCalledTimes(2);
+    now.mockReturnValue(361000);
+    await rates();
+    expect(load).toHaveBeenCalledTimes(3);
+  } finally {
+    now.mockRestore();
+  }
+});
+
+it('retries failed and empty loads and keeps league snapshots separate', async () => {
+  const load = jest
+    .fn()
+    .mockRejectedValueOnce(new Error('offline'))
+    .mockResolvedValueOnce({ rates: [], partial: false })
+    .mockResolvedValue({ rates: market, partial: false });
+  const rates = rewardRates(load);
+  expect(await rates()).toEqual([]);
+  expect(await rates()).toEqual([]);
+  expect(await rates()).toBe(market);
+  const other = rewardRates(async () => ({ rates: market.slice(1), partial: false }));
+  expect(await other()).toEqual(market.slice(1));
+  expect(await rates()).toBe(market);
+});
+
+it('ranks all six currency stacks without trade searches or guessed quantities', async () => {
+  const search = jest.fn();
+  const panels: Panel[] = [];
+  const rates = [
+    ...market,
+    { name: "Blacksmith's Whetstone", rate: 0.25 },
+    { name: "Armourer's Scrap", rate: 0.1 },
+  ];
+  await scanPrices(
+    [
+      '#visible=6',
+      "6x Blacksmith's Whetstone",
+      '6x Arcanists Etcher',
+      '6x Armourer’s Scrap',
+      '4x Blacksmiths Whetstone',
+      "4x Arcanist's Etcher",
+      '4x Armourers Scrap',
+    ],
+    'test',
+    { search, fetchListings: jest.fn() },
+    async () => rates,
+    (panel) => panels.push(panel),
+    () => false,
+  );
+  const result = panels[panels.length - 1]!;
+  expect(result).toMatchObject({ complete: true, partial: false });
+  expect(result.summary).toContain('6/6');
+  expect(result.rows.map((row) => row.label)).toEqual([
+    "6× Arcanist's Etcher",
+    "4× Arcanist's Etcher",
+    "6× Blacksmith's Whetstone",
+    "4× Blacksmith's Whetstone",
+    "6× Armourer's Scrap",
+    "4× Armourer's Scrap",
+  ]);
+  expect(result.rows[0]?.total).toBeCloseTo(4.68);
+  expect(
+    scanExchange(["4x Blacksrnith's Whctstone", "6x Arcanist's ELcher"], rates),
+  ).toMatchObject([
+    { label: "4× Blacksmith's Whetstone", total: 1, note: 'total · verify' },
+    { label: "6× Arcanist's Etcher", note: 'total · verify' },
+  ]);
+  expect(search).not.toHaveBeenCalled();
+  expect(
+    scanExchange(['?x Arcanists Etcher', '6x Arcanists Eicner'], rates).every(
+      (row) => row.total === null,
+    ),
+  ).toBe(true);
+});
+
+it('matches Vision Thane labels to the full owner and ranks confirmed totals', async () => {
+  const rates = [
+    { name: "Thane Girt's Rune of Wildness", rate: 1.094 },
+    { name: "Thane Grannell's Rune of Mastery", rate: 5.72 },
+    { name: "Thane Leld's Rune of Spring", rate: 2.645 },
+    { name: "Thane Myrk's Rune of Summer", rate: 2 },
+  ];
+  const read = async (lines: string[]) => {
+    const panels: Panel[] = [];
+    await scanPrices(
+      lines,
+      'test',
+      { search: jest.fn(), fetchListings: jest.fn() },
+      async () => rates,
+      (p) => panels.push(p),
+      () => false,
+    );
+    return panels[panels.length - 1]!;
+  };
+  const panel = await read([
+    '#visible=4',
+    "1x Thane Girt's Rune of Wildness",
+    "Ix Thane Grannell's Rune of Masiery",
+    "Ix Thane Leld's Rune of Spring",
+    "Ix Thane Myrk's Rune of Summer",
+  ]);
+  expect(panel.summary).toContain('4/4');
+  expect(panel.missingCount).toBe(false);
+  expect(panel.rows[0]).toMatchObject({
+    label: "1× Thane Grannell's Rune of Mastery",
+    total: 5.72,
+    note: 'total · verify',
+  });
+  const missing = await read([
+    "?x Thane Grannell's Rune of Mastery",
+    "1x Thane Leld's Rune of Spring",
+  ]);
+  expect(missing.missingCount).toBe(true);
+  expect(missing.rows[1]?.total).toBeNull();
+  expect(scanExchange(["1x Thane Girt's Rune of Mastery"], rates)[0]?.total).toBeNull();
+  expect(
+    scanExchange(
+      ["1x Thane Grannell's Rune of Masiery"],
+      [...rates, { name: "Thane Grannell's Rune of Maslery", rate: 12 }],
+    )[0]?.total,
+  ).toBeNull();
+});
+
+it('recovers a joined Vision word only for a complete Rune name', () => {
+  const rates = [{ name: 'Rune of the Hunt', rate: 3 }];
+  for (const [count, total] of [
+    ['I', 3],
+    ['2', 6],
+  ] as const) {
+    expect(scanExchange([count + 'x Rune ofthe Hunt'], rates)[0]).toMatchObject({
+      total,
+      note: 'total · verify',
+    });
+  }
+  expect(scanExchange(['?x Rune ofthe Hunt'], rates)[0]?.total).toBeNull();
+  expect(scanExchange(['1x Rune ofthe Hun'], rates)[0]?.total).toBeNull();
+});
+
+it('keeps an obscured rune out of the ranking and prices visible stacks', () => {
+  const rates = [
+    { name: 'Rune of Accumulation', rate: 101 },
+    { name: 'Rune of Liberation', rate: 106 },
+  ];
+  const rows = scanExchange(['?x Rune of Accumulation', '2x Rune of Liberation'], rates);
+  expect(rows.map((row) => row.total)).toEqual([212, null]);
+  expect(rows[1]?.missingCount).toBe(true);
+  for (const n of [1, 2, 3])
+    expect(scanExchange([n + 'x Rune of Accumulation'], rates)[0]?.total).toBe(101 * n);
 });

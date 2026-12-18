@@ -76,15 +76,15 @@ internal sealed class PriceWindow : Form
     private bool quitting, busy, hasItem;
     private string? pendingGame;
     // Started from the Windows Run key: live in the tray until opened.
-    private bool startHidden = Environment.GetCommandLineArgs().Skip(1)
-        .Contains("--tray", StringComparer.OrdinalIgnoreCase);
+    private bool startHidden;
 
     private readonly EventWaitHandle revealRequest;
     private RegisteredWaitHandle? revealWait;
 
-    public PriceWindow(EventWaitHandle revealRequest)
+    public PriceWindow(EventWaitHandle revealRequest, bool startHidden)
     {
         this.revealRequest = revealRequest;
+        this.startHidden = startHidden;
         preferences = DesktopPreferences.Load();
         news.SetShortcut(preferences.Shortcut);
         game = preferences.GameId;
@@ -124,6 +124,18 @@ internal sealed class PriceWindow : Form
         // The price page marked the game before the overlay existed; mark it there too, so a Trades popup
         // opened by a whisper (before any price check) shows the right game.
         overlay.ShowGame(game);
+        overlay.RewardsScrolled += target =>
+        {
+            int revision = overlay.ComparisonRevision;
+            if (busy || CooldownSeconds > 0 || IsDisposed) return;
+            if (CanScrollRewards(target, revision))
+                _ = RunAsync(() => ContinueRewardsAsync(target, revision));
+            else if (overlay.WatchingRewards)
+            {
+                statusText = "Press the price shortcut to start a new scan";
+                Render();
+            }
+        };
         // A launcher or whisper can open Trades after a desktop switch while
         // the overlay was hidden. Refresh its Price tab before it can be used.
         overlay.VisibleChanged += (_, _) => { if (overlay.Visible && !IsDisposed) Render(); };
@@ -754,17 +766,122 @@ internal sealed class PriceWindow : Form
 
     private readonly Dictionary<(string League, string Row), (long Until, Runeshapes.Quote Quote)> gemPrices = new();
     private string? rewardSummary;
-    private MarketResult? rewardMarket;
+    private readonly RuneshapeReader rewardReader = new();
+    // Exchange history has a separate queue so background loading cannot
+    // block price checks, Watchlist refreshes or the rate-limited gem queue.
+    private readonly Worker rewardWorker = new();
+    private Task<MarketResult?>? rewardLoad;
+    private string? rewardLeague;
     private long rewardExpiry;
 
+    private Task<MarketResult?> RewardRates(string league)
+    {
+        if (rewardLeague == league && rewardLoad != null &&
+            (!rewardLoad.IsCompleted || Environment.TickCount64 < rewardExpiry)) return rewardLoad;
+        rewardLeague = league;
+        rewardExpiry = 0;
+        return rewardLoad = LoadAsync();
+
+        async Task<MarketResult?> LoadAsync()
+        {
+            try
+            {
+                var snapshot = await rewardWorker.SendAsync<MarketResult>(
+                    new { action = "rewardMarket", preferred = league, period = "24h", game = "poe2" }, TimeSpan.FromSeconds(75));
+                if (snapshot.GameId == "poe2" && snapshot.League == league && snapshot.Rows.Length > 0)
+                {
+                    if (rewardLeague == league)
+                        rewardExpiry = Environment.TickCount64 + (snapshot.FailedHours > 0 ? 60000 : 300000);
+                    return snapshot;
+                }
+            }
+            catch (Exception e) { System.Diagnostics.Debug.WriteLine(e.Message); }
+            return null;
+        }
+    }
+
+    private async Task WarmRewardsAsync(string league)
+    {
+        await Task.Delay(1500);
+        if (!IsDisposed && game == "poe2" && leagueName == league) await RewardRates(league);
+    }
+
     private readonly RewardPages rewardPages = new();
+
+    private bool CanScrollRewards(nint target, int revision) =>
+        !IsDisposed && game == "poe2" && rewardSummary != null && overlay.WatchingRewards &&
+        overlay.ComparisonRevision == revision && GameHotkey.ForegroundGame() == target &&
+        rewardPages.CanContinue(leagueName, revision, target, Environment.TickCount64);
+
+    private async Task ContinueRewardsAsync(nint target, int revision)
+    {
+        // Hide only for the screenshot. Restore the previous ranking at its
+        // dragged position while OCR runs, so another scroll can be queued.
+        statusText = "Reading next rewards…";
+        overlay.HideForCapture();
+        Task<string[]> read;
+        try
+        {
+            await Task.Delay(50);
+            if (IsDisposed || GameHotkey.ForegroundGame() != target) return;
+            read = rewardReader.ReadAsync(target, _ => { });
+        }
+        finally
+        {
+            if (!IsDisposed) overlay.RestoreAfterScroll();
+        }
+        var page = await read;
+        if (!CanScrollRewards(target, revision))
+        {
+            if (!IsDisposed) statusText = "Scan paused · Press the price shortcut to resume";
+            return;
+        }
+        var rows = rewardPages.AppendScroll(page, leagueName, revision, target, Environment.TickCount64);
+        if (rows == null)
+        {
+            statusText = "No new offers · Scroll again or close to reset";
+            return;
+        }
+        tradeUrl = null;
+        await PriceRewardsAsync(target, leagueName, rows, RewardRates(leagueName), false, revision);
+    }
 
     private async Task ScanRewardsAsync(nint target)
     {
         overlay.HideForCapture();
         await Task.Delay(50);
         if (IsDisposed || GameHotkey.ForegroundGame() != target) return;
-        var rows = await RuneshapeReader.ReadAsync(target);
+        string league = leagueName;
+        if (string.IsNullOrWhiteSpace(league)) { statusText = "Select your PoE 2 league first."; return; }
+        var prices = RewardRates(league);
+        // Never merge a provisional read into pinned pages or select a winner.
+        bool previewShown = false;
+        string[] rows;
+        try
+        {
+            rows = await rewardReader.ReadAsync(target, provisional =>
+            {
+                if (IsDisposed || game != "poe2" || leagueName != league ||
+                    GameHotkey.ForegroundGame() != target || overlay.CombiningPages) return;
+                var rates = prices.IsCompletedSuccessfully ? prices.Result : null;
+                itemName = "Runeshape combinations";
+                meta = "Verifying rows…";
+                var rank = Runeshapes.Rank(provisional, rates?.Rows.Select(r => (r.Name, r.Chaos)) ?? [],
+                    new Dictionary<string, Runeshapes.Quote?>(), false);
+                rewardSummary = rank.Priced > 0 ? rank.Text : "Reading rewards and loading exchange prices…";
+                previewShown = true;
+                overlay.Open(target, false);
+                Render();
+            });
+        }
+        finally { rewardSummary = null; meta = ""; }
+        if (previewShown && !overlay.Visible)
+        {
+            // A dismissed preview must not reopen when the slower passes finish.
+            rewardSummary = "";
+            return;
+        }
+        if (game != "poe2" || leagueName != league) return;
         if (IsDisposed || GameHotkey.ForegroundGame() != target) return;
         bool emptyPage = rows.Length == 0;
         rows = rewardPages.Add(rows, overlay.CombiningPages, leagueName, overlay.ComparisonRevision, target, Environment.TickCount64);
@@ -773,16 +890,21 @@ internal sealed class PriceWindow : Form
             statusText = "No reward recognized. Keep the English list and tooltip visible and try again.";
             return;
         }
-        string league = leagueName;
-        if (string.IsNullOrWhiteSpace(league)) { statusText = "Select your PoE 2 league first."; return; }
-        bool Current() => !IsDisposed && game == "poe2" && leagueName == league;
+        await PriceRewardsAsync(target, league, rows, prices, emptyPage);
+    }
+
+    private async Task PriceRewardsAsync(nint target, string league, string[] rows,
+        Task<MarketResult?> prices, bool emptyPage, int? scrollRevision = null)
+    {
+        bool Current() => !IsDisposed && game == "poe2" && leagueName == league &&
+            (scrollRevision == null || overlay.ComparisonRevision == scrollRevision);
         var quotes = new Dictionary<string, Runeshapes.Quote?>();
         var gems = rows.Where(Runeshapes.Gem).Distinct().ToArray();
         foreach (var key in gemPrices.Where(kv => kv.Value.Until <= Environment.TickCount64).Select(kv => kv.Key).ToArray())
             gemPrices.Remove(key);
         foreach (var row in gems)
             if (gemPrices.TryGetValue((league, row), out var cached)) quotes[row] = cached.Quote;
-        if (rewardMarket?.League != league || Environment.TickCount64 >= rewardExpiry) rewardMarket = null;
+        MarketResult? rewardMarket = prices.IsCompletedSuccessfully ? prices.Result : null;
         void ShowRanking(bool done)
         {
             var rank = Runeshapes.Rank(rows, rewardMarket?.Rows.Select(r => (r.Name, r.Chaos)) ?? [], quotes, done);
@@ -790,13 +912,13 @@ internal sealed class PriceWindow : Form
             rewardSummary = combined ? rank.Text.Replace("★ BEST   ", "★ BEST SEEN   ") : rank.Text;
             if (emptyPage) rewardSummary = "No new rows read · showing earlier offers\n" + rewardSummary;
             meta = done
-                ? $"{rank.Priced}/{rank.Detected} priced · {(combined ? $"{rewardPages.Scans} scans · " : "")}{(rank.Partial ? "Partial scan · verify" : "asks & 24h exchange")} · ex"
+                ? $"{rank.Priced}/{rank.Detected} priced · {(combined ? $"{rewardPages.Scans} scans · " : "in view · ")}{(rank.Partial ? "Partial scan · verify" : "asks & 24h exchange")} · ex"
                 : statusText;
             if (done)
             {
                 statusText = overlay.CombiningPages
-                    ? "Scroll and scan again to add offers · Close to reset"
-                    : "Pin, scroll the game list and scan again to add offers";
+                    ? "Scroll the game list and pause · Close to reset"
+                    : "Pin and scroll the game list to scan more offers";
                 if (Uri.TryCreate(rank.Url, UriKind.Absolute, out var link) &&
                     link.Scheme == Uri.UriSchemeHttps && link.Host == "www.pathofexile.com") tradeUrl = link;
             }
@@ -805,25 +927,14 @@ internal sealed class PriceWindow : Form
         itemName = "Runeshape combinations";
         statusText = rewardMarket == null ? "Loading exchange prices…" : "Checking offers…";
         ShowRanking(false);
-        overlay.Open(target, false);
+        if (scrollRevision == null) overlay.Open(target, false);
         Render();
         if (rewardMarket == null)
         {
-            try
-            {
-                var snapshot = await worker.SendAsync<MarketResult>(
-                    new { action = "rewardMarket", preferred = league, period = "24h", game = "poe2" }, TimeSpan.FromSeconds(75));
-                if (!Current()) return;
-                if (snapshot.GameId == "poe2" && snapshot.League == league && snapshot.Rows.Length > 0)
-                {
-                    rewardMarket = snapshot;
-                    rewardExpiry = Environment.TickCount64 + (snapshot.FailedHours > 0 ? 60000 : 300000);
-                }
-            }
-            catch (Exception e) when (e is TradeException or IOException or TimeoutException)
-            {
-                // Exalted asks still have a known value without conversion rates.
-            }
+            rewardMarket = await prices;
+            if (!Current()) return;
+            statusText = "Checking offers…";
+            ShowRanking(false);
         }
         foreach (var row in gems)
         {
@@ -1131,6 +1242,8 @@ internal sealed class PriceWindow : Form
         overlay.SetLeagues(available, selected);
         var current = available.FirstOrDefault(entry => entry.Id == selected);
         leagueName = current?.Text ?? selected ?? "";
+        if (game == "poe2" && !string.IsNullOrWhiteSpace(leagueName) && rewardLeague != leagueName)
+            _ = WarmRewardsAsync(leagueName);
         home.SelectScope(game, selected, leagueName);
         league.Text = current is null ? "League ▾" : $"{current.Text}  ▾";
         var items = leagueMenu.Items.OfType<ToolStripMenuItem>().ToArray();
@@ -1251,6 +1364,8 @@ internal sealed class PriceWindow : Form
             news.Dispose();
             pages?.Dispose();
             overlay?.Dispose();
+            rewardReader.Dispose();
+            rewardWorker.Dispose();
             worker.Dispose();
         }
         base.Dispose(disposing);

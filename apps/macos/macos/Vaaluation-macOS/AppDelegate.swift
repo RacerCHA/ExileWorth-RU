@@ -1,4 +1,6 @@
 import Cocoa
+import os
+import CryptoKit
 import CoreML
 import ScreenCaptureKit
 import Vision
@@ -113,11 +115,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     UpdateController.shared.start()
     UsageCounter.shared.start()
 
-    if CommandLine.arguments.contains("--with-game") && SettingsStore.shared.onboardingCompleted {
-      // Mount the watchlist scheduler without presenting or activating the window.
-      settingsWindowController = SettingsWindowController(reactHost: host, initialRoute: "home")
-      return
-    }
     let route = SettingsStore.shared.onboardingCompleted ? "home" : "onboarding"
     showSettingsWindow(route: route)
   }
@@ -127,7 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     _ sender: NSApplication,
     hasVisibleWindows flag: Bool
   ) -> Bool {
-    showSettingsWindow(route: "home")
+    showSettingsWindow(route: SettingsStore.shared.onboardingCompleted ? "home" : "onboarding")
     return true
   }
 
@@ -164,6 +161,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     VLEventsModule.emitHotkey(action: action)
     switch action {
     case "priceCheck", "priceCheckPersistent":
+      overlayController?.stopRewardScrolling()
       priceGeneration += 1
       let generation = priceGeneration
       let persistent = action == "priceCheckPersistent"
@@ -520,7 +518,7 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 }
 
 // Read one game-window crop only. Never persist pixels or send OCR text to a pricing service.
-private enum RuneshapeCapture {
+enum RuneshapeCapture {
   @MainActor static func read(_ app: NSRunningApplication) async -> ([String], String) {
     guard CGPreflightScreenCaptureAccess() else { return ([], "") }
     guard let point = CGEvent(source: nil)?.location else { return ([], "Move the pointer over the reward list and try again.") }
@@ -541,7 +539,7 @@ private enum RuneshapeCapture {
       config.height = Int(window.frame.height * CGFloat(filter.pointPixelScale))
       let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
       do {
-        let rows = try await Task.detached { try recognize(image) }.value
+        let rows = try await Task.detached { try await recognize(image) }.value
         return (rows, rows.isEmpty ? "No item was copied. Keep the English Runeshape list visible and scan again." : "")
       } catch {
         return ([], "The game window was captured, but text recognition failed. Try again.")
@@ -549,22 +547,58 @@ private enum RuneshapeCapture {
     } catch { return ([], "Could not capture PoE 2. Check Screen Recording for this build and reopen ExileWorth.") }
   }
 
-  private static func strips(_ image: CGImage, rowLimit: UInt8 = 202, brightLimit: UInt8 = 213) -> [CGRect] {
-    let w = image.width, h = image.height, half = max(12, Int((Double(min(w,h))/32).rounded()))
-    guard w > half*2, h >= 40, let ctx = CGContext(data:nil, width:w, height:h, bitsPerComponent:8, bytesPerRow:w*4, space:CGColorSpaceCreateDeviceRGB(), bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
+  // All brightness checks on the same panel share a single rendering.
+  // Release it before starting the next Vision request.
+  private static func strips(_ image: CGImage, locatingPanel: Bool = false) -> [CGRect] {
+    let w = image.width, h = image.height
+    guard let ctx = CGContext(data:nil, width:w, height:h, bitsPerComponent:8, bytesPerRow:w*4, space:CGColorSpaceCreateDeviceRGB(), bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return [] }
     ctx.draw(image, in:CGRect(x:0,y:0,width:w,height:h))
-    let bytes = ctx.data!.assumingMemoryBound(to:UInt8.self)
+    return withExtendedLifetime(ctx) {
+      let bytes = ctx.data!.assumingMemoryBound(to:UInt8.self)
+      func bands(_ row: UInt8, _ bright: UInt8) -> [CGRect] {
+        strips(bytes, width: w, height: h, rowLimit: row, brightLimit: bright)
+      }
+      if locatingPanel {
+        let bright = bands(190, 175)
+        return bright.count >= 3 ? bright : bands(165, 150)
+      }
+      var boxes = bands(202, 213)
+      if boxes.count < 4 {
+        let dim = bands(185, 190)
+        if dim.count >= 4 { boxes = dim }
+      }
+      let shaded = bands(190, 175)
+      return shaded.count > boxes.count && shaded.count >= 3 ? shaded : boxes
+    }
+  }
+
+  private static func strips(_ bytes: UnsafePointer<UInt8>, width w: Int, height h: Int,
+                             rowLimit: UInt8, brightLimit: UInt8) -> [CGRect] {
+    let half = max(12, Int((Double(min(w,h))/32).rounded()))
+    guard w > half*2, h >= 40 else { return [] }
     typealias Band = (start:Int, end:Int)
     var best:[Band] = [], center = 0, size = 0, score = 0.0
     // Match the repeated parchment gutters, including double-height Saga rows.
+    let required = Int(ceil(Double(half) * 0.56))
     for x in stride(from:half,to:w-half,by:half) {
       var runs:[Band] = [], top = -1
       for y in 0...h {
         var hits = 0
         if y < h {
-          for i in stride(from:x-half,to:x+half,by:2) where bytes[(y*w+i)*4+1] >= rowLimit { hits += 1 }
+          // Sampling every other pixel gives exactly `half` samples.
+          // Stop once the remaining samples cannot affect the decision.
+          var misses = 0
+          for i in stride(from:x-half,to:x+half,by:2) {
+            if bytes[(y*w+i)*4+1] >= rowLimit {
+              hits += 1
+              if hits >= required { break }
+            } else {
+              misses += 1
+              if misses > half - required { break }
+            }
+          }
         }
-        if Double(hits) >= Double(half)*0.56 {
+        if hits >= required {
           if top < 0 { top = y }
         } else if top >= 0 {
           if let last = runs.last, top-last.end <= 3 { runs[runs.count-1].end = y }
@@ -573,14 +607,14 @@ private enum RuneshapeCapture {
         }
       }
       for length in Set(runs.map { $0.end-$0.start }).sorted() where length >= 14 && length*100 <= h*13 {
-        var group:[Band] = [], matches = 0
+        var group:[Band] = [], value = 0.0
         for band in runs {
           let n = band.end-band.start
           if n*100 < length*76 || n*100 > length*223 { continue }
-          if let prev = group.last, (band.start-prev.end)*100 > length*62 { group = []; matches = 0 }
+          if let prev = group.last, (band.start-prev.end)*100 > length*62 { group = []; value = 0 }
           group.append(band)
-          if abs(n-length)*100 < length*14 { matches += 1 }
-          let value = Double(group.count) + Double(matches)/2 + Double(length)/1000
+          // Prefer whole rows over bright fragments above and below the text.
+          value += Double(min(n, length)) * (abs(n-length)*100 < length*14 ? 1.5 : 1)
           if group.count >= 3 && group.count <= 32 && value > score {
             best = group; score = value; size = length; center = x
           }
@@ -635,8 +669,42 @@ private enum RuneshapeCapture {
     return (try? scan(sample, fast: true, columnOnly: true)) ?? []
   }
 
-  // Read skill and support labels one row at a time. The last gutter can
-  // fade into the background, so do not cut the last line to its bright pixels.
+  // Cache only text and a digest of a complete strip. Never retain a game image.
+  private final class StripCache: @unchecked Sendable {
+    let entries = NSCache<NSString, NSArray>()
+    init() { entries.countLimit = 192 }
+  }
+  private static let stripCache = StripCache()
+  private static func fingerprint(_ image: CGImage) -> String? {
+    let w = image.width, h = image.height
+    if let ctx = CGContext(data:nil, width:w, height:h, bitsPerComponent:8, bytesPerRow:w*4,
+      space:CGColorSpaceCreateDeviceRGB(), bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) {
+      ctx.draw(image, in:CGRect(x:0,y:0,width:w,height:h))
+      let bytes = UnsafeRawBufferPointer(start:ctx.data!, count:w*h*4)
+      var hash = SHA256()
+      hash.update(bufferPointer: bytes)
+      let digest = hash.finalize()
+      return "\(w)-\(h)-\(digest)"
+    }
+    return nil
+  }
+
+  private static func imageKey(_ image: CGImage, mode: String, digest: String? = nil) -> NSString? {
+    (digest ?? fingerprint(image)).map { "\(mode)-\($0)" as NSString }
+  }
+
+  private static func stripText(_ image: CGImage, mode: String, request: VNRecognizeTextRequest) -> [String] {
+    let key = imageKey(image, mode:mode)
+    if let key, let words = stripCache.entries.object(forKey:key) as? [String] { return words }
+    do { try VNImageRequestHandler(cgImage:image).perform([request]) } catch { return [] }
+    var observations = request.results ?? []
+    if mode != "gem" { observations.sort { $0.boundingBox.minX < $1.boundingBox.minX } }
+    let words = observations.compactMap { $0.topCandidates(1).first?.string }
+    if let key, !words.isEmpty { stripCache.entries.setObject(words as NSArray, forKey:key) }
+    return words
+  }
+
+  // The last gutter may fade, so retain the full height of the final label.
   private static func gemLabels(_ image: CGImage, bands: [CGRect]) -> [String] {
     let heights = bands.map { $0.height }.sorted()
     let typical = heights[heights.count / 4]
@@ -648,9 +716,7 @@ private enum RuneshapeCapture {
       let request = VNRecognizeTextRequest()
       request.recognitionLevel = .fast
       request.usesLanguageCorrection = false
-      try? VNImageRequestHandler(cgImage: crop).perform([request])
-      for observation in request.results ?? [] {
-        guard let text = observation.topCandidates(1).first?.string else { continue }
+      for text in stripText(crop, mode:"gem", request:request) {
         let label = text.replacingOccurrences(of: #"^(Skill(?: Level \d{1,2})?|Support)[.:=;\-]+\s*"#,
           with: "$1: ", options: .regularExpression)
         if label == "Verisium Pile" || label.hasPrefix("Skill: ") || label.hasPrefix("Skill Level ") || label.hasPrefix("Support: ") { return label }
@@ -659,54 +725,173 @@ private enum RuneshapeCapture {
     }
   }
 
+  private static func stackKey(_ line: String) -> String {
+    line.lowercased().replacingOccurrences(of: "×", with: "x")
+      .replacingOccurrences(of: " ", with: "")
+      .replacingOccurrences(of: "^[il]x", with: "1x", options: .regularExpression)
+  }
+
   // A longer alternate read can still drop a complete tier or its quantity.
   private static func preservesOrbStacks(_ rows: [String], in alternate: [String]) -> Bool {
-    func key(_ line: String) -> String {
-      line.lowercased().replacingOccurrences(of: "×", with: "x")
-        .replacingOccurrences(of: " ", with: "")
-        .replacingOccurrences(of: "^[il]x", with: "1x", options: .regularExpression)
-    }
-    let keys = Set(alternate.map(key))
-    return rows.map(key).allSatisfy {
+    let keys = Set(alternate.map(stackKey))
+    return rows.map(stackKey).allSatisfy {
       $0.range(of: #"^[1-9]\d{0,3}x(?:perfect|greater|lesser)(?:[a-z]+orb|orbof[a-z]+)$"#,
                options: .regularExpression) == nil || keys.contains($0)
     }
   }
 
-  static func recognize(_ image: CGImage) throws -> [String] {
+  // Check the source crop and target dimensions before enlarging the
+  // text. Identical crops can reuse labels without rebuilding the mask.
+  private static func contrastLabels(_ image: CGImage, scale: CGFloat, digest: String? = nil) -> [String]? {
+    let w = Int(CGFloat(image.width) * scale), h = Int(CGFloat(image.height) * scale)
+    let key = imageKey(image, mode: "contrast-\(w)-\(h)", digest: digest)
+    if let key, let labels = stripCache.entries.object(forKey: key) as? [String] { return labels }
+    guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+      bytesPerRow: w, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: 0) else { return nil }
+    ctx.interpolationQuality = .high
+    ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+    let bytes = ctx.data!.assumingMemoryBound(to: UInt8.self)
+    for i in 0..<w*h { bytes[i] = UInt8(clamping: (Int(bytes[i]) - 100) * 5) }
+    guard let mask = ctx.makeImage(),
+          let labels = try? readPanel(mask, fast: true, columnOnly: true) else { return nil }
+    if let key, labels.count >= 2 { stripCache.entries.setObject(labels as NSArray, forKey: key) }
+    return labels
+  }
+
+  private static func currencyRows(_ image: CGImage, bands: [CGRect], edge: Int) -> [String]? {
+    guard bands.count >= 3, let first = bands.first, let last = bands.last else { return nil }
+    let height = bands.map { $0.height }.sorted()[bands.count / 2]
+    let left = max(0, CGFloat(edge) - 14 * height)
+    // Faded gutters can hide the last few bands from the geometry pass.
+    let rect = CGRect(x: left, y: first.minY - height, width: CGFloat(edge) - left,
+      height: last.maxY - first.minY + height * 5)
+    guard let column = image.cropping(to: rect) else { return nil }
+    // At roughly 95 pixels per parchment row, Vision keeps the thin strokes
+    // in Whetstone and Etcher. Bound the allocation for unusually long lists.
+    let scale = min(95 / height, 4096 / CGFloat(column.height))
+    guard let labels = contrastLabels(column, scale: scale),
+          labels.count >= bands.count, Set(labels).count == labels.count else { return nil }
+    // Only short-circuit on complete currency stacks. Keep the tooltip
+    // and individual strip passes for mixed lists, gems and uncertain text.
+    // Leave OCR spelling as read. The pricing layer checks the entire
+    // name against the league catalogue and flags any repaired spelling.
+    let quality = #"(?:Black[a-z]+s Wh[a-z]+|Arcan[a-z]+s E[a-z]+|Ar[a-z]+s Scrap|Glassblowers Bauble|Gemcutters Prism)"#
+    let orb = #"(?:Greater |Perfect )?(?:(?:Chaos|Regal|Exalted) Orb|Orb of (?:Transmutation|Augmentation))"#
+    let currency = #"^[1-9]\d{0,3}\s*[x×]\s*(?:"# + quality + "|" + orb + "|Divine Orb|Vaal Orb|Orb of (?:Chance|Alchemy|Annulment))$"
+    guard labels.allSatisfy({ label in
+      let text = label.replacingOccurrences(of: "['’]", with: "", options: .regularExpression)
+      return text.range(of: currency, options: [.regularExpression, .caseInsensitive]) != nil
+    }) else { return nil }
+    return ["#visible=" + String(labels.count)] + labels
+  }
+
+  // A bare multiplication mark can resemble part of a digit. Check the
+  // same row and full rune name, never a separate offer of that rune.
+  private static func checkedRune(_ chosen: String, against missing: String) -> String {
+    guard missing.hasPrefix("?x "), missing.localizedCaseInsensitiveContains("rune"),
+          let split = chosen.firstIndex(where: { "xX×".contains($0) }),
+          let count = Int(chosen[..<split].trimmingCharacters(in: .whitespaces)), count > 1,
+          stackKey(chosen) == String(count) + stackKey(missing).dropFirst() else { return chosen }
+    return missing
+  }
+
+  private static func checkedRuneCounts(_ chosen: [String], against other: [String]) -> [String] {
+    guard other.contains(where: { $0.hasPrefix("?x ") }) else { return chosen }
+    let offset = other.first?.hasPrefix("#visible=") == true ? 1 : 0
+    guard chosen.count == other.count - offset else { return chosen }
+    return chosen.enumerated().map { checkedRune($0.element, against: other[$0.offset + offset]) }
+  }
+
+  // Contrast can erase a thin leading digit. Prefer the existing complete
+  // read only if every name and every still-visible count agrees in order.
+  private static func preferOriginalCounts(_ original: [String], over alternate: [String], bands: Int) -> Bool {
+    guard alternate.count == bands, alternate.contains(where: { $0.hasPrefix("?x ") }) else { return false }
+    let rows = original.filter { !$0.hasPrefix("#") }
+    guard rows.count == bands else { return false }
+    var seen = Set<String>()
+    for (row, other) in zip(rows, alternate) {
+      let full = stackKey(row), masked = stackKey(other)
+      guard let prefix = full.range(of: #"^[1-9]\d{0,3}x"#, options: .regularExpression) else { return false }
+      let name = String(full[prefix.upperBound...])
+      guard !name.isEmpty, seen.insert(name).inserted,
+            masked == full || masked == "?x" + name else { return false }
+    }
+    return true
+  }
+
+  // Fast Vision sometimes omits the entire count on short orb names. Try
+  // one accurate column only for incomplete long lists. Model initialization
+  // can take seconds, so bound the wait and allow only one outstanding retry.
+  private static let columnSlot = DispatchSemaphore(value: 1)
+
+  private static func completeCurrencyPage(_ panel: CGImage, digest: String?, bands: Int,
+                                           rows: [String]) -> [String]? {
+    let known = rows.filter { !$0.hasPrefix("#") }.map(stackKey)
+    func currency(_ key: String) -> Bool {
+      key.range(of: #"^[1-9]\d{0,3}x(?:(?:perfect|greater|lesser)?(?:[a-z]+orb|orbof[a-z]+)|mirrorofkalandra)$"#,
+                options: .regularExpression) != nil
+    }
+    guard bands >= 7, known.count >= 2, known.count < bands, known.allSatisfy(currency),
+          columnSlot.wait(timeout: .now()) == .success else { return nil }
+    let done = DispatchSemaphore(value: 0)
+    let result = OSAllocatedUnfairLock(initialState: [String]())
+    DispatchQueue.global(qos: .userInitiated).async {
+      defer { columnSlot.signal(); done.signal() }
+      if let labels = try? scan(panel, fast: false, columnOnly: true, digest: digest) {
+        result.withLock { $0 = labels }
+      }
+    }
+    guard done.wait(timeout: .now() + .milliseconds(250)) == .success else { return nil }
+    let labels = result.withLock { $0 }
+    let keys = Set(labels.map(stackKey))
+    guard labels.count == bands, keys.count == bands, keys.allSatisfy(currency),
+          keys.isSuperset(of: known) else { return nil }
+    return ["#visible=" + String(bands)] + labels
+  }
+
+  static func recognize(_ image: CGImage) async throws -> [String] {
     // The accurate Vision model can fail to initialize while the game is running.
     // Retry the list independently of tooltips and other text. Fast Vision
     // can miss a whole line even when it finds several valid names.
     // Find the list edge even in windowed mode and on cropped captures.
     // Keep image processing local to the parchment, away from overlay prices.
-    let bright = strips(image, rowLimit: 190, brightLimit: 175)
-    let bands = bright.count >= 3 ? bright : strips(image, rowLimit: 165, brightLimit: 150)
+    let bands = strips(image, locatingPanel: true)
     let edges = bands.map { Int($0.maxX) }.sorted()
     let width = edges.count >= 3 ? edges[edges.count / 2] : Int(Double(image.height) * 0.54)
+    // Drain temporary Vision and Core Graphics objects before full-panel OCR.
+    let currency = autoreleasepool { currencyRows(image, bands: bands, edge: width) }
+    if let currency { return currency }
     if image.width > width, (edges.count >= 3 || image.width > image.height),
-       let panel = image.cropping(to: CGRect(x: 0, y: 0, width: width, height: image.height)),
-       let narrow = try? scan(panel, fast: true) {
-      let column = rewardColumn(panel)
-      if edges.count >= 3 {
-        if narrow.contains(where: { $0.hasPrefix("Skill") || $0.hasPrefix("Support") }) {
-          let labels = gemLabels(image, bands: bands)
-          if labels.count == bands.count { return ["#visible=" + String(labels.count)] + labels }
+       let panel = image.cropping(to: CGRect(x: 0, y: 0, width: width, height: image.height)) {
+      // The two reads are independent. Keep the same priority and checks
+      // regardless of which Vision request finishes first.
+      let digest = fingerprint(panel)
+      async let alternate = edges.count >= 3
+        ? contrastLabels(panel, scale: width < 750 ? 1.5 : 1.0, digest: digest) : nil
+      if let narrow = try? scan(panel, fast: true, digest: digest) {
+        if edges.count >= 3 {
+          if let complete = completeCurrencyPage(panel, digest: digest, bands: bands.count, rows: narrow) {
+            return complete
+          }
+          if narrow.contains(where: { $0.hasPrefix("Skill") || $0.hasPrefix("Support") }) {
+            let labels = gemLabels(image, bands: bands)
+            if labels.count == bands.count { return ["#visible=" + String(labels.count)] + labels }
+          }
+          if let labels = await alternate, labels.count >= 2,
+             preservesOrbStacks(narrow, in: labels),
+             labels.count >= narrow.filter({ !$0.hasPrefix("#") }).count {
+            if preferOriginalCounts(narrow, over: labels, bands: bands.count) {
+              return narrow
+            }
+            return checkedRuneCounts(labels, against: narrow)
+          }
         }
-        let scale = width < 750 ? 1.5 : 1.0
-        let w = Int(Double(width)*scale), h = Int(Double(panel.height)*scale)
-        if let ctx = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:w,space:CGColorSpaceCreateDeviceGray(),bitmapInfo:0) {
-          ctx.interpolationQuality = .high
-          ctx.draw(panel,in:CGRect(x:0,y:0,width:w,height:h))
-          let bytes=ctx.data!.assumingMemoryBound(to:UInt8.self)
-          for i in 0..<w*h { bytes[i]=UInt8(clamping:(Int(bytes[i])-100)*5) }
-          if let mask = ctx.makeImage(), let labels = try? scan(mask,fast:true,columnOnly:true),
-             labels.count >= 2 && preservesOrbStacks(narrow, in: labels) && labels.count >= narrow.filter({ !$0.hasPrefix("#") }).count { return labels }
-        }
+        let column = rewardColumn(panel)
+        let count = narrow.filter { !$0.hasPrefix("#") }.count
+        // Do not combine alternate OCR spellings as separate offers.
+        if column.count >= 2 && column.count > count && preservesOrbStacks(narrow, in: column) { return column }
+        if count >= 2 { return narrow }
       }
-      let count = narrow.filter { !$0.hasPrefix("#") }.count
-      // Do not combine alternate OCR spellings as separate offers.
-      if column.count >= 2 && column.count > count && preservesOrbStacks(narrow, in: column) { return column }
-      if count >= 2 { return narrow }
     }
     if let quick = try? scan(image, fast: true), quick.filter({ !$0.hasPrefix("#") }).count >= 2 {
       return quick
@@ -714,14 +899,24 @@ private enum RuneshapeCapture {
     return try scan(image, fast: false)
   }
 
-  private static func scan(_ image: CGImage, fast: Bool, columnOnly: Bool = false) throws -> [String] {
-    func reader() -> VNRecognizeTextRequest {
+  private static func scan(_ image: CGImage, fast: Bool, columnOnly: Bool = false, digest: String? = nil) throws -> [String] {
+    let key = imageKey(image, mode:"panel-\(fast)-\(columnOnly)", digest: digest)
+    if let key, let rows = stripCache.entries.object(forKey:key) as? [String] { return rows }
+    let rows = try autoreleasepool { try readPanel(image, fast:fast, columnOnly:columnOnly) }
+    if let key, rows.filter({ !$0.hasPrefix("#") }).count >= 2 {
+      stripCache.entries.setObject(rows as NSArray, forKey:key)
+    }
+    return rows
+  }
+
+  private static func readPanel(_ image: CGImage, fast: Bool, columnOnly: Bool) throws -> [String] {
+    @Sendable func reader() -> VNRecognizeTextRequest {
       let request = VNRecognizeTextRequest()
       request.recognitionLanguages = ["en-US"]
       request.usesLanguageCorrection = false
       if fast {
         request.recognitionLevel = .fast
-      } else if let cpu = try? request.supportedComputeStageDevices[.main]?.first(where: {
+      } else if !columnOnly, let cpu = try? request.supportedComputeStageDevices[.main]?.first(where: {
         if case .cpu = $0 { return true }
         return false
       }) {
@@ -729,10 +924,21 @@ private enum RuneshapeCapture {
       }
       return request
     }
-    let request = reader()
-    try VNImageRequestHandler(cgImage: image).perform([request])
-    let lines = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+    // Release the full-image Vision objects before reading individual
+    // rows. Only the original text and positions are needed from here.
+    let recognized: [(CGRect, String)] = try autoreleasepool {
+      let request = reader()
+      try VNImageRequestHandler(cgImage: image).perform([request])
+      return (request.results ?? []).compactMap { obs in
+        guard let text = obs.topCandidates(1).first?.string else { return nil }
+        return (obs.boundingBox, text)
+      }
+    }
+    let lines = recognized.map { $0.1 }
     let header = lines.contains { $0.localizedCaseInsensitiveContains("shape combinations") }
+    func bareMark(_ line: String) -> Bool {
+      line.first.map { "xX×".contains($0) } == true && line.dropFirst().first == " "
+    }
     func reward(_ raw:String) -> String? {
       let line = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         .replacingOccurrences(of: #"(\))\s*['’]$"#, with: "$1", options: .regularExpression)
@@ -741,37 +947,49 @@ private enum RuneshapeCapture {
       }
       // Vision sometimes separates the stack count from the name.
       // Never assume a quantity for these rows or standalone tooltip titles.
-      if header, line != line.uppercased(),
-         line.range(of: #"^(?:[xX×]\s*)?(?:(?:Greater |Perfect |Lesser )?[A-Za-z]+ Rune|Rune of [A-Za-z]+|(?:Perfect |Greater |Lesser )?(?:Chaos Orb|Exalted Orb|Orb of (?:Augmentation|Transmutation))|[A-Za-z]+(?:['’]s| s)? Saga(?: [Il])?)$"#, options: .regularExpression) != nil {
+      if header || (bareMark(line) && line.localizedCaseInsensitiveContains("rune")), line != line.uppercased(),
+         line.range(of: #"^(?:[xX×]\s*)?(?:(?:Greater |Perfect |Lesser )?[A-Za-z]+ Rune|Rune of (?:the )?[A-Za-z]+|Thane [A-Za-z]+['’]?s Rune of [A-Za-z]+|(?:Perfect |Greater |Lesser )?(?:Chaos Orb|Exalted Orb|Orb of (?:Augmentation|Transmutation))|[A-Za-z]+(?:['’]s| s)? Saga(?: [Il])?)$"#, options: .regularExpression) != nil {
         return "?x " + line.replacingOccurrences(of: #"^[xX×]\s+"#, with: "", options: .regularExpression)
       }
       return nil
     }
     if columnOnly { return Array(lines.compactMap(reward).prefix(48)) }
-    var boxes = strips(image)
-    if boxes.count < 4 {
-      let dim = strips(image, rowLimit: 185, brightLimit: 190)
-      if dim.count >= 4 { boxes = dim }
+    let boxes = strips(image)
+    // Classify each observation once, in Vision order. Multiple bands
+    // can examine it, including the inset title check below.
+    let observations: [(CGPoint, String, Bool)] = recognized.compactMap { b, text in
+      guard let label = reward(text) else { return nil }
+      return (CGPoint(x:b.midX*CGFloat(image.width), y:(1-b.midY)*CGFloat(image.height)),
+              label, label.hasPrefix("?x ") && bareMark(text.trimmingCharacters(in: .whitespaces)))
     }
-    let shaded = strips(image, rowLimit: 190, brightLimit: 175)
-    if shaded.count > boxes.count && shaded.count >= 3 { boxes = shaded }
-    let observations = request.results ?? []
-    var rows = lines.compactMap(reward)
-    for box in boxes {
+    var rows = observations.map { $0.1 }
+    // These first reads are independent. Limit Vision to two small
+    // strips at a time and merge in screen order before deciding on retries.
+    let mode = fast ? "fast" : "accurate"
+    let parallel = fast && boxes.count >= 3 && ProcessInfo.processInfo.activeProcessorCount > 1
+    let wordsByRow = OSAllocatedUnfairLock(
+      initialState: [[String]](repeating: [], count: parallel ? boxes.count : 0)
+    )
+    if parallel {
+      DispatchQueue.concurrentPerform(iterations: 2) { lane in
+        for i in stride(from: lane, to: boxes.count, by: 2) {
+          autoreleasepool {
+            guard let crop = image.cropping(to: boxes[i]) else { return }
+            let words = stripText(crop, mode: mode, request: reader())
+            wordsByRow.withLock { $0[i] = words }
+          }
+        }
+      }
+    }
+    for (index, box) in boxes.enumerated() {
       guard let crop = image.cropping(to:box) else { continue }
-      let original = observations.first { obs in
-        let b = obs.boundingBox
-        return box.contains(CGPoint(x:b.midX*CGFloat(image.width),y:(1-b.midY)*CGFloat(image.height))) &&
-          obs.topCandidates(1).first.flatMap { reward($0.string) } != nil
-      }?.topCandidates(1).first.flatMap { reward($0.string) }
+      let observation = observations.firstIndex { box.contains($0.0) }
       for pass in 0...1 {
         guard let sample = pass == 0 ? crop : retry(crop) else { continue }
-        let rowRequest = reader()
-        try? VNImageRequestHandler(cgImage:sample).perform([rowRequest])
-        // Read split count and name observations in geometric order within
-        // this strip. Do not attach a count from another row or the tooltip.
-        let words = (rowRequest.results ?? []).sorted { $0.boundingBox.minX < $1.boundingBox.minX }
-          .compactMap { $0.topCandidates(1).first?.string.trimmingCharacters(in:.whitespaces) }
+        let raw = parallel && pass == 0
+          ? wordsByRow.withLock { $0[index] }
+          : stripText(sample, mode: mode, request: reader())
+        let words = raw.map { $0.trimmingCharacters(in:.whitespaces) }
         var options = words
         if let index = words.firstIndex(where: {
           $0.range(of: #"^(?:[1-9]\d{0,3}|[Il])\s*[xX×]?$"#, options:.regularExpression) != nil
@@ -780,15 +998,19 @@ private enum RuneshapeCapture {
         }
         let candidates = options.compactMap(reward)
         guard let candidate = candidates.first(where: { !$0.hasPrefix("?x ") }) ?? candidates.first else { continue }
-        if let old = original {
-          guard let i = rows.firstIndex(of:old) else { break }
-          if old.hasPrefix("?x ") {
+        if let i = observation {
+          let old = observations[i].1
+          if candidate.hasPrefix("?x "), !old.hasPrefix("?x ") {
+            if words.contains(where: bareMark) { rows[i] = checkedRune(old, against: candidate) }
+          } else if old.hasPrefix("?x ") {
             let parts = candidate.components(separatedBy: CharacterSet(charactersIn:"xX×"))
             guard parts.count >= 2, !candidate.hasPrefix("?"),
                   candidate.dropFirst(parts[0].count+1).trimmingCharacters(in:.whitespaces).lowercased() ==
                   old.dropFirst(3).lowercased() else { continue }
-            rows[i] = candidate
+            rows[i] = observations[i].2 ? checkedRune(candidate, against: old) : candidate
           } else if candidate.lowercased().hasPrefix(old.lowercased()) {
+            // A narrow crop can append the vertical border to a complete name.
+            if old.localizedCaseInsensitiveContains(" Thane "), candidate.dropFirst(old.count).first == " " { break }
             rows[i] = candidate
           }
         } else if !rows.contains(candidate) {
@@ -799,7 +1021,13 @@ private enum RuneshapeCapture {
       }
     }
     guard rows.count >= 2 || header else { return [] }
-    if boxes.count >= 3 { rows.insert("#visible="+String(boxes.count),at:0) }
+    if boxes.count >= 3 {
+      // The inset heading can look like a fifth band above four long offers.
+      let insetTitle = boxes.count >= 4 && boxes[0].minX > boxes[1].minX + boxes[0].height &&
+        rows.count == boxes.count - 1 && rows.allSatisfy { $0.localizedCaseInsensitiveContains(" Thane ") } &&
+        !observations.contains { boxes[0].contains($0.0) }
+      rows.insert("#visible=" + String(boxes.count - (insetTitle ? 1 : 0)), at:0)
+    }
     var result = Array(rows.prefix(48))
     // Only pair a level with its own tooltip title. Never use the required character level.
     for (index, line) in lines.enumerated() where line == line.uppercased() && line.count >= 4 {

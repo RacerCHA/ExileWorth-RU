@@ -49,9 +49,21 @@ internal static class Program
             ["?x Rune of Reach", "1x Lesser Ward Rune", "1x lesser ward rune", "1x Rune of Renown", "1x Rune of"],
             [("Rune of Reach", 35), ("Lesser Ward Rune", 24.84), ("Rune of Renown", 23.68)],
             new(), true);
-        if (runePanel.Priced != 2 || !runePanel.Text.StartsWith("★ BEST SEEN   1× Lesser Ward Rune") ||
+        if (runePanel.Priced != 2 || runePanel.Text.Contains("★ BEST") || !runePanel.Text.StartsWith("1× Lesser Ward Rune") ||
             !runePanel.Text.Contains("check quantity"))
             throw new InvalidOperationException("Uncertain rune quantity must not win a stack comparison.");
+        (string Name, double Rate)[] thanes = [
+            ("Thane Girt's Rune of Wildness", 1.094), ("Thane Grannell's Rune of Mastery", 5.72),
+            ("Thane Leld's Rune of Spring", 2.645), ("Thane Myrk's Rune of Summer", 2)];
+        var named = ExileWorth.Windows.Runeshapes.Rank(
+            ["#visible=4", "1x Thane Girt's Rune of Wildness", "1x Thane Grannell's Rune of Masiery",
+             "1x Thane Leld's Rune of Spring", "1x Thane Myrk's Rune of Summer"], thanes, new(), true);
+        if (named.Priced != 4 || !named.Text.StartsWith("★ BEST SEEN   1× Thane Grannell's Rune of Mastery") ||
+            !named.Text.Contains("verify")) throw new Exception("Verify named runes against their complete owner.");
+        var missing = ExileWorth.Windows.Runeshapes.Rank(
+            ["?x Thane Grannell's Rune of Mastery", "1x Thane Leld's Rune of Spring"], thanes, new(), true);
+        if (missing.Text.Contains("BEST") || missing.Priced != 1 || !missing.Partial || missing.Url != null)
+            throw new Exception("An unknown stack must block the winner highlight.");
         var pages = new ExileWorth.Windows.RewardPages();
         pages.Add(["#visible=2","1x Adept Rune","3x Artificer's Orb"], false, "A", 0, 1, 0);
         var merged = pages.Add(["#visible=2","1x Adept Rune","2x Artificer's Orb"], true, "A", 0, 1, 10);
@@ -59,6 +71,42 @@ internal static class Program
             throw new Exception("Overlapping pages must retain distinct stacks and survive a failed scan.");
         if (pages.Add([], true, "B", 0, 1, 30).Length != 0)
             throw new Exception("New league must discard previous pages.");
+        // First page has an uncertain stack. The next page overlaps it, so
+        // one readable quantity resolves it without creating an 18th offer.
+        var longList = new ExileWorth.Windows.RewardPages();
+        var longMarket = Enumerable.Range(1, 17).Select(i => ($"Reward {i}", (double)i)).ToArray();
+        string[] RewardPage(int start) => ["#visible=9", .. Enumerable.Range(start, 9).Select(i => $"1x Reward {i}")];
+        var firstPage = RewardPage(1);
+        firstPage[9] = "?x Reward 9";
+        var seen = longList.Add(firstPage, false, "A", 7, 1, 0);
+        var initialRank = ExileWorth.Windows.Runeshapes.Rank(seen, longMarket, new(), true);
+        if (initialRank.Priced != 8 || initialRank.Detected != 9 || initialRank.Text.Contains("BEST"))
+            throw new Exception("A missing quantity cannot be ranked.");
+        var lastPage = RewardPage(9);
+        if (longList.AppendScroll(lastPage, "B", 7, 1, 10) != null ||
+            longList.AppendScroll(lastPage, "A", 8, 1, 10) != null ||
+            longList.AppendScroll(lastPage, "A", 7, 2, 10) != null ||
+            longList.AppendScroll([], "A", 7, 1, 10) != null ||
+            longList.AppendScroll(["1x Reward 17"], "A", 7, 1, 10) != null)
+            throw new Exception("Scroll checks must stay on the same list and scope.");
+        var allOffers = longList.AppendScroll(lastPage, "A", 7, 1, 20) ?? throw new Exception("Missed second page.");
+        var allPrices = ExileWorth.Windows.Runeshapes.Rank(allOffers, longMarket, new(), true);
+        if (allPrices.Priced != 17 || allPrices.Detected != 17 || allPrices.Partial ||
+            !allPrices.Text.StartsWith("★ BEST   1× Reward 17"))
+            throw new Exception("Expected all 17 rewards and the winner from the last page.");
+        if (longList.AppendScroll(lastPage, "A", 7, 1, 30) != null ||
+            longList.AppendScroll(firstPage, "A", 7, 1, 40) != null || longList.Scans != 2 ||
+            longList.CanContinue("A", 7, 1, 300020))
+            throw new Exception("Repeated or expired pages must not extend the scan.");
+        var alternate = lastPage.Select(row => row.Replace("1x ", "I× ")).ToArray();
+        if (longList.AppendScroll(alternate, "A", 7, 1, 50) != null || longList.Scans != 2)
+            throw new Exception("Equivalent stack prefixes must not trigger a new comparison.");
+        alternate[1] = "2x Reward 9";
+        var distinct = longList.AppendScroll(alternate, "A", 7, 1, 60);
+        if (distinct?.Length != allOffers.Length + 1 || !distinct.Contains("2x Reward 9"))
+            throw new Exception("Keep distinct quantities when overlapping pages use different prefixes.");
+        longList.Reset();
+        if (longList.CanContinue("A", 7, 1, 50)) throw new Exception("Reset must stop scroll checks.");
         var loading = ExileWorth.Windows.Runeshapes.Rank(
             ["#visible=3", "1x Adept Rune", "Support: Healing Runes"], [], new(), false);
         if (loading.Partial || loading.Text != "Checking reward prices…")
@@ -85,7 +133,7 @@ internal static class Program
             [("Olroth's Saga", 31), ("Vorana's Saga", 23), ("Uhtred's Saga", 52), ("Medved's Saga", 16),
              ("Artificer's Shard", 5), ("Artificer's Orb", 1.3), ("Greater Robust Rune", 4), ("Greater Resolve Rune", 60), ("Greater Adept Rune", 3)],
             new(), true);
-        if (recovered.Text.Contains("Shard") || recovered.Priced != 7 || recovered.Detected != 9 || !recovered.Text.StartsWith("★ BEST SEEN   1× Uhtred's Saga")
+        if (recovered.Text.Contains("Shard") || recovered.Priced != 7 || recovered.Detected != 9 || recovered.Text.Contains("★ BEST") || !recovered.Text.StartsWith("1× Uhtred's Saga")
             || !recovered.Text.Contains("check quantity") || !recovered.Text.Contains("1 unread"))
             throw new Exception("Saga and Greater Rune recovery must preserve quantities and gaps.");
         var repaired = ExileWorth.Windows.Runeshapes.Rank(
@@ -830,9 +878,12 @@ internal static class Program
                 await Until(() => client.HasExited, "game fixture exit");
                 if (version == 2)
                 {
-                    using var background = Process.Start(executable, "--tray --with-game")!;
-                    await Until(() => background.HasExited, "silent Steam launch");
-                    Assert(!IsWindowVisible(desktop), "Steam launch opened the desktop.");
+                    using var background = Process.Start(executable, "--tray")!;
+                    await Until(() => background.HasExited, "quiet sign-in launch");
+                    Assert(!IsWindowVisible(desktop), "Sign-in launch opened the desktop.");
+                    using var steam = Process.Start(executable, "--with-game")!;
+                    await Until(() => steam.HasExited && IsWindowVisible(desktop) && !IsIconic(desktop),
+                        "Steam restores the existing desktop");
                 }
                 else
                 {

@@ -11,6 +11,26 @@ internal sealed class RewardPages
     private long expires;
     public int Scans { get; private set; }
     public void Reset() { saved = []; Scans = 0; }
+    public bool CanContinue(string league, int revision, nint game, long now) =>
+        Scans > 0 && scope == (league, revision, game) && now < expires && HasList(saved);
+
+    private static bool HasList(string[] page) =>
+        page.Length >= 3 && page[0].StartsWith("#visible=") &&
+        int.TryParse(page[0].AsSpan(9), out int count) && count >= 3;
+
+    // Match Mac page identity without rewriting the original OCR or merging different stack sizes.
+    private static string PageKey(string row) =>
+        Regex.Replace(row.Replace('’', '\'').Replace('×', 'x'), @"^[IiLl][Xx]\s", "1x ");
+
+    // A wheel movement may only change the tooltip, or hit the end of the list.
+    // Never start a new comparison or replace earlier offers on that event.
+    public string[]? AppendScroll(string[] page, string league, int revision, nint game, long now)
+    {
+        if (!CanContinue(league, revision, game, now) || !HasList(page) ||
+            !page.Skip(1).Select(PageKey).Except(saved.Select(PageKey), StringComparer.OrdinalIgnoreCase).Any()) return null;
+        return Add(page, true, league, revision, game, now);
+    }
+
     public string[] Add(string[] page, bool pinned, string league, int revision, nint game, long now)
     {
         if (!pinned || scope != (league, revision, game) || now >= expires) Reset();
@@ -18,7 +38,7 @@ internal sealed class RewardPages
         scope = (league, revision, game);
         expires = now + 300_000;
         Scans++;
-        var all = saved.Concat(page).Distinct().ToArray();
+        var all = saved.Concat(page).DistinctBy(PageKey, StringComparer.OrdinalIgnoreCase).ToArray();
         int visible = all.Where(x => x.StartsWith("#visible="))
             .Select(x => int.TryParse(x[9..], out int n) ? n : 0).DefaultIfEmpty().Max();
         saved = [$"#visible={visible}", .. all.Where(x => !x.StartsWith("#visible="))];
@@ -94,6 +114,17 @@ internal static class Runeshapes
             if (!key.StartsWith("rune of ") || key.Length < 14) return null;
             var choices = catalog.Where(n => n.StartsWith("rune of ")
                 && n.Length == key.Length && OneEdit(key, n)).Take(2).ToArray();
+            return choices.Length == 1 ? choices[0] : null;
+        }
+        // Keep the full owner. Only a unique single substitution in the
+        // descriptor is safe, e.g. Masiery instead of Mastery.
+        var thane = Regex.Match(key, @"^(thane [a-z]+)'?s rune of ([a-z]{5,})$");
+        if (thane.Success)
+        {
+            var owner = thane.Groups[1].Value + "'s rune of ";
+            var word = thane.Groups[2].Value;
+            var choices = catalog.Where(n => n.StartsWith(owner, StringComparison.Ordinal) &&
+                n.Length == owner.Length + word.Length && OneEdit(n[owner.Length..], word)).Take(2).ToArray();
             return choices.Length == 1 ? choices[0] : null;
         }
         var parts = Regex.Match(key, @"^(greater |lesser |perfect |)([a-z]{4,})( rune|'s saga)$");
@@ -262,7 +293,10 @@ internal static class Runeshapes
         }
         bool partial = pending.Count > 0 || resolved.Values.Any(m => m.Inferred);
         var sorted = values.OrderByDescending(v => v.Total).ToList();
-        var lines = sorted.Select(v => (finished && v.Total == sorted[0].Total ? (partial ? "★ BEST SEEN   " : "★ BEST   ") : "") + v.Label);
-        return new(string.Join("\n", lines.Concat(pending)), sorted.FirstOrDefault().Link, sorted.Count, partial, Math.Max(detected, recognized.Length));
+        // A unit quote is not a comparable stack total. Never pick a
+        // winner or link a trade while an identified count is missing.
+        var missingCount = units.Count > 0;
+        var lines = sorted.Select(v => (!missingCount && v.Total == sorted[0].Total ? (partial ? "★ BEST SEEN   " : "★ BEST   ") : "") + v.Label);
+        return new(string.Join("\n", lines.Concat(pending)), missingCount ? null : sorted.FirstOrDefault().Link, sorted.Count, partial, Math.Max(detected, recognized.Length));
     }
 }

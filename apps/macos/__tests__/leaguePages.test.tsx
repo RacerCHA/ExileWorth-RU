@@ -38,6 +38,7 @@ jest.mock('../src/native/VLSettings', () => ({
 jest.mock('../src/native/VLEvents', () => ({
   onOverlayPin: () => () => {},
   onShowTrades: () => () => {},
+  onHotkey: () => () => {},
   onItemCopied: () => () => {},
   onSettingsChanged: (handler: typeof mockBroadcast) => {
     mockBroadcast = handler;

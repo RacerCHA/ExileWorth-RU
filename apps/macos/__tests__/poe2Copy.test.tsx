@@ -81,6 +81,7 @@ jest.mock('../src/services/trade', () => {
   };
 });
 jest.mock('../src/native/VLEvents', () => ({
+  onHotkey: () => () => {},
   onItemCopied: (handler: (payload: ItemCopiedPayload) => void) => {
     mockCopy.handler = handler;
     return () => {

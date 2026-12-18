@@ -1,16 +1,24 @@
 import type { TradeClient } from '@vaaluation/trade-client';
+import currencies from '../../../windows/src/runeshape-currencies.json';
 import gems from '../../../windows/src/runeshape-gems.json';
 import { compareRewards } from './runeshapes';
 
-type Market = { name: string; rate: number }[];
+export type Market = { name: string; rate: number }[];
 type Ask = { queryId: string; amount: number; currency: string };
 type Gem = { label: string; name: string; level?: number };
-type Row = { queryId?: string; label: string; total: number | null; note: string };
+type Row = {
+  queryId?: string;
+  label: string;
+  total: number | null;
+  note: string;
+  missingCount?: boolean;
+};
 export type Panel = {
   rows: Row[];
   status: string;
   summary?: string;
   partial?: boolean;
+  missingCount?: boolean;
   complete: boolean;
 };
 const units: Record<string, string> = {
@@ -56,6 +64,13 @@ const shape = /^(greater |lesser |perfect |)([a-z]{4,})( rune|'s saga)$/;
 const normalize = (line: string) =>
   line.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ');
 
+// Vision can drop the apostrophe from a possessive currency name.
+const possessives = new Map(
+  Object.values(currencies)
+    .filter((name) => name.includes("'s "))
+    .map((name) => [normalize(name).replace("'s ", 's '), normalize(name)]),
+);
+
 // Keep OCR recovery separate from manual price checks. Only complete,
 // uniquely correctable names with a known quantity can enter the ranking.
 export function scanExchange(lines: string[], rates: Market): Row[] {
@@ -64,16 +79,30 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
   const rows = new Map<string, Row>();
   const confirmed = new Set<string>();
   const hints = new Set<string>();
+  const missingCounts = new Set<string>();
   const clipped: { key: string; line: string }[] = [];
   for (const line of lines) {
     const m = /^([1-9]\d{0,3}|[Il?])\s*[xX×]\s*(.+)$/.exec(line);
-    const key = normalize(m?.[2] ?? line);
+    const raw = normalize(m?.[2] ?? line);
+    const key = m && !catalog.has(raw) ? (possessives.get(raw) ?? raw) : raw;
     let name = key;
     if (!catalog.has(key)) {
+      // Small text can turn m into rn and t into i or l. Only accept
+      // one remaining edit in a full, uniquely matched quality currency.
+      if (m && /^(?:black|arcan|ar[mr])/.test(key)) {
+        const stem = key.replace(/['’]/g, '').replace(/rn/g, 'm');
+        const matches = [...possessives].filter(
+          ([plain, full]) => catalog.has(full) && oneEdit(stem, plain),
+        );
+        if (matches.length === 1) name = matches[0]![1];
+      }
       // Vision can read the panel edge as a trailing I, or lose the possessive.
       // Only repair complete names and keep the original tier and stack count.
       if (m) {
         const repaired = key
+          // Bright parchment can hide the gap in "of the". Require the
+          // entire repaired market name, preserving the original count.
+          .replace(/^rune ofthe ([a-z ]+)$/, 'rune of the $1')
           .replace(/^([a-z]{4,})(?:'s| s)? saga(?: [il])?$/, "$1's saga")
           .replace(/^((?:greater|lesser|perfect) [a-z]{4,}) rene$/, '$1 rune');
         if (catalog.has(repaired)) name = repaired;
@@ -100,6 +129,19 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
         );
         if (candidates.length === 1) name = candidates[0]!;
       }
+      // Require the full Thane name and a unique catalogue match. A
+      // single OCR substitution in the final word can then be verified.
+      const thane = m && /^(thane [a-z]+)'?s rune of ([a-z]{5,})$/.exec(key);
+      if (thane) {
+        const prefix = thane[1] + "'s rune of ";
+        const matches = names.filter(
+          (n) =>
+            n.startsWith(prefix) &&
+            n.length === prefix.length + thane[2]!.length &&
+            oneEdit(n.slice(prefix.length), thane[2]!),
+        );
+        if (matches.length === 1) name = matches[0]!;
+      }
       const parts = shape.exec(key);
       if (parts) {
         const candidates = names.filter((n) => {
@@ -125,7 +167,8 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
       if (m) clipped.push({ key, line });
       continue;
     }
-    if (m?.[1] === '?') {
+    if (m?.[1] === '?' || (!m && key.startsWith('thane '))) {
+      missingCounts.add(name);
       hints.add(name);
       continue;
     }
@@ -164,7 +207,10 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
     const reward = compareRewards(hint, rates)[0]!;
     if (reward.each)
       rows.set('?' + hint, {
-        label: 'Possible · ' + reward.label.replace(/^1× /, ''),
+        label:
+          (missingCounts.has(hint) ? '' : 'Possible · ') +
+          reward.label.replace(/^1× /, ''),
+        missingCount: missingCounts.has(hint),
         total: null,
         note: Number(reward.each.toPrecision(4)) + ' ex each',
       });
@@ -210,7 +256,9 @@ export async function scanPrices(
   }
   if (cancelled()) return;
   update({
-    rows: [],
+    rows: [...plain, ...queue.keys()]
+      .slice(0, 10)
+      .map((label) => ({ label, total: null, note: 'Checking…' })),
     status: 'Loading exchange prices…',
     complete: false,
     partial: false,
@@ -218,6 +266,7 @@ export async function scanPrices(
   const rates = await loadRates().catch(() => []);
   if (cancelled()) return;
   const rows = scanExchange(plain, rates);
+  const missingCount = rows.some((r) => r.missingCount);
   const uncertain = rows.some((r) => r.total === null || r.note.includes('verify'));
   const waiting = new Map<string, Row>();
   for (const label of queue.keys()) {
@@ -250,14 +299,21 @@ export async function scanPrices(
         .filter((r) => complete || r.total !== null)
         .map((r) => ({ ...r }))
         .sort((a, b) => (b.total ?? -1) - (a.total ?? -1)),
-      status,
+      missingCount,
+      status:
+        complete && missingCount
+          ? 'Check quantities before choosing. Unit prices are unranked.'
+          : status,
       complete,
       partial:
         complete && (unread > 0 || uncertain || rows.some((r) => r.total === null)),
     });
   };
+  if (queue.size) show('Checking gem prices…');
   let stopped = false;
-  for (const gem of queue.values()) {
+  const cachedFirst = (gem: Gem) =>
+    Number((cache.get(JSON.stringify([league, gem.label]))?.until ?? 0) > Date.now());
+  for (const gem of [...queue.values()].sort((a, b) => cachedFirst(b) - cachedFirst(a))) {
     if (cancelled()) return;
     const row = waiting.get(gem.label)!;
     const key = JSON.stringify([league, gem.label]);
@@ -321,6 +377,7 @@ export async function scanPrices(
           : null;
     row.total = rate ? rate * ask.amount : null;
     row.note = row.total ? 'ask' : ask.amount + ' ' + ask.currency + ' · unranked';
+    show('Checking reward prices…');
   }
   show(
     stopped
@@ -336,4 +393,26 @@ export async function scanPrices(
             : 'Best among priced offers · any level is an estimate',
     true,
   );
+}
+
+// One loader per active league. Never reuse an empty or failed exchange response.
+export function rewardRates(load: () => Promise<{ rates: Market; partial: boolean }>) {
+  let pending: Promise<Market> | undefined;
+  let saved: Market = [];
+  let expires = 0;
+  return () => {
+    if (Date.now() < expires) return Promise.resolve(saved);
+    return (pending ??= load()
+      .then(({ rates, partial }) => {
+        if (rates.length) {
+          saved = rates;
+          expires = Date.now() + (partial ? 60000 : 300000);
+        }
+        return rates;
+      })
+      .catch(() => [])
+      .finally(() => {
+        pending = undefined;
+      }));
+  };
 }

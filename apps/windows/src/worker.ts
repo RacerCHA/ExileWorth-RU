@@ -1,3 +1,4 @@
+import currencies from './runeshape-currencies.json';
 import gems from './runeshape-gems.json';
 import { gunzipSync } from 'node:zlib';
 import { lookupWatch, atTarget, type WatchItem } from '@vaaluation/trade-client';
@@ -14,7 +15,7 @@ import {
   loadMarket,
   loadMarketCatalog,
   marketProfile,
-  type MarketCatalog,
+  MarketCatalog,
   type MarketPeriod,
   type HistoryPeriod,
   type CurrencyRate,
@@ -39,7 +40,7 @@ function tradeClient(game: Game) {
     limits,
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
-    userAgent: 'ExileWorth/0.1.42 (+https://github.com/wild-butterfly/ExileWorth)',
+    userAgent: 'ExileWorth/0.1.43 (+https://github.com/wild-butterfly/ExileWorth)',
     game,
   });
 }
@@ -61,7 +62,7 @@ const gameOf = (game: unknown): Game => (isGame(game) ? game : 'poe1');
 const engineFor = (game: unknown) => engines[gameOf(game)];
 const historyClient = (game: Game) =>
   new CurrencyHistoryClient({
-    userAgent: 'ExileWorth/0.1.42 (+https://github.com/wild-butterfly/ExileWorth)',
+    userAgent: 'ExileWorth/0.1.43 (+https://github.com/wild-butterfly/ExileWorth)',
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
     game,
@@ -79,11 +80,21 @@ function marketCatalog(game: Game, rewards = false): Promise<MarketCatalog> {
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(20_000) }),
-      'ExileWorth/0.1.42 (+https://github.com/wild-butterfly/ExileWorth)',
+      'ExileWorth/0.1.43 (+https://github.com/wild-butterfly/ExileWorth)',
       rewards ? Promise.resolve(null) : clients[game].getStaticData(),
       game,
     ).catch((error: unknown) => {
       catalogs.delete(key);
+      // A name-service outage need not block pricing common currency stacks.
+      // Only names are bundled. Prices still require actual league trades.
+      if (rewards)
+        return new MarketCatalog(
+          Object.fromEntries(
+            Object.entries(currencies).map(([id, name]) => [id, { name }]),
+          ),
+          null,
+          marketProfile(game).categories,
+        );
       throw error;
     });
     catalogs.set(key, catalog);
