@@ -10,7 +10,7 @@
 
 [Compare gear](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#item-value) by selected modifiers or unique rolls. Filter maps and waystones by tier, rarity and corruption. Reply to buyers from the Trades panel without leaving the game.
 
-- **[PoE 2 Runeshape scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)** compares whole stacks of runes, Expedition Sagas, currency and gems. Pin the overlay, then scroll and pause to add more offers automatically. Overlapping offers count once.
+- **[PoE 2 Runeshape price checker](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)** compares whole stacks of runes, Expedition Sagas, currency and gems. Pin the overlay, then scroll and pause to add more offers automatically. Overlapping offers count once.
 - **[Watchlist price alerts](https://wild-butterfly.github.io/ExileWorth/#watchlist)** track saved trade searches in PoE 1 and PoE 2. Set a buy target for desktop alerts or open Live Search on the official trade site.
 - **[Currency tab and price history](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#currency-history)** show completed Currency Exchange trades in your league. Change the pricing currency, compare 24-hour volume and open 24-hour, 7-day or 30-day charts.
 
@@ -70,6 +70,14 @@ Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](
 | [PoE item price checker](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#filters)                                            | [PoE 2 Runeshape reward scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)                                             |
 | -------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [![Sapphire Ring modifier filters and Chaos Orb listings](docs/screenshots/price-check-detail.png)](docs/screenshots/price-check-detail.png) | [![Runeshape rewards across five scans with Saqawal’s Rune of the Sky highlighted](apps/macos/src/assets/runeshapes.png)](apps/macos/src/assets/runeshapes.png) |
+
+### How do I price check a long Runeshape list in PoE 2?
+
+Open **Runeshape Combinations** and hover over a visible reward. Press **Ctrl + Alt + E** on Windows or **Control + Option + E** on Mac to pin the overlay. Scroll the game list and pause on each page. ExileWorth compares stack totals in Exalted Orbs and keeps the highest priced offer in view.
+
+[![PoE 2 Runeshape price check on Windows showing 18 of 19 rewards priced across six scans](website/assets/poe2-runeshape-price-check-windows.webp)](apps/windows/native/runeshapes.png)
+
+In this Windows example, **Saqawal’s Rune of the Sky** leads at **15.41 ex**. One reward is still unpriced. [See how to read Best Seen and retry a partial scan](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshape-prices).
 
 ## PoE and PoE 2 Watchlist price alerts
 

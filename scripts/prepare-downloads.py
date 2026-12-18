@@ -1,4 +1,5 @@
 """Build stable, platform-specific download links from published GitHub assets."""
+from html.parser import HTMLParser
 import json
 import re
 import sys
@@ -28,11 +29,37 @@ def latest(releases, suffix, platform):
     return candidates[max(candidates)]
 
 
+class DownloadButtons(HTMLParser):
+    """Check both the hero buttons and the platform cards after URL substitution."""
+
+    def __init__(self, urls):
+        super().__init__()
+        self.urls = urls
+        self.card = None
+        self.found = set()
+
+    def handle_starttag(self, tag, attrs):
+        attrs = dict(attrs)
+        if tag == "article":
+            self.card = attrs.get("data-platform-card")
+        if tag != "a":
+            return
+        key = attrs.get("data-platform") or self.card
+        if key and "button" in attrs.get("class", "").split():
+            if attrs.get("href") != self.urls.get(key):
+                raise ValueError(f"Incorrect download for {key}: {attrs.get('href')}")
+            self.found.add((key, "card" if self.card else "hero"))
+
+    def handle_endtag(self, tag):
+        if tag == "article":
+            self.card = None
+
+
 def prepare(root, releases):
-    current = set()
+    urls = {}
     for key, suffix, platform in (("mac", "-macos", "macOS"), ("windows", "", "Windows-x64")):
         version, url = latest(releases, suffix, platform)
-        current.add(url)
+        urls[key] = url
         if key == "mac":
             # Never change a signed enclosure URL independently of the Sparkle signature.
             items = ElementTree.parse(root / "appcast.xml").findall("./channel/item/enclosure")
@@ -67,9 +94,19 @@ def prepare(root, releases):
                 if count != 1:
                     raise ValueError(f"Expected one version label for {label}")
             path.write_text(text)
+    buttons = DownloadButtons(urls)
+    buttons.feed((root / "index.html").read_text())
+    expected = {(key, location) for key in urls for location in ("card", "hero")}
+    if buttons.found != expected:
+        raise ValueError(f"Missing platform buttons: {expected - buttons.found}")
+    for path in (Path("README.md"), root / "llms.txt"):
+        for key in urls:
+            if f"{SITE}download/{key}.html" not in path.read_text():
+                raise ValueError(f"Missing stable {key} download in {path}")
+    current = set(urls.values())
     allowed = current | {u.rsplit("/", 1)[0].replace("/download/", "/tag/") for u in current}
     for path in [*root.rglob("*.html"), root / "appcast.xml", root / "llms.txt", Path("README.md")]:
-        for link in re.findall(re.escape(BASE) + r'/(?:download|tag)/[^\s"<>)]+', path.read_text()):
+        for link in re.findall(re.escape(BASE) + r'/(?:download/|tag/|latest)[^\s"<>)]*', path.read_text()):
             if link not in allowed:
                 raise ValueError(f"Outdated release link in {path}: {link}")
 

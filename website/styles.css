@@ -297,7 +297,7 @@ h2 {
 
 .overlay-examples {
   display: grid;
-  grid-template-columns: minmax(0, 0.55fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 0.55fr) repeat(2, minmax(0, 1fr));
   gap: clamp(1.5rem, 4vw, 3.5rem);
 }
 .overlay-examples figure {
@@ -312,7 +312,7 @@ h2 {
   line-height: 1.6;
   margin: 0.6rem 0;
 }
-@media (max-width: 760px) {
+@media (max-width: 900px) {
   .overlay-examples {
     grid-template-columns: minmax(0, 1fr);
     gap: 2.5rem;
