@@ -6,15 +6,15 @@
     <description>Signed, notarized updates for ExileWorth on macOS. Sparkle reads this feed; Windows updates come from GitHub releases.</description>
     <language>en</language>
     <item>
-      <title>ExileWorth 0.1.29</title>
-      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.29-macos</link>
-      <pubDate>Fri, 18 Dec 2026 13:58:46 GMT</pubDate>
-      <sparkle:version>29</sparkle:version>
-      <sparkle:shortVersionString>0.1.29</sparkle:shortVersionString>
+      <title>ExileWorth 0.1.30</title>
+      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.30-macos</link>
+      <pubDate>Sat, 19 Dec 2026 13:02:09 GMT</pubDate>
+      <sparkle:version>30</sparkle:version>
+      <sparkle:shortVersionString>0.1.30</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.29-macos</sparkle:fullReleaseNotesLink>
-      <description><![CDATA[<p>Runeshape prices update as you scroll</p><ul><li>Pin the PoE 2 price overlay and scroll through Runeshape Combinations. Pause briefly to add visible rewards without pressing the shortcut again. Close the overlay to start a new comparison.</li><li>Overlapping offers count once. Different stack sizes stay separate. Best Seen highlights the highest total priced so far. Check partial scans for missed rewards.</li><li>Improved recognition of faint quantities, rune names and mixed rewards. Unconfirmed quantities stay out of the ranking.</li><li>Mac reuses unchanged rows and rechecks incomplete currency lists with Apple Vision. Windows includes native Tesseract for faster scans on low-memory PCs, with a fallback reader and no extra setup.</li><li>Fixed an issue that could leave ExileWorth hidden when launching PoE or PoE 2 through a configured Steam shortcut.</li><li>Open What’s New for a walkthrough of scrolling and a guide to Watchlist price alerts for both games.</li></ul>]]></description>
-      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.29-macos/ExileWorth-0.1.29-macOS.zip" length="25862463" type="application/octet-stream" sparkle:edSignature="SlmRBsGTm/2bgSiCMcqBIOPlwPhWZxsbzjjyvtUZesnAm+eFrHEbtiBYkExbCRLCZ9TFeOR+haoGQaKU6MKrBg=="/>
+      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.30-macos</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>Price checks now match item rarity. Normal Heavy Belts are compared with normal Heavy Belts, separately from magic, rare and unique versions.</p><p>Open ⚙ Item filters to change rarity, identification, corruption and other item conditions. Choose Any to remove a condition. If level 82 has no matches, lower the minimum to 81 or untick Item level and search again.</p><p>Compare unique rolls, quality, sockets and linked sockets. PoE 2 checks also support Sanctified, Unrevealed and Desecrated filters.</p>]]></description>
+      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.30-macos/ExileWorth-0.1.30-macOS.zip" length="25873478" type="application/octet-stream" sparkle:edSignature="bin1eytlDyU0rM6eANIYYlwyDYSYfwY+3kRvVXn0Q+thRIAqBWR5jwrfA2Fb+o8lg4eYgWazp/9XncIW32GxDw=="/>
     </item>
   </channel>
 </rss>
