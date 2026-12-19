@@ -1,3 +1,4 @@
+import { NativeModules } from 'react-native';
 import {
   TradeClient,
   TradeLimits,
@@ -28,6 +29,9 @@ const historyClients = new Map<Game, CurrencyHistoryClient>();
 /** A fetch that gives up after 15 seconds, so a stalled request never hangs the UI. */
 const timedFetch: FetchLike = async (url, options) => {
   const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (options?.signal?.aborted) abort();
+  options?.signal?.addEventListener('abort', abort);
   const timer = setTimeout(() => controller.abort(), 15_000);
   try {
     const response = await globalThis.fetch(url, {
@@ -43,6 +47,7 @@ const timedFetch: FetchLike = async (url, options) => {
     };
   } finally {
     clearTimeout(timer);
+    options?.signal?.removeEventListener('abort', abort);
   }
 };
 
@@ -102,6 +107,13 @@ export function getTradeClient(game: Game = 'poe1'): TradeClient {
   if (client === undefined) {
     client = new TradeClient({
       limits,
+      catalogs: {
+        read: (key) => NativeModules.VLSettings.readCatalog(key),
+        write: (key, value) => NativeModules.VLSettings.writeCatalog(key, value),
+      },
+      timing: (stage, ms) => {
+        if (__DEV__) console.info(game, stage, ms + 'ms');
+      },
       fetch: timedFetch,
       userAgent: USER_AGENT,
       game,

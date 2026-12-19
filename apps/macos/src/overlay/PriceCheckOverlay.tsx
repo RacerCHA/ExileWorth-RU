@@ -58,7 +58,7 @@ import { SellersMenu } from '../components/SellersMenu';
 
 type SearchState =
   | { status: 'idle' }
-  | { status: 'searching' }
+  | { status: 'searching'; preview?: string }
   | { status: 'exchange'; quote: ExchangeQuote }
   | {
       status: 'done';
@@ -142,6 +142,7 @@ export function PriceCheckOverlay({
   onContentHeight: (height: number) => void;
 }) {
   const searchRevision = useRef(0);
+  const activeCheck = useRef<AbortController | null>(null);
   const cooldown = useTradeCooldown();
   const theme = useTheme();
   const styles = useMemo(() => makeStyles(theme), [theme]);
@@ -257,6 +258,7 @@ export function PriceCheckOverlay({
       const parsed = parseItemText(text);
       setItemGame(copiedFrom);
       setSwitchedTo(switched ? copiedFrom : null);
+      activeCheck.current?.abort();
       searchRevision.current++;
       setFilters([]);
       setState({ status: 'idle' });
@@ -301,6 +303,7 @@ export function PriceCheckOverlay({
   const runSearchRef = useRef<((withFilters: SelectableFilter[]) => void) | null>(null);
 
   useEffect(() => {
+    activeCheck.current?.abort();
     searchRevision.current++;
     cooldown.reset();
     setState({ status: 'idle' });
@@ -313,6 +316,7 @@ export function PriceCheckOverlay({
     }
     runSearchRef.current?.([]);
     return () => {
+      activeCheck.current?.abort();
       searchRevision.current++;
     };
   }, [item, league, game, ready, listingStatus, cooldown.reset]);
@@ -324,11 +328,21 @@ export function PriceCheckOverlay({
       retry = false,
     ): Promise<void> {
       if (item === null || league === null || !ready) return;
+      activeCheck.current?.abort();
+      const controller = new AbortController();
+      activeCheck.current = controller;
       const revision = ++searchRevision.current;
+      const check = {
+        signal: controller.signal,
+        preview: (preview: string) => {
+          if (revision === searchRevision.current)
+            setState({ status: 'searching', preview });
+        },
+      };
       setState({ status: 'searching' });
       try {
         const client = getTradeClient(game);
-        const quote = await client.quoteExchangeItem(item, league);
+        const quote = await client.quoteExchangeItem(item, league, check);
         if (revision !== searchRevision.current) return;
         if (quote) {
           setFilters([]);
@@ -339,13 +353,15 @@ export function PriceCheckOverlay({
         // A cooldown may have interrupted the initial modifier lookup.
         // Retry that lookup before searching, so recovery keeps the item rolls.
         let applied = withFilters;
-        if (applied.length === 0) {
-          const stats = await client.getStatIndex();
+        const [stats, baseTypes] = await Promise.all([
+          applied.length === 0 ? client.getStatIndex() : null,
+          client.getBaseTypeIndex(),
+        ]);
+        if (stats) {
           if (revision !== searchRevision.current) return;
           applied = buildPriceFilters(item, stats);
           setFilters(applied);
         }
-        const baseTypes = await client.getBaseTypeIndex();
 
         if (revision !== searchRevision.current) return;
         // An item searched on three of its exact rolls routinely matches
@@ -356,6 +372,8 @@ export function PriceCheckOverlay({
         let search = await client.search(
           league,
           buildQuery(item, applied, { baseTypes, game, status: listingStatus }),
+          false,
+          check,
         );
         for (
           let relaxations = 0;
@@ -369,13 +387,20 @@ export function PriceCheckOverlay({
           search = await client.search(
             league,
             buildQuery(item, applied, { baseTypes, game, status: listingStatus }),
+            false,
+            check,
           );
         }
         if (revision !== searchRevision.current) return;
         // The checkboxes must show what was actually searched, or the panel
         // would be reporting prices for a query it is not displaying.
         if (applied !== withFilters) setFilters(applied);
-        const first = await client.fetchListings(search.result.slice(0, 10), search.id);
+        const first = await client.fetchListings(
+          search.result.slice(0, 10),
+          search.id,
+          false,
+          check,
+        );
         if (revision !== searchRevision.current) return;
         const publish = (entries: typeof first) => {
           const listings = toPricedListings(entries);
@@ -449,7 +474,9 @@ export function PriceCheckOverlay({
     if (league === null || spread === null || spread.currency !== base) return;
     let cancelled = false;
     getTradeClient(game)
-      .currencyRates(league, gameProfile(game).quoteCurrencies, base)
+      .currencyRates(league, gameProfile(game).quoteCurrencies, base, {
+        background: true,
+      })
       .then((rates) => {
         if (cancelled) return;
         setChaosRates(
@@ -711,6 +738,9 @@ export function PriceCheckOverlay({
               {rows.length === 0 ? (
                 <View style={styles.tablePending}>
                   <ActivityIndicator size="small" color={palette.faint} />
+                  {state.status === 'searching' && state.preview ? (
+                    <Text style={styles.itemMeta}>{state.preview}</Text>
+                  ) : null}
                 </View>
               ) : null}
               {rows.map((listing) => (

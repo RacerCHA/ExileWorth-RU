@@ -1175,3 +1175,137 @@ describe('denomination conversion', () => {
     expect(convertRate(rate('divine', 200), rate('exalted', 0), 'exalted')).toBeNull();
   });
 });
+
+describe('interactive price checks', () => {
+  const query = {
+    query: { status: { option: 'online' as const }, type: 'Heavy Belt', stats: [] },
+    sort: { price: 'asc' as const },
+  };
+  it('shares disk catalogs across launches, with per-game isolation, expiry and recovery', async () => {
+    const saved = new Map<string, string>();
+    const catalogs = {
+      read: async (key: string) => saved.get(key) ?? null,
+      write: async (key: string, value: string) => {
+        saved.set(key, value);
+      },
+    };
+    let time = 0;
+    const requests: string[] = [];
+    const client = (game: 'poe1' | 'poe2' = 'poe2') =>
+      new TradeClient({
+        game,
+        userAgent: UA,
+        catalogs,
+        now: () => time,
+        fetch: async (url) => {
+          requests.push(url);
+          return stubFetch(
+            url.endsWith('/items')
+              ? fixture('items-response.json')
+              : { result: [{ label: 'Explicit', entries: [] }] },
+          ).fetch(url);
+        },
+      });
+    const first = client();
+    await Promise.all([
+      first.preparePriceCheck(),
+      first.getStatIndex(),
+      first.getBaseTypeIndex(),
+    ]);
+    await client().preparePriceCheck();
+    expect(saved.size).toBe(2);
+    expect(requests).toHaveLength(2);
+    await client('poe1').preparePriceCheck();
+    expect(requests).toHaveLength(4);
+    saved.set('v1-poe2-items', '{');
+    await client().preparePriceCheck();
+    expect(requests).toHaveLength(5);
+    time += 6 * 3600000;
+    await client().preparePriceCheck();
+    expect(requests).toHaveLength(7);
+  });
+  it('previews a recent first ask only for the same query and league, then expires it', async () => {
+    let time = 0;
+    const stages: string[] = [];
+    const client = new TradeClient({
+      userAgent: UA,
+      now: () => time,
+      timing: (stage) => stages.push(stage),
+      fetch: async (url) =>
+        stubFetch(
+          url.includes('/search/')
+            ? { id: url, result: ['abc'], total: 1 }
+            : {
+                result: [
+                  {
+                    id: 'abc',
+                    item: {},
+                    listing: {
+                      account: { name: 'seller' },
+                      price: { currency: 'chaos', amount: 45 },
+                    },
+                  },
+                ],
+              },
+        ).fetch(url),
+    });
+    const messages: string[] = [];
+    const request = {
+      signal: new AbortController().signal,
+      preview: (message: string) => messages.push(message),
+    };
+    const hit = await client.search('Standard', query);
+    await client.fetchListings(hit.result, hit.id);
+    expect(stages).toEqual(['search', 'listings']);
+    time = 61000;
+    await client.search('Hardcore', query, false, request);
+    await client.search(
+      'Standard',
+      { ...query, query: { ...query.query, type: 'Leather Belt' } },
+      false,
+      request,
+    );
+    expect(messages).toEqual([]);
+    const pending = client.search('Standard', query, false, request);
+    expect(messages).toEqual(['Cached first ask · 45 chaos · 61s ago']);
+    await pending;
+    time = 300001;
+    await client.search('Standard', query, false, request);
+    expect(messages).toHaveLength(1);
+  });
+  it.each([true, false])(
+    'lets a new search interrupt a stalled request (background %s)',
+    async (background) => {
+      let started!: () => void;
+      const ready = new Promise<void>((resolve) => {
+        started = resolve;
+      });
+      const controller = new AbortController();
+      let count = 0;
+      const client = new TradeClient({
+        userAgent: UA,
+        fetch: async (url, options) => {
+          if (++count > 1) return stubFetch(fixture('search-response.json')).fetch(url);
+          started();
+          return new Promise((_, reject) =>
+            options?.signal?.addEventListener('abort', () =>
+              reject(new Error('cancelled')),
+            ),
+          );
+        },
+      });
+      const pending = client.search(
+        'Standard',
+        query,
+        background,
+        background ? undefined : { signal: controller.signal },
+      );
+      const cancelled = expect(pending).rejects.toThrow('cancelled');
+      await ready;
+      if (!background) controller.abort();
+      const next = client.search('Hardcore', query);
+      await cancelled;
+      expect((await next).total).toBeGreaterThan(0);
+    },
+  );
+});

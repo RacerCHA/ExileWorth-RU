@@ -12,29 +12,48 @@ internal sealed class Worker : IDisposable
     // a response with the wrong caller.
     private readonly SemaphoreSlim gate = new(1, 1);
 
-    public async Task<T> SendAsync<T>(object request, TimeSpan? timeout = null)
+    public void Interrupt(bool superseded)
+    {
+        if (gate.CurrentCount != 0) return;
+        try
+        {
+            if (process is { HasExited: false })
+                process.StandardInput.WriteLine(superseded ? "!cancel" : "!priority");
+        }
+        catch (Exception error) when (error is IOException or InvalidOperationException) { }
+    }
+
+    public async Task<T> SendAsync<T>(object request, TimeSpan? timeout = null, Action<string>? progress = null)
     {
         await gate.WaitAsync();
-        try { return await SendOnceAsync<T>(request, timeout); }
+        try { return await SendOnceAsync<T>(request, timeout, progress); }
         finally { gate.Release(); }
     }
 
-    private async Task<T> SendOnceAsync<T>(object request, TimeSpan? timeout)
+    private async Task<T> SendOnceAsync<T>(object request, TimeSpan? timeout, Action<string>? progress)
     {
         process ??= Start();
         try
         {
             await process.StandardInput.WriteLineAsync(JsonSerializer.Serialize(request, Json));
-            string line = await process.StandardOutput.ReadLineAsync().WaitAsync(timeout ?? TimeSpan.FromSeconds(100))
-                ?? throw new IOException("The trade engine stopped.");
-            using var response = JsonDocument.Parse(line);
-            if (response.RootElement.TryGetProperty("error", out var error))
-                throw new TradeException(error.GetString() ?? "Trade request failed.",
-                    response.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null,
-                    response.RootElement.TryGetProperty("retryAfterMs", out var retry) && retry.TryGetDouble(out double milliseconds) ? milliseconds : null,
-                    response.RootElement.TryGetProperty("cachedPrice", out var price) ? price.Deserialize<CachedPrice>(Json) : null);
-            return response.RootElement.GetProperty("result").Deserialize<T>(Json)
-                ?? throw new IOException("The trade engine returned no result.");
+            while (true)
+            {
+                string line = await process.StandardOutput.ReadLineAsync().WaitAsync(timeout ?? TimeSpan.FromSeconds(100))
+                    ?? throw new IOException("The trade engine stopped.");
+                using var response = JsonDocument.Parse(line);
+                if (response.RootElement.TryGetProperty("progress", out var message))
+                {
+                    progress?.Invoke(message.GetString() ?? "");
+                    continue;
+                }
+                if (response.RootElement.TryGetProperty("error", out var error))
+                    throw new TradeException(error.GetString() ?? "Trade request failed.",
+                        response.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null,
+                        response.RootElement.TryGetProperty("retryAfterMs", out var retry) && retry.TryGetDouble(out double milliseconds) ? milliseconds : null,
+                        response.RootElement.TryGetProperty("cachedPrice", out var price) ? price.Deserialize<CachedPrice>(Json) : null);
+                return response.RootElement.GetProperty("result").Deserialize<T>(Json)
+                    ?? throw new IOException("The trade engine returned no result.");
+            }
         }
         catch (Exception error) when (error is not TradeException)
         {

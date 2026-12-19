@@ -112,9 +112,10 @@ describe('Windows price check on Path of Exile 2', () => {
     expect(both.status).toBe('available');
     vi.useFakeTimers();
     try {
+      vi.spyOn(client, 'cachedRates').mockReturnValue(null);
       vi.spyOn(client, 'currencyRates').mockReturnValue(new Promise(() => {}));
       const pending = engine.check(null, null, null);
-      await vi.advanceTimersByTimeAsync(151);
+      await vi.advanceTimersByTimeAsync(0);
       expect((await pending).typical).toEqual(result.typical);
     } finally {
       vi.restoreAllMocks();

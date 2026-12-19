@@ -1,3 +1,5 @@
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import currencies from './runeshape-currencies.json';
 import gems from './runeshape-gems.json';
 import { gunzipSync } from 'node:zlib';
@@ -35,11 +37,35 @@ import { checkUpdate } from './update';
 
 // Keep requests bounded so a stalled connection does not freeze the UI.
 const limits = new TradeLimits();
+const cacheDir =
+  process.env.LOCALAPPDATA && join(process.env.LOCALAPPDATA, 'Vaaluation', 'Catalogs');
 function tradeClient(game: Game) {
   return new TradeClient({
     limits,
+    ...(cacheDir
+      ? {
+          catalogs: {
+            read: (key: string) => readFile(join(cacheDir, key + '.json'), 'utf8'),
+            async write(key: string, data: string) {
+              await mkdir(cacheDir, { recursive: true });
+              const path = join(cacheDir, key + '.json');
+              const temp = path + '.' + process.pid + '.tmp';
+              await writeFile(temp, data);
+              await rename(temp, path);
+            },
+          },
+        }
+      : {}),
+    timing: (stage, ms) => {
+      if (process.env.EW_PRICE_TIMINGS === '1') console.error(game, stage, ms + 'ms');
+    },
     fetch: (url, options) =>
-      fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
+      fetch(url, {
+        ...options,
+        signal: options?.signal
+          ? AbortSignal.any([AbortSignal.timeout(15_000), options.signal])
+          : AbortSignal.timeout(15_000),
+      }),
     userAgent: 'ExileWorth/0.1.43 (+https://github.com/wild-butterfly/ExileWorth)',
     game,
   });
@@ -137,11 +163,26 @@ async function currency(preferred: string | null) {
 
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity });
 
+// A control line can interrupt a slow request even while the iterator awaits
+// its result. It produces no extra reply on the single-response pipe.
+let active: AbortController | undefined;
+let deferWatch = false;
+lines.on('line', (line) => {
+  if (line === '!cancel') active?.abort();
+  if (line === '!priority') {
+    deferWatch = true;
+    limits.interruptBackground();
+  }
+});
 async function run() {
   for await (const line of lines) {
+    if (line === '!cancel' || line === '!priority') continue;
+    let backgroundWatch = false;
     try {
+      deferWatch = false;
       const request = JSON.parse(line) as {
         action: string;
+        progress?: boolean;
         watch?: WatchItem;
         background?: boolean;
         preferred: string | null;
@@ -212,6 +253,7 @@ async function run() {
         continue;
       }
       if (request.action === 'watch') {
+        backgroundWatch = request.background === true;
         if (!isGame(request.game) || !request.preferred || !request.watch)
           throw new Error('Choose a game and league.');
         const api = clients[request.game];
@@ -403,6 +445,7 @@ async function run() {
         continue;
       }
       const target = engineFor(request.game);
+      active = new AbortController();
       const result =
         request.action === 'leagues'
           ? await target.leagues(request.preferred)
@@ -413,11 +456,27 @@ async function run() {
               request.currency,
               request.minimums,
               request.status,
+              {
+                signal: active.signal,
+                preview: (message) => {
+                  if (request.progress)
+                    process.stdout.write(JSON.stringify({ progress: message }) + '\n');
+                },
+              },
             );
       process.stdout.write(JSON.stringify({ result }) + '\n');
       if (request.action === 'leagues')
         void clients[gameOf(request.game)].preparePriceCheck();
     } catch (error) {
+      if (
+        deferWatch &&
+        error instanceof TradeError &&
+        error.code === 'network' &&
+        backgroundWatch
+      ) {
+        process.stdout.write(JSON.stringify({ result: { delay: 30000 } }) + '\n');
+        continue;
+      }
       process.stdout.write(
         JSON.stringify({
           error: error instanceof Error ? error.message : 'Search failed.',
@@ -430,6 +489,8 @@ async function run() {
             : {}),
         }) + '\n',
       );
+    } finally {
+      active = undefined;
     }
   }
 }

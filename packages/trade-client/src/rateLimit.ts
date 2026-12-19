@@ -121,15 +121,28 @@ export class TradeLimits {
     return Math.max(0, this.blockedUntil - this.now());
   }
 
+  private optional?: AbortController | undefined;
+  interruptBackground() {
+    this.optional?.abort();
+  }
+
   // Recheck capacity after the preceding request has supplied its headers.
-  schedule<T>(send: () => Promise<T>, background = false): Promise<T> {
+  schedule<T>(
+    send: () => Promise<T>,
+    background = false,
+    controller?: AbortController,
+  ): Promise<T> {
+    if (!background) this.interruptBackground();
     return new Promise((resolve, reject) => {
       const queue = background ? this.background : this.interactive;
       queue.push(async () => {
+        this.optional = controller;
         try {
           resolve(await send());
         } catch (error) {
           reject(error);
+        } finally {
+          this.optional = undefined;
         }
       });
       if (!this.running) {

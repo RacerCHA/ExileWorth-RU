@@ -3,6 +3,11 @@
 
 @interface RCT_EXTERN_MODULE (VLSettings, NSObject)
 
+RCT_EXTERN_METHOD(readCatalog : (NSString *)key resolver : (RCTPromiseResolveBlock)resolve
+                  rejecter : (RCTPromiseRejectBlock)reject)
+RCT_EXTERN_METHOD(writeCatalog : (NSString *)key value : (NSString *)value
+                  resolver : (RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(getSettings : (RCTPromiseResolveBlock)resolve
                   rejecter : (RCTPromiseRejectBlock)reject)
 

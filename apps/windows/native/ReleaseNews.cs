@@ -35,13 +35,9 @@ internal sealed class ReleaseNews : Panel
     {
         var card = new Card { AutoSize = true, Dock = DockStyle.Top, Edge = Color.FromArgb(128,52,61),
             BackColor = Color.FromArgb(40,23,28), Visible = !File.Exists(Flag("dismissed")) };
-        var row = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 4, Margin = Padding.Empty };
-        foreach (var type in new[] { SizeType.AutoSize, SizeType.Percent, SizeType.AutoSize, SizeType.AutoSize })
+        var row = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, Margin = Padding.Empty };
+        foreach (var type in new[] { SizeType.Percent, SizeType.AutoSize, SizeType.AutoSize })
             row.ColumnStyles.Add(new ColumnStyle(type, type == SizeType.Percent ? 100 : 0));
-        var image = Picture(125, 96);
-        image.Anchor = AnchorStyles.Left;
-        image.Click += (_,_) => open();
-        row.Controls.Add(image,0,0);
         var copy = Ui.Stack();
         copy.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         copy.Margin = new Padding(this.Px(10),0,this.Px(8),0);
@@ -52,13 +48,13 @@ internal sealed class ReleaseNews : Panel
             if (copy.Width > this.Px(100))
                 foreach (Label label in copy.Controls) label.MaximumSize = new Size(copy.Width,0);
         };
-        row.Controls.Add(copy,1,0);
+        row.Controls.Add(copy,0,0);
         var button = new FlatButton(ButtonKind.Primary,"What’s new →") { Anchor = AnchorStyles.Right };
         button.Click += (_,_) => open();
-        row.Controls.Add(button,2,0);
+        row.Controls.Add(button,1,0);
         var dismiss = new FlatButton(ButtonKind.Icon,"×") { Anchor = AnchorStyles.Top, AccessibleName = "Dismiss announcement" };
         dismiss.Click += (_,_) => { card.Hide(); Mark("dismissed"); };
-        row.Controls.Add(dismiss,3,0);
+        row.Controls.Add(dismiss,2,0);
         card.Controls.Add(row);
         return card;
     }
@@ -79,13 +75,13 @@ internal sealed class ReleaseNews : Panel
         var content = Ui.Stack(this.Px(20));
         content.Dock = DockStyle.Top;
         content.Add(Ui.Label("What’s New",WindowTheme.Display(18),WindowTheme.Foreground));
-        content.Add(Ui.Eyebrow("Path of Exile 2   /   Windows")).ForeColor = WindowTheme.AccentSoftText;
+        content.Add(Ui.Eyebrow("PoE 1 & PoE 2   /   Windows")).ForeColor = WindowTheme.AccentSoftText;
         var image = Picture(500,280);
         image.Dock = DockStyle.Top;
         var enlarge = new FlatButton(ButtonKind.Ghost,"Enlarge screenshot ↗");
         void Zoom(object? sender, EventArgs e)
         {
-            using var viewer = new Form { Text = notes.Title, StartPosition = FormStartPosition.CenterParent,
+            using var viewer = new Form { Text = "Runeshape example", StartPosition = FormStartPosition.CenterParent,
                 BackColor = WindowTheme.Background, ClientSize = new Size(Math.Min(screenshot.Width,Screen.FromControl(this).WorkingArea.Width-80),
                 Math.Min(screenshot.Height,Screen.FromControl(this).WorkingArea.Height-100)), ShowInTaskbar = false };
             var picture = Picture(0,0);
@@ -97,10 +93,10 @@ internal sealed class ReleaseNews : Panel
         image.Click += Zoom;
         enlarge.Click += Zoom;
         Label Line(string text) => Ui.Label(text, WindowTheme.Sans(10), WindowTheme.Body, true);
-        content.Add(Ui.Section(notes.Title, notes.Summary, image,
+        content.Add(Ui.Section(notes.Title, notes.Summary,
+            notes.Changes.Append(notes.Windows).Select(change => Line("•  " + change)).ToArray()));
+        content.Add(Ui.Section("Runeshape prices update as you scroll", "Previous update · PoE 2", image,
             Ui.Label(notes.Caption, WindowTheme.Sans(9), WindowTheme.Secondary, true), enlarge));
-        content.Add(Ui.Section("Other improvements", null,
-            notes.Changes.Prepend(notes.Windows).Select(change => Line("•  " + change)).ToArray()));
         content.Add(Ui.Section("Compare a long list", null,
             notes.Steps.Select((step,i) => Line($"{i+1}.  {step}")).ToArray()));
         content.Add(Ui.Section("Reading the results", null, Line(notes.Pricing), Line(notes.Partial)));

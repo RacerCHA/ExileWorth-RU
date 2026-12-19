@@ -74,7 +74,8 @@ internal sealed class PriceWindow : Form
     private ExchangeQuote? exchange;
     private int total;
     private Uri? tradeUrl;
-    private bool quitting, busy, hasItem;
+    private bool quitting, busy, hasItem, waitingForPrice;
+    private (nint Game, bool Pin)? nextCapture;
     private string? pendingGame;
     // Started from the Windows Run key: live in the tray until opened.
     private bool startHidden;
@@ -786,7 +787,12 @@ internal sealed class PriceWindow : Form
                 if (pinOnOpen) overlay.PinPrice();
                 // Reopen the countdown without replacing the pending check.
                 // With the panel already visible a new item can supersede it.
-                if (busy || (CooldownSeconds > 0 && !overlay.Visible))
+                if (waitingForPrice)
+                {
+                    nextCapture = (game, pinOnOpen);
+                    worker.Interrupt(superseded: true);
+                }
+                else if (busy || (CooldownSeconds > 0 && !overlay.Visible))
                 {
                     overlay.Open(game, preferences.NearCursor);
                     Render();
@@ -1116,6 +1122,12 @@ internal sealed class PriceWindow : Form
         finally
         {
             busy = false;
+            if (nextCapture is { } next && !IsDisposed && !quitting)
+            {
+                nextCapture = null;
+                if (GameHotkey.ForegroundGame() == next.Game)
+                    _ = CaptureAsync(next.Game, next.Pin);
+            }
             if (!IsDisposed)
             {
                 ApplyPendingGame();
@@ -1211,7 +1223,14 @@ internal sealed class PriceWindow : Form
         PriceResult result;
         try
         {
-            result = await worker.SendAsync<PriceResult>(new { action = "check", preferred, text, enabled, minimums, currency = listingCurrency, game, status = ListingStatus });
+            waitingForPrice = true;
+            worker.Interrupt(superseded: false);
+            result = await worker.SendAsync<PriceResult>(new { action = "check", progress = true, preferred, text, enabled, minimums, currency = listingCurrency, game, status = ListingStatus },
+                progress: message => {
+                    if (IsDisposed || nextCapture != null) return;
+                    statusText = message.Length == 0 ? "Checking listings…" : message + " · Checking listings…";
+                    Render();
+                });
         }
         catch (TradeException error) when (!retry && error is { Code: "rate_limited", RetryAfterMs: > 0 })
         {
@@ -1220,7 +1239,8 @@ internal sealed class PriceWindow : Form
             pendingPrice = () => CheckAsync(text, enabled, minimums, retry: true);
             throw;
         }
-        if (IsDisposed) return;
+        finally { waitingForPrice = false; }
+        if (IsDisposed || nextCapture != null) return;
         SetLeagues(result.Leagues, result.Selected);
         draft = result.Watch;
         home.CheckedItem();

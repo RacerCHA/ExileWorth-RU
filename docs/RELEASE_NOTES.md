@@ -1,5 +1,9 @@
-Price checks now match item rarity. Normal Heavy Belts are compared with normal Heavy Belts, separately from magic, rare and unique versions.
+Price checks now compare items of the same rarity. Normal Heavy Belts are priced separately from magic, rare and unique versions.
 
-Open ⚙ Item filters to change rarity, identification, corruption and other item conditions. Choose Any to remove a condition. If level 82 has no matches, lower the minimum to 81 or untick Item level and search again.
+Open ⚙ Item filters and scroll without resizing the overlay. Change rarity, identification, corruption, mirroring and other conditions, or choose Any to clear a condition. Adjust quality, sockets and unique rolls. If level 82 has no matches, try 81 or untick Item level.
 
-Compare unique rolls, quality, sockets and linked sockets. PoE 2 checks also support Sanctified, Unrevealed and Desecrated filters.
+Combine resistances lets you search for any mix of fire, cold and lightning resistance. Chaos is excluded. In PoE 2, Total Attributes matches a combined minimum across Strength, Dexterity and Intelligence.
+
+Price checks reuse local item and modifier catalogs. You can move on to another item during a slow search. A cached first ask shows the previous lowest listing and its age while a matching search refreshes. Trade service delays and rate limits still apply.
+
+To reopen ExileWorth when you launch either game, enable Start with Windows or Open at login on Mac.

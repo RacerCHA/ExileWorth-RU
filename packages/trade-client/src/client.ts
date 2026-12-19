@@ -43,6 +43,7 @@ const FALLBACK_TTL_MS = 60_000;
 export type FetchLike = (
   url: string,
   init?: {
+    signal?: AbortSignal;
     method?: string;
     headers?: Record<string, string>;
     body?: string;
@@ -54,7 +55,19 @@ export type FetchLike = (
   text(): Promise<string>;
 }>;
 
+export interface CatalogStore {
+  read(key: string): Promise<string | null>;
+  write(key: string, value: string): Promise<void>;
+}
+
+export interface PriceRequest {
+  signal: AbortSignal;
+  preview?: (message: string) => void;
+}
+
 export interface TradeClientOptions {
+  readonly catalogs?: CatalogStore;
+  readonly timing?: (stage: string, ms: number) => void;
   readonly fetch: FetchLike;
   /**
    * Identifies the app to GGG, as their developer policy requires.
@@ -85,7 +98,19 @@ export class TradeClient {
   private readonly cataloguePolicies = new Map<string, RateLimitPolicy>();
   private readonly limits: TradeLimits;
   private readonly bindings = new Map<RateLimitPolicy, RateLimitPolicy>();
-  private readonly pending = new Map<string, Promise<unknown>>();
+  private readonly pending = new Map<
+    string,
+    { task: Promise<unknown>; signal?: AbortSignal }
+  >();
+  private readonly loading = new Map<string, Promise<unknown>>();
+  private async timed<T>(stage: string, task: Promise<T>): Promise<T> {
+    const start = this.now();
+    try {
+      return await task;
+    } finally {
+      this.options.timing?.(stage, this.now() - start);
+    }
+  }
   private readonly recent = new Map<string, NonNullable<TradeError['cachedPrice']>>();
   private readonly queries = new Map<string, string>();
   private policyFor(route: RateLimitPolicy) {
@@ -162,7 +187,11 @@ export class TradeClient {
     url: string,
     init: { method?: string; body?: string } | undefined,
     policy: RateLimitPolicy,
-    options: { waitForCapacity?: boolean; background?: boolean } = {},
+    options: {
+      waitForCapacity?: boolean;
+      background?: boolean;
+      signal?: AbortSignal;
+    } = {},
   ): Promise<unknown> {
     if (policy === this.dataPolicy) {
       // A catalogue and the league list need not share their server policy.
@@ -173,16 +202,32 @@ export class TradeClient {
     const key = JSON.stringify([url, init?.method, init?.body]);
     const send = async () => {
       const existing = this.pending.get(key);
-      if (existing) return existing;
+      if (
+        existing &&
+        !existing.signal?.aborted &&
+        (!existing.signal || !options.signal || existing.signal === options.signal)
+      )
+        return existing.task;
+      const optional =
+        (options.background || options.waitForCapacity) &&
+        (policy === this.fetchPolicy ||
+          policy === this.searchPolicy ||
+          policy === this.exchangePolicy);
+      const controller = optional && !options.signal ? new AbortController() : undefined;
+      const signal = options.signal ?? controller?.signal;
       const task = this.limits.schedule(
-        () => this.send(url, init, policy, options.background),
+        () => {
+          if (signal?.aborted) throw new Error('Price check superseded.');
+          return this.send(url, init, policy, options.background, signal);
+        },
         options.background || options.waitForCapacity,
+        controller,
       );
-      this.pending.set(key, task);
+      this.pending.set(key, { task, ...(signal ? { signal } : {}) });
       try {
         return await task;
       } finally {
-        this.pending.delete(key);
+        if (this.pending.get(key)?.task === task) this.pending.delete(key);
       }
     };
     // Sleeping currency batches must not hold up an interactive request.
@@ -197,6 +242,7 @@ export class TradeClient {
     init: { method?: string; body?: string } | undefined,
     route: RateLimitPolicy,
     background = false,
+    signal?: AbortSignal,
   ): Promise<unknown> {
     const waitMs = this.delay(route, background ? 2 : 0);
     if (waitMs > 0)
@@ -209,6 +255,7 @@ export class TradeClient {
     let response;
     try {
       response = await this.options.fetch(url, {
+        ...(signal ? { signal } : {}),
         ...(init?.method !== undefined ? { method: init.method } : {}),
         ...(init?.body !== undefined ? { body: init.body } : {}),
         headers: {
@@ -280,7 +327,7 @@ export class TradeClient {
       this.cached<League[]>(FALLBACK_KEY, FALLBACK_TTL_MS);
     if (hit !== null) return hit;
 
-    const leagues = await this.loadLeagues();
+    const leagues = await this.timed('leagues', this.loadLeagues());
     if (leagues !== null) {
       this.cache.delete(FALLBACK_KEY);
       this.store(key, leagues);
@@ -327,23 +374,64 @@ export class TradeClient {
     await Promise.allSettled([this.getStatIndex(true), this.getBaseTypeIndex(true)]);
   }
 
+  // Only validated public reference data goes to disk. Do not persist searches,
+  // player information, listings or rates. A bad cache never blocks a live load.
+  private async catalog<T>(
+    name: 'stats' | 'items',
+    background: boolean,
+    parse: (data: unknown) => T,
+  ): Promise<T> {
+    const key = 'v1-' + this.game + '-' + name;
+    const existing = this.loading.get(key);
+    if (existing) return existing as Promise<T>;
+    const store = this.options.catalogs;
+    const load = async () => {
+      if (store) {
+        try {
+          const raw = await store.read(key);
+          if (raw) {
+            const saved = JSON.parse(raw);
+            const age = this.now() - saved.at;
+            if (saved.key === key && age >= 0 && age < 6 * 3600000)
+              return parse(saved.data);
+          }
+        } catch {
+          /* missing or incompatible cache */
+        }
+      }
+      const data = await this.request(this.urls[name], undefined, this.dataPolicy, {
+        background,
+      });
+      const result = parse(data);
+      if (store)
+        void Promise.resolve()
+          .then(() => store.write(key, JSON.stringify({ key, at: this.now(), data })))
+          .catch(() => {});
+      return result;
+    };
+    const task = this.timed(name, load());
+    this.loading.set(key, task);
+    try {
+      return await task;
+    } finally {
+      this.loading.delete(key);
+    }
+  }
+
   async getStatIndex(background = false): Promise<StatIndex> {
-    if (this.statIndex !== null) return this.statIndex;
-    const body = await this.request(this.urls.stats, undefined, this.dataPolicy, {
+    return (this.statIndex ??= await this.catalog(
+      'stats',
       background,
-    });
-    // An interactive copy can share a pending warm-up. Only index its result once.
-    return (this.statIndex ??= new StatIndex(parseStatGroups(body), {
-      game: this.profile.game,
-    }));
+      (body) => new StatIndex(parseStatGroups(body), { game: this.profile.game }),
+    ));
   }
 
   async getBaseTypeIndex(background = false): Promise<BaseTypeIndex> {
-    if (this.baseTypeIndex !== null) return this.baseTypeIndex;
-    const body = await this.request(this.urls.items, undefined, this.dataPolicy, {
+    return (this.baseTypeIndex ??= await this.catalog(
+      'items',
       background,
-    });
-    return (this.baseTypeIndex ??= new BaseTypeIndex(parseItemCatalog(body)));
+      (body) => new BaseTypeIndex(parseItemCatalog(body)),
+    ));
   }
 
   /**
@@ -372,6 +460,7 @@ export class TradeClient {
   async quoteExchangeItem(
     item: ParsedItem,
     league: string,
+    check?: PriceRequest,
   ): Promise<ExchangeQuote | null> {
     if (!canUseExchange(item)) return null;
     this.exchangeItems ??= new ExchangeItemIndex(await this.getStaticData());
@@ -383,7 +472,14 @@ export class TradeClient {
     const offers =
       entry.id === unit
         ? []
-        : (await this.exchange(league, entry.id, unit))
+        : (
+            await this.exchange(
+              league,
+              entry.id,
+              unit,
+              check ? { signal: check.signal } : {},
+            )
+          )
             .filter(
               (offer) =>
                 offer.giveCurrency === entry.id &&
@@ -441,27 +537,40 @@ export class TradeClient {
     league: string,
     query: TradeQuery,
     background = false,
+    check?: PriceRequest,
   ): Promise<SearchResponse> {
     const body = JSON.stringify(query);
     const key = `search:${league}:${body}`;
+    if (check?.signal.aborted) throw new Error('Price check superseded.');
+    const last = this.recent.get(key);
+    if (last && check?.preview && this.now() - last.at < 300000) {
+      const age = Math.max(0, Math.floor((this.now() - last.at) / 1000));
+      check.preview(`Cached first ask · ${last.amount} ${last.currency} · ${age}s ago`);
+    }
     const hit = this.cached<SearchResponse>(key);
     if (hit !== null) {
       this.rememberTerm(hit.id, query);
       return hit;
     }
 
-    const response = await this.withRecent(
-      key,
-      this.request(
-        this.urls.search(league),
-        { method: 'POST', body },
-        this.searchPolicy,
-        { background },
+    const response = await this.timed(
+      'search',
+      this.withRecent(
+        key,
+        this.request(
+          this.urls.search(league),
+          { method: 'POST', body },
+          this.searchPolicy,
+          { background, ...(check ? { signal: check.signal } : {}) },
+        ),
       ),
     );
     const parsed = parseSearchResponse(response);
     this.store(key, parsed);
-    if (!parsed.result.length) this.recent.delete(key);
+    if (!parsed.result.length) {
+      this.recent.delete(key);
+      if (last) check?.preview?.('');
+    }
     this.queries.set(parsed.id, key);
     if (this.queries.size > 100) this.queries.delete(this.queries.keys().next().value!);
     this.rememberTerm(parsed.id, query);
@@ -487,7 +596,7 @@ export class TradeClient {
     league: string,
     give: string,
     want: string,
-    options: { waitForCapacity?: boolean } = {},
+    options: { waitForCapacity?: boolean; signal?: AbortSignal } = {},
   ): Promise<ExchangeOffer[]> {
     const key = `exchange:${league}:${give}:${want}`;
     // Rates move slowly, so exchange results are held far longer than a
@@ -500,11 +609,14 @@ export class TradeClient {
       sort: { have: 'asc' },
       engine: 'new',
     });
-    const response = await this.request(
-      this.urls.exchange(league),
-      { method: 'POST', body },
-      this.exchangePolicy,
-      options,
+    const response = await this.timed(
+      'exchange',
+      this.request(
+        this.urls.exchange(league),
+        { method: 'POST', body },
+        this.exchangePolicy,
+        options,
+      ),
     );
     const offers = parseExchangeResponse(response);
     const id = (response as { id?: unknown } | null)?.id;
@@ -523,28 +635,37 @@ export class TradeClient {
    * Callers should pass currencies of comparable value — see `TrackedCurrency`
    * on why mixing tiers loses the expensive ones.
    */
+  cachedRates(league: string, gives: readonly string[], want: string) {
+    const key = `exchange-batch:${league}:${want}:${[...gives].sort().join(',')}`;
+    const hit = this.cached<ExchangeOffer[]>(key, EXCHANGE_CACHE_MS);
+    return hit ? summarizeBatch(hit, want) : null;
+  }
+
   async currencyRates(
     league: string,
     gives: readonly string[],
     want = 'chaos',
-    options: { waitForCapacity?: boolean } = {},
+    options: { waitForCapacity?: boolean; background?: boolean } = {},
   ): Promise<Map<string, CurrencyRate>> {
     if (gives.length === 0) return new Map();
 
     const key = `exchange-batch:${league}:${want}:${[...gives].sort().join(',')}`;
-    const hit = this.cached<ExchangeOffer[]>(key, EXCHANGE_CACHE_MS);
-    if (hit !== null) return summarizeBatch(hit, want);
+    const hit = this.cachedRates(league, gives, want);
+    if (hit !== null) return hit;
 
     const body = JSON.stringify({
       query: { status: { option: 'online' }, have: [want], want: [...gives] },
       sort: { have: 'asc' },
       engine: 'new',
     });
-    const response = await this.request(
-      this.urls.exchange(league),
-      { method: 'POST', body },
-      this.exchangePolicy,
-      options,
+    const response = await this.timed(
+      'exchange',
+      this.request(
+        this.urls.exchange(league),
+        { method: 'POST', body },
+        this.exchangePolicy,
+        options,
+      ),
     );
     const offers = parseExchangeResponse(response);
     this.store(key, offers);
@@ -570,6 +691,7 @@ export class TradeClient {
     hashes: readonly string[],
     queryId: string,
     background = false,
+    check?: PriceRequest,
   ): Promise<FetchResult[]> {
     if (hashes.length === 0) return [];
     const page = hashes.slice(0, 10);
@@ -578,11 +700,15 @@ export class TradeClient {
     if (hit !== null) return hit;
 
     const queryKey = this.queries.get(queryId);
-    const body = await this.withRecent(
-      queryKey,
-      this.request(this.urls.fetch(page, queryId), undefined, this.fetchPolicy, {
-        background,
-      }),
+    const body = await this.timed(
+      background ? 'extra-listings' : 'listings',
+      this.withRecent(
+        queryKey,
+        this.request(this.urls.fetch(page, queryId), undefined, this.fetchPolicy, {
+          background,
+          ...(check ? { signal: check.signal } : {}),
+        }),
+      ),
     );
     const term = this.termSearches.get(queryId);
     const results = parseFetchResponse(body).result.filter(

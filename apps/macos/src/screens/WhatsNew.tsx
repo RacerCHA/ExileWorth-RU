@@ -42,9 +42,6 @@ export function ReleaseCard({
 }) {
   return (
     <View style={s.card}>
-      <Pressable accessibilityLabel="View Runeshape updates" onPress={open}>
-        <Image source={screenshot} resizeMode="contain" style={s.thumb} />
-      </Pressable>
       <View style={s.flex}>
         <Text style={s.kicker}>✧ WHAT’S NEW</Text>
         <Text style={s.heading}>{notes.title}</Text>
@@ -69,9 +66,20 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
   return (
     <ScrollView contentContainerStyle={s.page}>
       <Text style={s.title}>What’s New</Text>
-      <Text style={s.kicker}>PATH OF EXILE 2 / MAC</Text>
+      <Text style={s.kicker}>POE 1 &amp; POE 2 / MAC</Text>
       <Text style={s.heading}>{notes.title}</Text>
       <Text style={s.body}>{notes.summary}</Text>
+      <View style={s.history}>
+        <Text style={s.heading}>Price checks</Text>
+        {notes.changes.map((change) => (
+          <Text key={change} style={s.body}>
+            • {change}
+          </Text>
+        ))}
+        <Text style={s.body}>• {notes.mac}</Text>
+      </View>
+      <Text style={s.kicker}>PREVIOUS UPDATE · POE 2</Text>
+      <Text style={s.heading}>Runeshape prices update as you scroll</Text>
       <Pressable
         onPress={() => setZoom(!zoom)}
         accessibilityLabel="Toggle screenshot size"
@@ -84,15 +92,6 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
         <Text style={s.link}>{zoom ? 'Show smaller image' : 'Enlarge screenshot ↗'}</Text>
       </Pressable>
       <Text style={s.body}>{notes.caption}</Text>
-      <View style={s.history}>
-        <Text style={s.heading}>Other improvements</Text>
-        <Text style={s.body}>• {notes.mac}</Text>
-        {notes.changes.map((change) => (
-          <Text key={change} style={s.body}>
-            • {change}
-          </Text>
-        ))}
-      </View>
       <View style={s.history}>
         <Text style={s.heading}>Compare a long list</Text>
         {notes.steps.map((step, i) => (
@@ -156,7 +155,6 @@ const s = StyleSheet.create({
     backgroundColor: '#28171c',
     marginVertical: 7,
   },
-  thumb: { width: 145, height: 88, borderRadius: 7 },
   flex: { flex: 1, gap: 4 },
   kicker: { color: '#ffadb4', fontSize: 11, fontWeight: '600', letterSpacing: 1 },
   heading: { fontSize: 17, fontWeight: '700', color: '#fff7f2' },

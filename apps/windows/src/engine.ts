@@ -15,6 +15,7 @@ import {
   toPricedListings,
   tradeSearchUrl,
   type TradeClient,
+  type PriceRequest,
 } from '@vaaluation/trade-client';
 import { windowsFilters, type WindowsFilter } from './filters';
 
@@ -39,6 +40,7 @@ export class PriceCheckEngine {
     currency?: string,
     minimums?: Readonly<Record<string, number>>,
     status?: unknown,
+    check?: PriceRequest,
   ) {
     const listingStatus = isListingStatus(status)
       ? status
@@ -51,7 +53,7 @@ export class PriceCheckEngine {
     const { item } = this.item;
     const { leagues, selected } = await this.leagues(preferred);
     if (selected === null) throw new Error('No PC trade leagues are available.');
-    const exchange = await this.client.quoteExchangeItem(item, selected);
+    const exchange = await this.client.quoteExchangeItem(item, selected, check);
     if (exchange !== null) {
       this.filters = [];
       return {
@@ -137,7 +139,7 @@ export class PriceCheckEngine {
       return query;
     };
     let query = makeQuery();
-    let search = await this.client.search(selected, query);
+    let search = await this.client.search(selected, query, false, check);
     // Relax only automatic searches; honor a manually chosen filter set exactly.
     for (
       let attempt = 0;
@@ -148,10 +150,15 @@ export class PriceCheckEngine {
       if (next === null) break;
       filters = next;
       query = makeQuery();
-      search = await this.client.search(selected, query);
+      search = await this.client.search(selected, query, false, check);
     }
     this.filters = filters;
-    const fetched = await this.client.fetchListings(search.result, search.id);
+    const fetched = await this.client.fetchListings(
+      search.result,
+      search.id,
+      false,
+      check,
+    );
     const itemName = item.name + itemStateSuffix(item);
     const first = firstAsk(search.result, fetched);
     const byId = new Map(fetched.map((entry) => [entry.id, entry]));
@@ -239,16 +246,14 @@ export class PriceCheckEngine {
         base: baseCurrency,
       };
     }
-    // Do not hold the listings behind a slow optional exchange quote. A late
-    // response still fills the client's normal rate cache for the next check.
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    try {
-      const rates = await Promise.race([
-        this.client.currencyRates(league, quoteCurrencies, baseCurrency),
-        new Promise<null>((resolve) => {
-          timer = setTimeout(() => resolve(null), 150);
-        }),
-      ]);
+    // Never wait on a conversion. Use fresh rates from a prior lookup and
+    // populate the cache at background priority when there is no quote yet.
+    const rates = this.client.cachedRates(league, quoteCurrencies, baseCurrency);
+    if (!rates) {
+      void this.client
+        .currencyRates(league, quoteCurrencies, baseCurrency, { background: true })
+        .catch(() => {});
+    } else {
       let best: { currency: string; rate: number } | null = null;
       for (const currency of quoteCurrencies) {
         const rate = rates?.get(currency)?.median ?? 0;
@@ -263,10 +268,6 @@ export class PriceCheckEngine {
           base: baseCurrency,
         };
       }
-    } catch {
-      // The base-currency median is still usable.
-    } finally {
-      clearTimeout(timer);
     }
     return {
       amount: spread.median,

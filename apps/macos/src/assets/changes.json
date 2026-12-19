@@ -1,7 +1,7 @@
 {
-  "id": "price-check-filters-1",
-  "title": "Runeshape prices update as you scroll",
-  "summary": "Pin the PoE 2 price overlay, then scroll and pause to compare new rewards without pressing the shortcut again.",
+  "id": "price-check-speed-2",
+  "title": "Faster price checks and editable filters",
+  "summary": "Match the right rarity, adjust rolls and see the last asking price while a recent search refreshes.",
   "caption": "In this example, Saqawal’s Rune of the Sky leads at 15.41 ex. Best Seen highlights the highest total among the rewards priced so far.",
   "steps": [
     "Select PoE 2 and your league. Open Runeshape Combinations in the English client. Hover over a reward, use your price check shortcut, then click the pin.",
@@ -12,12 +12,14 @@
   "display": "If Fullscreen hides the overlay or returns a blank scan, try Windowed Fullscreen or Windowed.",
   "partial": "A partial scan can miss a higher offer. Check names, levels and quantities. Uncover any hidden rows and scroll back to retry, or enter rewards under Currency → Runeshapes.",
   "changes": [
-    "Price checks now match item rarity. Normal Heavy Belts are compared with normal Heavy Belts, separately from magic, rare and unique versions.",
-    "Open ⚙ Item filters to change rarity, identification, corruption and other item conditions. Choose Any to remove a condition. If level 82 has no matches, lower the minimum to 81 or untick Item level and search again.",
-    "Compare unique rolls, quality, sockets and linked sockets. PoE 2 checks also support Sanctified, Unrevealed and Desecrated filters."
+    "Normal Heavy Belts now match other normal Heavy Belts. Open ⚙ Item filters to change rarity, identification, corruption, mirroring and other conditions. Choose Any to clear a condition.",
+    "Scroll inside the overlay to edit item level, quality, sockets and unique rolls. If level 82 has no matches, try 81 or untick Item level and search again.",
+    "Combine resistances replaces individual minimums with one editable total for fire, cold and lightning. Chaos is excluded. Tick the total to apply it.",
+    "In PoE 2, tick Total Attributes to match any mix of Strength, Dexterity and Intelligence. A roll of +5 to all Attributes contributes 15.",
+    "Check another item to move on from a slow search. A cached first ask is the last lowest listing for the same search, not a fresh price estimate. Trade limits still apply."
   ],
-  "mac": "Faster scans of mixed rewards on Mac. ExileWorth reuses results for unchanged rows and asks Apple Vision to recheck incomplete currency lists.",
-  "windows": "Faster full scans on low-memory PCs. The portable ZIP includes native Tesseract and a fallback reader for uncertain results. No extra installation or download is required.",
+  "mac": "Turn on Open at login in Settings to reopen the main window when you launch either game. The overlay shows the first ten offers while more load.",
+  "windows": "Turn on Start with Windows in Settings to open the main window when you launch either game. Prices appear in the listing currency when conversion rates are still loading.",
   "watchlist": {
     "title": "Watchlist price alerts",
     "intro": "Track a trade search in PoE or PoE 2 and get a desktop alert when a listing meets your target.",

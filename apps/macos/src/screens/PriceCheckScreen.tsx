@@ -53,7 +53,7 @@ import { recordDesktopCheck } from '../native/VLTrade';
 
 type SearchState =
   | { status: 'idle' }
-  | { status: 'searching' }
+  | { status: 'searching'; preview?: string }
   | { status: 'exchange'; quote: ExchangeQuote }
   | {
       status: 'done';
@@ -92,6 +92,7 @@ export function PriceCheckScreen({
   onWatch?: (item: WatchItem) => void;
 } = {}) {
   const searchRevision = useRef(0);
+  const activeCheck = useRef<AbortController | null>(null);
   const cooldown = useTradeCooldown();
   const theme = useTheme();
   const { settings, update } = useSettings();
@@ -119,6 +120,7 @@ export function PriceCheckScreen({
 
   const league = resolveLeagueId(leagues, selectedLeagueId(settings));
   useEffect(() => {
+    activeCheck.current?.abort();
     searchRevision.current++;
     setState({ status: 'idle' });
     setDirty(false);
@@ -146,6 +148,7 @@ export function PriceCheckScreen({
   // Recompute selectable filters whenever the item changes.
   useEffect(() => {
     let cancelled = false;
+    activeCheck.current?.abort();
     const initialRevision = ++searchRevision.current;
     setState({ status: 'idle' });
     setFilters([]);
@@ -155,19 +158,24 @@ export function PriceCheckScreen({
       setFilters([]);
       return;
     }
+    const controller = new AbortController();
+    activeCheck.current = controller;
     getTradeClient(game)
-      .quoteExchangeItem(item, league)
+      .quoteExchangeItem(item, league, { signal: controller.signal })
       .then(async (quote) => {
-        if (cancelled) return null;
+        if (cancelled || initialRevision !== searchRevision.current) return null;
         if (quote) {
           recordDesktopCheck(game);
           setState({ status: 'exchange', quote });
           return null;
         }
-        return getTradeClient(game).getStatIndex();
+        const client = getTradeClient(game);
+        void client.getBaseTypeIndex(true).catch(() => {});
+        return client.getStatIndex();
       })
       .then((stats) => {
-        if (!cancelled && stats) setFilters(buildPriceFilters(item, stats));
+        if (!cancelled && initialRevision === searchRevision.current && stats)
+          setFilters(buildPriceFilters(item, stats));
       })
       .catch((cause: unknown) => {
         if (!cancelled && initialRevision === searchRevision.current) {
@@ -193,17 +201,29 @@ export function PriceCheckScreen({
       });
     return () => {
       cancelled = true;
+      activeCheck.current?.abort();
+      searchRevision.current++;
     };
   }, [item, league, game, ready, cooldown.start, preflight]);
 
   const runSearch = useCallback(
     async function searchAgain(retry = false): Promise<void> {
       if (item === null || league === null || !ready) return;
+      activeCheck.current?.abort();
+      const controller = new AbortController();
+      activeCheck.current = controller;
       const revision = ++searchRevision.current;
+      const check = {
+        signal: controller.signal,
+        preview: (preview: string) => {
+          if (revision === searchRevision.current)
+            setState({ status: 'searching', preview });
+        },
+      };
       setState({ status: 'searching' });
       try {
         const client = getTradeClient(game);
-        const quote = await client.quoteExchangeItem(item, league);
+        const quote = await client.quoteExchangeItem(item, league, check);
         if (revision !== searchRevision.current) return;
         if (quote) {
           recordDesktopCheck(game);
@@ -213,22 +233,30 @@ export function PriceCheckScreen({
           return;
         }
         let applied = filters;
-        if (applied.length === 0) {
-          const stats = await client.getStatIndex();
+        const [stats, baseTypes] = await Promise.all([
+          applied.length === 0 ? client.getStatIndex() : null,
+          client.getBaseTypeIndex(),
+        ]);
+        if (stats) {
           if (revision !== searchRevision.current) return;
           applied = buildPriceFilters(item, stats);
           setFilters(applied);
         }
-        const baseTypes = await client.getBaseTypeIndex();
+
         if (revision !== searchRevision.current) return;
         const query = buildQuery(item, applied, {
           baseTypes,
           game,
           status: listingStatus,
         });
-        const search = await client.search(league, query);
+        const search = await client.search(league, query, false, check);
         if (revision !== searchRevision.current) return;
-        const results = await client.fetchListings(search.result.slice(0, 10), search.id);
+        const results = await client.fetchListings(
+          search.result.slice(0, 10),
+          search.id,
+          false,
+          check,
+        );
         if (revision !== searchRevision.current) return;
         const listings = toPricedListings(results);
         const summary = summarize(listings);
@@ -381,6 +409,9 @@ export function PriceCheckScreen({
         </View>
       ) : (
         <>
+          {state.status === 'searching' && state.preview ? (
+            <Text style={styles.hint}>{state.preview}</Text>
+          ) : null}
           {filters.length > 0 ? (
             <View style={styles.card}>
               <Text style={styles.cardTitle}>Modifiers to match</Text>
