@@ -414,14 +414,7 @@ internal static class Program
 
                 if (exchangeCapture || sellersCapture) InvokeButton(desktop, "Price Check");
 
-                // Close-to-tray must keep the shortcut registered. Right after startup the
-                // window can still be busy, so a close that was not handled is sent again.
-                for (int attempt = 0; attempt < 4 && IsWindowVisible(desktop); attempt++)
-                {
-                    PostMessageW(desktop, 0x0112, 0xF060, 0);
-                    for (int wait = 0; wait < 20 && IsWindowVisible(desktop); wait++) await Task.Delay(100);
-                }
-                await Until(() => !IsWindowVisible(desktop), "hide to tray");
+                await HideDesktopToTray(desktop, "hide to tray");
                 Foreground(game.Handle);
                 await Until(() => GetForegroundWindow() == game.Handle, "game focus");
                 await Task.Delay(750);
@@ -850,6 +843,18 @@ internal static class Program
         AutomationElement.FromHandle(window).FindFirst(TreeScope.Descendants,
             new PropertyCondition(AutomationElement.NameProperty, text)) != null;
 
+    private static async Task HideDesktopToTray(nint desktop, string description)
+    {
+        // Startup and second-instance restore can still be finishing when the
+        // window first becomes visible. Retry only while setting up the fixture.
+        for (int attempt = 0; attempt < 4 && IsWindowVisible(desktop); attempt++)
+        {
+            PostMessageW(desktop, 0x0112, 0xF060, 0);
+            for (int wait = 0; wait < 20 && IsWindowVisible(desktop); wait++) await Task.Delay(100);
+        }
+        await Until(() => !IsWindowVisible(desktop), description);
+    }
+
     private static async Task VerifyForegroundSwitches(nint desktop, string executable)
     {
         // Same executable name for both installations. Close each client before
@@ -863,8 +868,7 @@ internal static class Program
             string league = version == 1 ? "Covens" : "Conquerors of Wraeclast";
             if (version == 2)
             {
-                PostMessageW(desktop, 0x0112, 0xF060, 0);
-                await Until(() => !IsWindowVisible(desktop), "tray before game launch");
+                await HideDesktopToTray(desktop, "tray before game launch");
             }
             else
             {
