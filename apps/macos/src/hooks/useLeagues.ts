@@ -36,6 +36,7 @@ export function useLeagues(game: Game): LeaguesState {
       .then((result) => {
         if (request !== latest.current) return;
         setLoaded({ game, leagues: result });
+        void getTradeClient(game).preparePriceCheck();
         setLoading(false);
       })
       .catch((cause: unknown) => {

@@ -415,6 +415,8 @@ async function run() {
               request.status,
             );
       process.stdout.write(JSON.stringify({ result }) + '\n');
+      if (request.action === 'leagues')
+        void clients[gameOf(request.game)].preparePriceCheck();
     } catch (error) {
       process.stdout.write(
         JSON.stringify({

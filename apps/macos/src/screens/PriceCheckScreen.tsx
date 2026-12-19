@@ -391,6 +391,8 @@ export function PriceCheckScreen({
                   : 'Relevant modifiers are preselected. Edit the values or choose which modifiers to match.'}
               </Text>
               <PriceModifiers
+                onCombinedChange={setCombined}
+                validMinimums={validMinimums}
                 filters={filters}
                 onChange={editFilters}
                 combined={combined}
@@ -434,7 +436,6 @@ export function PriceCheckScreen({
               filters={filters}
               onChange={editFilters}
               combined={combined}
-              onCombinedChange={setCombined}
               disabled={state.status === 'searching' || !validMinimums}
             />
             <Pressable

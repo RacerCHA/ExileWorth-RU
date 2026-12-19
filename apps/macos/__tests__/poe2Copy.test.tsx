@@ -306,6 +306,74 @@ describe('Mac overlay trade cooldowns', () => {
     mockTrade = undefined;
     jest.useRealTimers();
   });
+  it('keeps the first offers visible while the optional second page stalls and fails', async () => {
+    let finish!: () => void;
+    const stalled = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const ids = Array.from({ length: 11 }, (_, i) => String(i));
+    const client = new TradeClient({
+      game: 'poe2',
+      userAgent: 'test',
+      fetch: async (url) => {
+        if (url.endsWith('/data/stats'))
+          return {
+            ok: true,
+            status: 200,
+            headers: { get: () => null },
+            text: async () =>
+              JSON.stringify({ result: [{ label: 'Explicit', entries: [] }] }),
+          };
+        const path = url.split('?')[0]!;
+        let body: unknown = { result: [] };
+        if (path.endsWith('/data/items'))
+          body = { result: [{ entries: [{ type: 'Heavy Belt' }] }] };
+        if (path.includes('/search/')) body = { id: 'belt', result: ids, total: 11 };
+        if (path.includes('/fetch/'))
+          body = {
+            result: [
+              {
+                id: '0',
+                item: {},
+                listing: {
+                  account: { name: 'SellerNow' },
+                  price: { amount: 42, currency: 'chaos' },
+                },
+              },
+            ],
+          };
+        if (path.endsWith('/fetch/10')) {
+          await stalled;
+          throw new Error('offline');
+        }
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          text: async () => JSON.stringify(body),
+        };
+      },
+    });
+    mockTrade = client;
+    const pages = jest.spyOn(client, 'fetchListings');
+    await act(async () => {
+      tree = renderer.create(<Overlay game="poe2" status="securable" />);
+    });
+    await act(async () => {
+      mockCopy.handler!({
+        text: 'Item Class: Belts\nRarity: Normal\nHeavy Belt\n--------\nItem Level: 82',
+        persistent: false,
+        game: 'poe2',
+        switched: false,
+      });
+    });
+    expect(pages).toHaveBeenCalledTimes(2);
+    expect(screenText(tree)).toContain('SellerNow');
+    await act(async () => {
+      finish();
+    });
+    expect(screenText(tree)).toContain('SellerNow');
+  });
   it.each(['poe1', 'poe2'] as const)(
     'waits and retries the same category search once in %s',
     async (game) => {

@@ -81,8 +81,10 @@ export class PriceCheckEngine {
         tradeUrl: exchange.url,
       };
     }
-    const stats = await this.client.getStatIndex();
-    const baseTypes = await this.client.getBaseTypeIndex();
+    const [stats, baseTypes] = await Promise.all([
+      this.client.getStatIndex(),
+      this.client.getBaseTypeIndex(),
+    ]);
     const game = this.client.game;
     if (text !== null || this.filters.length === 0)
       this.filters = windowsFilters(item, stats);
@@ -237,15 +239,19 @@ export class PriceCheckEngine {
         base: baseCurrency,
       };
     }
+    // Do not hold the listings behind a slow optional exchange quote. A late
+    // response still fills the client's normal rate cache for the next check.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     try {
-      const rates = await this.client.currencyRates(
-        league,
-        quoteCurrencies,
-        baseCurrency,
-      );
+      const rates = await Promise.race([
+        this.client.currencyRates(league, quoteCurrencies, baseCurrency),
+        new Promise<null>((resolve) => {
+          timer = setTimeout(() => resolve(null), 150);
+        }),
+      ]);
       let best: { currency: string; rate: number } | null = null;
       for (const currency of quoteCurrencies) {
-        const rate = rates.get(currency)?.median ?? 0;
+        const rate = rates?.get(currency)?.median ?? 0;
         if (rate > 0 && spread.median >= rate && rate > (best?.rate ?? 0))
           best = { currency, rate };
       }
@@ -258,7 +264,9 @@ export class PriceCheckEngine {
         };
       }
     } catch {
-      // A convenience, not the answer.
+      // The base-currency median is still usable.
+    } finally {
+      clearTimeout(timer);
     }
     return {
       amount: spread.median,

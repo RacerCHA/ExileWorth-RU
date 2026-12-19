@@ -82,13 +82,8 @@ const round = formatAmount;
  * large price.
  */
 
-/**
- * How many steps a fruitless search may loosen itself by. Each step gives up
- * one bound or one modifier, so four covers dropping every bound and then a
- * modifier or two. Each attempt costs a request against a limit of five per
- * ten seconds.
- */
-const MAX_RELAXATIONS = 4;
+// Match the Windows automatic retry budget. Manual searches stay exact.
+const MAX_RELAXATIONS = 2;
 
 /**
  * Table-width currency names. A bare initial ("c", "d") was ambiguous once
@@ -380,24 +375,30 @@ export function PriceCheckOverlay({
         // The checkboxes must show what was actually searched, or the panel
         // would be reporting prices for a query it is not displaying.
         if (applied !== withFilters) setFilters(applied);
-        // Two pages: twenty listings give the table something to scroll.
         const first = await client.fetchListings(search.result.slice(0, 10), search.id);
         if (revision !== searchRevision.current) return;
-        const second =
-          search.result.length > 10 && client.canFetchExtraPage()
-            ? await client.fetchListings(search.result.slice(10, 20), search.id)
-            : [];
-        if (revision !== searchRevision.current) return;
-        const listings = toPricedListings([...first, ...second]);
+        const publish = (entries: typeof first) => {
+          const listings = toPricedListings(entries);
+          setState({
+            status: 'done',
+            total: search.total,
+            queryId: search.id,
+            listings,
+            spread: distribution(listings),
+            warnings: detectPriceWarnings(listings),
+          });
+        };
         setDirty(false);
-        setState({
-          status: 'done',
-          total: search.total,
-          queryId: search.id,
-          listings,
-          spread: distribution(listings),
-          warnings: detectPriceWarnings(listings),
-        });
+        publish(first);
+        // The first ten offers are usable immediately. An optional second
+        // page must never replace them with an error or a stale result.
+        if (search.result.length > 10 && client.canFetchExtraPage()) {
+          const second = await client
+            .fetchListings(search.result.slice(10, 20), search.id, true)
+            .catch(() => []);
+          if (revision === searchRevision.current && second.length)
+            publish([...first, ...second]);
+        }
       } catch (cause: unknown) {
         if (revision !== searchRevision.current) return;
         const rateLimited = cooldown.start(
@@ -639,6 +640,8 @@ export function PriceCheckOverlay({
           ) : (
             <View style={styles.mods}>
               <PriceModifiers
+                onCombinedChange={setCombined}
+                validMinimums={validMinimums}
                 filters={filters}
                 onChange={editFilters}
                 combined={combined}
@@ -794,7 +797,6 @@ export function PriceCheckOverlay({
               filters={filters}
               onChange={editFilters}
               combined={combined}
-              onCombinedChange={setCombined}
               disabled={state.status === 'searching' || !validMinimums}
             />
           ) : null}

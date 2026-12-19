@@ -321,20 +321,29 @@ export class TradeClient {
     }
   }
 
-  /** Loads and caches the stat catalog needed to map modifiers to stat ids. */
-  async getStatIndex(): Promise<StatIndex> {
-    if (this.statIndex !== null) return this.statIndex;
-    const body = await this.request(this.urls.stats, undefined, this.dataPolicy);
-    this.statIndex = new StatIndex(parseStatGroups(body), { game: this.profile.game });
-    return this.statIndex;
+  /** Prepare the selected game's catalogues while the player chooses an item.
+   * A failed warm-up leaves the usual interactive lookup available. */
+  async preparePriceCheck(): Promise<void> {
+    await Promise.allSettled([this.getStatIndex(true), this.getBaseTypeIndex(true)]);
   }
 
-  /** Loads and caches the catalog of searchable item base types. */
-  async getBaseTypeIndex(): Promise<BaseTypeIndex> {
+  async getStatIndex(background = false): Promise<StatIndex> {
+    if (this.statIndex !== null) return this.statIndex;
+    const body = await this.request(this.urls.stats, undefined, this.dataPolicy, {
+      background,
+    });
+    // An interactive copy can share a pending warm-up. Only index its result once.
+    return (this.statIndex ??= new StatIndex(parseStatGroups(body), {
+      game: this.profile.game,
+    }));
+  }
+
+  async getBaseTypeIndex(background = false): Promise<BaseTypeIndex> {
     if (this.baseTypeIndex !== null) return this.baseTypeIndex;
-    const body = await this.request(this.urls.items, undefined, this.dataPolicy);
-    this.baseTypeIndex = new BaseTypeIndex(parseItemCatalog(body));
-    return this.baseTypeIndex;
+    const body = await this.request(this.urls.items, undefined, this.dataPolicy, {
+      background,
+    });
+    return (this.baseTypeIndex ??= new BaseTypeIndex(parseItemCatalog(body)));
   }
 
   /**

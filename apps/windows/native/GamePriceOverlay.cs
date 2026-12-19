@@ -55,7 +55,7 @@ internal sealed class GamePriceOverlay : Form
     };
     private readonly FlatButton currency = new(ButtonKind.Chip, "All  ▾") { TabStop = false, AccessibleName = "Listing currency" };
     private readonly CurrencyPicker picker = new();
-    private readonly FlatButton properties = new(ButtonKind.Icon, "⚙") { TabStop = false, AccessibleName = "Edit item filters", Anchor = AnchorStyles.Left };
+    private readonly FlatButton properties = new(ButtonKind.Chip, "⚙ Item filters") { TabStop = false, AccessibleName = "Edit item filters", Anchor = AnchorStyles.Left };
     private readonly FlatButton preset = new(ButtonKind.Chip, "Exact  ▾") { TabStop = false };
     private readonly PresetPicker presetPicker = new();
     private readonly OptionPicker statusPicker = new("Sellers")
@@ -67,7 +67,7 @@ internal sealed class GamePriceOverlay : Form
     private League[] availableLeagues = [];
     private readonly FlatButton sellers = new(ButtonKind.Chip, "Instant  ▾") { TabStop = false, AccessibleName = "Sellers" };
     private string selectedStatus = "securable";
-    private readonly FlatButton combinedResistance = new(ButtonKind.Chip, "Total res") { TabStop = false, Visible = false };
+    private readonly FlatButton combinedResistance = new(ButtonKind.Chip, "Combine resistances") { TabStop = false, Visible = false };
     private int? selectedPreset;
     private readonly FlatButton search = new(ButtonKind.Accent, "Search") { TabStop = false, Enabled = false };
     private readonly FlatButton tradeSite = new(ButtonKind.Chip, "Trade site ↗") { TabStop = false, Enabled = false };
@@ -93,7 +93,7 @@ internal sealed class GamePriceOverlay : Form
     };
     private readonly Panel pricePage = new() { Dock = DockStyle.Fill };
     private readonly Panel tradePage = new() { Dock = DockStyle.Fill };
-    private readonly TableLayoutPanel priceLayout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Margin = Padding.Empty };
+    private readonly TableLayoutPanel priceLayout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Margin = Padding.Empty };
     private IReadOnlyList<Modifier>? shownFilters;
     private string? selectedCurrency;
     private nint game;
@@ -390,30 +390,27 @@ internal sealed class GamePriceOverlay : Form
             await LoadTradesAsync();
         };
 
-        // Toolbar: currency dropdown and Search on the left, trade site on the right.
-        var toolbar = new TableLayoutPanel
+        // Search controls stay in place when an item adds comparison options.
+        TableLayoutPanel ToolRow(params Control[] actions)
         {
-            Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 1, Padding = new Padding(S(10), S(3), S(10), 0),
-            Margin = Padding.Empty,
-        };
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-        currency.Anchor = sellers.Anchor = search.Anchor = AnchorStyles.Left;
-        preset.Anchor = tradeSite.Anchor = AnchorStyles.Right;
-        combinedResistance.Anchor = AnchorStyles.Left;
-        toolbar.Controls.Add(currency, 0, 0);
-        toolbar.Controls.Add(sellers, 1, 0);
-        toolbar.Controls.Add(search, 2, 0);
-        toolbar.Controls.Add(properties, 3, 0);
-        toolbar.Controls.Add(combinedResistance, 4, 0);
-        toolbar.Controls.Add(preset, 6, 0);
-        toolbar.Controls.Add(tradeSite, 7, 0);
+            var row = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, ColumnCount = actions.Length + 1, RowCount = 1,
+                Padding = new Padding(S(10), 0, S(10), 0), Margin = Padding.Empty,
+            };
+            for (int i = 0; i < actions.Length; ++i)
+            {
+                bool last = i == actions.Length - 1;
+                if (last) row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+                row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                actions[i].Anchor = last ? AnchorStyles.Right : AnchorStyles.Left;
+                actions[i].Margin = new Padding(0, 0, last ? 0 : S(7), 0);
+                row.Controls.Add(actions[i], last ? i + 1 : i, 0);
+            }
+            return row;
+        }
+        var toolbar = ToolRow(currency, sellers, search, tradeSite);
+        var comparisons = ToolRow(properties, combinedResistance, preset);
         var tip = new ToolTip { InitialDelay = 250, ShowAlways = true };
         tip.SetToolTip(properties, "Edit item level, quality, sockets and item conditions. Untick to remove a filter, then Search.");
         properties.Click += (_, _) =>
@@ -476,9 +473,8 @@ internal sealed class GamePriceOverlay : Form
             presetPicker.Toggle(below, selectedPreset);
         };
         presetPicker.Chosen += percent => modifiers.ApplyPreset(percent);
-        combinedResistance.Font = WindowTheme.Sans(7.5f);
         combinedResistance.Click += (_, _) => modifiers.ToggleCombinedResistance();
-        tip.SetToolTip(combinedResistance, "Combine fire + cold + lightning into one total elemental resistance filter. Click again for individual filters; hover the combined row for the breakdown.");
+        tip.SetToolTip(combinedResistance, "Match any mix of fire, cold and lightning resistance. Chaos is excluded. Tick the total to apply it.");
 
         var listHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(8), S(4), S(4), 0), Margin = Padding.Empty };
         listHost.Controls.Add(listings);
@@ -487,15 +483,17 @@ internal sealed class GamePriceOverlay : Form
 
         priceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         priceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, header.MeasuredHeight));
-        priceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, S(30)));
+        priceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, S(32)));
+        priceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
         priceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
         priceLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         priceLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, S(24)));
         priceLayout.Controls.Add(header, 0, 0);
         priceLayout.Controls.Add(toolbar, 0, 1);
-        priceLayout.Controls.Add(modifierHost, 0, 2);
-        priceLayout.Controls.Add(listHost, 0, 3);
-        priceLayout.Controls.Add(Footer(status), 0, 4);
+        priceLayout.Controls.Add(comparisons, 0, 2);
+        priceLayout.Controls.Add(modifierHost, 0, 3);
+        priceLayout.Controls.Add(listHost, 0, 4);
+        priceLayout.Controls.Add(Footer(status), 0, 5);
         EnableDrag(header);
         pricePage.Controls.Add(priceLayout);
 
@@ -570,7 +568,7 @@ internal sealed class GamePriceOverlay : Form
         statusPicker.BringToFront();
         leaguePicker.BringToFront();
         // Any click outside the dropdown closes it.
-        foreach (var control in new Control[] { strip, header, toolbar, modifiers, listings, trades, status, search, tradeSite, combinedResistance, sellers })
+        foreach (var control in new Control[] { strip, header, toolbar, comparisons, modifiers, listings, trades, status, search, tradeSite, combinedResistance, sellers })
             control.MouseDown += (_, _) => { picker.Visible = false; presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false; };
         ClientSize = FullSize;
         ShowTrades(false);
@@ -614,10 +612,11 @@ internal sealed class GamePriceOverlay : Form
         combinedResistance.Visible = modifiers.HasCombinedResistance;
         combinedResistance.Selected = modifiers.CombinedResistance;
         selectedPreset = PresetPicker.Percentages.Cast<int?>().FirstOrDefault(percent => modifiers.MatchesPreset(percent!.Value));
-        preset.Text = selectedPreset is 0 ? "Exact  ▾" : selectedPreset is int percent ? $"−{percent}%  ▾" : "Custom  ▾";
+        preset.Text = selectedPreset is 0 ? "Min: Exact  ▾" : selectedPreset is int percent ? $"Min: −{percent}%  ▾" : "Min: Custom  ▾";
         preset.Selected = selectedPreset is > 0;
         int rows = Math.Min(modifiers.ItemCount, MaxModifierRows);
-        priceLayout.RowStyles[2].Height = rows == 0 ? 0 : rows * this.Px(24) + this.Px(6);
+        priceLayout.RowStyles[2].Height = modifiers.HasFilters ? this.Px(30) : 0;
+        priceLayout.RowStyles[3].Height = rows == 0 ? 0 : rows * this.Px(24) + this.Px(6);
     }
 
     private void OnThemeChanged()
@@ -814,7 +813,10 @@ internal sealed class GamePriceOverlay : Form
         UpdateSearch();
         modifiers.Enabled = !view.Busy && cooldownSeconds == 0;
         if (!busy && hasItem && view.Total == 0 && modifiers.HasProperties && !view.Exchange && view.TradeUrl is not null && cooldownSeconds == 0)
-            listings.Placeholder = "No matches. Open ⚙ to lower or untick an item filter, then Search.";
+        {
+            listings.Placeholder = "No matching listings";
+            status.Text = "Lower a minimum or untick a filter, then click Search.";
+        }
         properties.Enabled = !view.Busy && cooldownSeconds == 0 && modifiers.HasValidMinimums;
         preset.Enabled = combinedResistance.Enabled = !view.Busy && cooldownSeconds == 0;
         if (view.Busy) presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;

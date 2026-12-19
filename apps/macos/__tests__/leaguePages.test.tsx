@@ -69,6 +69,7 @@ jest.mock('../src/native/VLTrade', () => ({
 }));
 jest.mock('../src/services/trade', () => ({
   getTradeClient: (game: Game) => ({
+    preparePriceCheck: async () => {},
     getLeagues: async () =>
       ['Standard', game === 'poe2' ? mockLeague : 'Covens'].map((id) => ({
         id,

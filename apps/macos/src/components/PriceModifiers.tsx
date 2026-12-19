@@ -159,12 +159,17 @@ export function PriceModifiers({
   disabled = false,
   onValidityChange,
   onExpandedChange,
+  onCombinedChange,
+  validMinimums = true,
 }: Props & {
   onValidityChange: (valid: boolean) => void;
+  validMinimums?: boolean;
+  onCombinedChange?: (value: boolean) => void;
   onExpandedChange?: (expanded: boolean) => void;
 }) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState(false);
+  const group = filters.find((filter) => filter.combinedKeys?.length);
   const rows = visiblePriceFilters(filters, combined);
   const properties = rows.filter((row) => row.key.startsWith('base:'));
   const showingProperties = expanded && properties.length > 0;
@@ -199,27 +204,40 @@ export function PriceModifiers({
   );
   return (
     <View>
-      {properties.length > 0 ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Edit item filters"
-          accessibilityState={{ expanded }}
-          disabled={disabled}
-          style={[
-            styles.button,
-            { alignSelf: 'flex-start', marginBottom: 4 },
-            expanded && { borderColor: theme.accent },
-          ]}
-          onPress={() => {
-            if (!invalid.current.size) setExpanded(!expanded);
-          }}
-        >
-          <Text style={styles.buttonText}>
-            ⚙ Item filters · {properties.filter((row) => row.selected).length}{' '}
-            {expanded ? '▴' : '▾'}
-          </Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.options}>
+        {properties.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Edit item filters"
+            accessibilityState={{ expanded }}
+            disabled={disabled}
+            style={[styles.button, expanded && { borderColor: theme.accent }]}
+            onPress={() => {
+              if (!invalid.current.size) setExpanded(!expanded);
+            }}
+          >
+            <Text style={styles.buttonText}>
+              ⚙ Item filters · {properties.filter((row) => row.selected).length}{' '}
+              {expanded ? '▴' : '▾'}
+            </Text>
+          </Pressable>
+        ) : null}
+        {group && onCombinedChange ? (
+          <Pressable
+            style={[styles.button, combined && { borderColor: theme.accent }]}
+            disabled={disabled || !validMinimums}
+            accessibilityLabel="Combine fire, cold and lightning resistance"
+            accessibilityHint={group.tooltip}
+            accessibilityState={{ selected: combined }}
+            onPress={() => {
+              onChange(resistanceMode(filters, !combined));
+              onCombinedChange(!combined);
+            }}
+          >
+            <Text style={styles.buttonText}>Combine resistances</Text>
+          </Pressable>
+        ) : null}
+      </View>
       {(expanded ? [...properties, ...modifiers] : modifiers).map((filter) =>
         filter.choices ? (
           <ChoiceRow
@@ -311,32 +329,14 @@ export function PriceFilterActions({
   onChange,
   combined,
   disabled = false,
-  onCombinedChange,
-}: Props & { onCombinedChange: (value: boolean) => void }) {
-  const theme = useTheme();
+}: Props) {
   const [open, setOpen] = useState(false);
   const preset = matchingMinimumPreset(visiblePriceFilters(filters, combined));
-  const group = filters.find((filter) => filter.combinedKeys?.length);
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);
   return (
     <View style={styles.actions}>
-      {group ? (
-        <Pressable
-          style={[styles.button, combined && { borderColor: theme.accent }]}
-          disabled={disabled}
-          accessibilityLabel="Combine fire, cold and lightning resistance"
-          accessibilityState={{ selected: combined }}
-          onPress={() => {
-            setOpen(false);
-            onChange(resistanceMode(filters, !combined));
-            onCombinedChange(!combined);
-          }}
-        >
-          <Text style={styles.buttonText}>Total res</Text>
-        </Pressable>
-      ) : null}
       {filters.length ? (
         <View style={styles.picker}>
           <Pressable

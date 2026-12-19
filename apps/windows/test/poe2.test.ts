@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { TradeClient, type FetchLike } from '@vaaluation/trade-client';
 import { PriceCheckEngine } from '../src/engine';
 
@@ -69,17 +69,23 @@ describe('Windows price check on Path of Exile 2', () => {
         text: async () => JSON.stringify(body),
       };
     };
-    const engine = new PriceCheckEngine(
-      new TradeClient({ fetch, userAgent: 'ExileWorth/test', game: 'poe2' }),
-    );
+    const client = new TradeClient({ fetch, userAgent: 'ExileWorth/test', game: 'poe2' });
+    const engine = new PriceCheckEngine(client);
     const leagues = await engine.leagues(null);
     expect(leagues.selected).toBe('Vaal Ascent');
 
+    await client.preparePriceCheck();
+    expect(calls).toContain('/api/trade2/data/items');
+    expect(calls).toContain('/api/trade2/data/stats');
+    const warmed = calls.length;
     const result = await engine.check(
       'Item Class: Rings\nRarity: Rare\nVortex Loop\nSapphire Ring\n--------\nRequires: Level 52\n--------\nItem Level: 79\n--------\n+70 to maximum Life',
       null,
       null,
     );
+    expect(
+      calls.slice(warmed).filter((path) => /data\/(items|stats)/.test(path)),
+    ).toEqual([]);
     expect(result.selected).toBe('Vaal Ascent');
     expect(result.tradeUrl).toBe(
       'https://www.pathofexile.com/trade2/search/poe2/Vaal%20Ascent/q2',
@@ -104,6 +110,16 @@ describe('Windows price check on Path of Exile 2', () => {
     expect(inPerson.status).toBe('online');
     const both = await engine.check(null, null, null, undefined, undefined, 'available');
     expect(both.status).toBe('available');
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(client, 'currencyRates').mockReturnValue(new Promise(() => {}));
+      const pending = engine.check(null, null, null);
+      await vi.advanceTimersByTimeAsync(151);
+      expect((await pending).typical).toEqual(result.typical);
+    } finally {
+      vi.restoreAllMocks();
+      vi.useRealTimers();
+    }
     const invalid = await engine.check(null, null, null, undefined, undefined, 'bogus');
     expect(invalid.status).toBe('securable');
     // The repeated Instant Buyout search is served from the client's cache.

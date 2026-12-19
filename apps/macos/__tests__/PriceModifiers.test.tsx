@@ -147,12 +147,7 @@ describe('Mac price filter controls', () => {
     const change = jest.fn();
     act(() => {
       tree = renderer.create(
-        <PriceFilterActions
-          filters={[filter]}
-          onChange={change}
-          combined={false}
-          onCombinedChange={jest.fn()}
-        />,
+        <PriceFilterActions filters={[filter]} onChange={change} combined={false} />,
       );
     });
     act(() =>
