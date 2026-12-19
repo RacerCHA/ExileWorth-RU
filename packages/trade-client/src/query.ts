@@ -255,10 +255,8 @@ const DEFAULT_TOTALS = new Set<PropertyFilterId>([
   'ar',
   'ev',
   'es',
-  'ward',
   'block',
   'spirit',
-  'total_augment_sockets',
 ]);
 
 function propertyFilters(item: ParsedItem, game: Game): SelectableFilter[] {
@@ -280,7 +278,8 @@ function propertyFilters(item: ParsedItem, game: Game): SelectableFilter[] {
         property: row.id,
         statId: '',
         label: (game === 'poe2' ? POE2_PROPERTY_LABELS[row.id] : undefined) ?? row.label,
-        selected: DEFAULT_TOTALS.has(row.id),
+        // In PoE 2 both Runic Ward and augment sockets are optional comparisons.
+        selected: DEFAULT_TOTALS.has(row.id) || (game === 'poe1' && row.id === 'ward'),
         relaxable: false,
         value,
         min: value,

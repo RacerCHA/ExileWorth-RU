@@ -313,7 +313,6 @@ describe('PoE 2 queries', () => {
       .filter((filter) => filter.selected && !filter.choices)
       .map((f) => f.label);
     expect(selected).toEqual([
-      'Total Augment Sockets',
       'Physical DPS',
       'Elemental DPS',
       'Total DPS',
