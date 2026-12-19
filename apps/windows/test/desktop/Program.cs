@@ -845,10 +845,9 @@ internal static class Program
 
     private static async Task HideDesktopToTray(nint desktop, string description)
     {
-        // Dispatch WM_CLOSE directly after foreground changes. An asynchronous
-        // system-menu command can be lost while switching between clients.
-        Assert(SendMessageTimeoutW(desktop, 0x0010, 0, 0, 2, 3000, out _) != 0,
-            $"Desktop failed to process WM_CLOSE for {description}.");
+        // Use the title-bar command. A raw WM_CLOSE can mean Task Manager exit.
+        Assert(SendMessageTimeoutW(desktop, 0x0112, 0xF060, 0, 2, 3000, out _) != 0,
+            $"Desktop failed to process SC_CLOSE for {description}.");
         await Until(() => !IsWindowVisible(desktop), description);
     }
 

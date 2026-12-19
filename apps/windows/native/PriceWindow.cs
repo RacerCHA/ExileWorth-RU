@@ -767,6 +767,15 @@ internal sealed class PriceWindow : Form
 
     protected override void WndProc(ref Message m)
     {
+        // Handle the title-bar X and Alt+F4 even during a game-driven restore.
+        // Leave WM_CLOSE from Task Manager, shutdown, Quit and updates alone.
+        const int WM_SYSCOMMAND = 0x0112, SC_CLOSE = 0xF060;
+        if (!quitting && m.Msg == WM_SYSCOMMAND && (m.WParam & 0xFFF0) == SC_CLOSE)
+        {
+            Hide();
+            m.Result = 0;
+            return;
+        }
         if (m.Msg == GameHotkey.Message && (m.WParam == GameHotkey.Id || m.WParam == GameHotkey.PinnedId || m.WParam == GameHotkey.ToggleId))
         {
             nint game = GameHotkey.ForegroundGame();
