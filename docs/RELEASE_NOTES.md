@@ -1,8 +1,5 @@
-Runeshape prices update as you scroll
+Price checks now match item rarity. Normal Heavy Belts are compared with normal Heavy Belts, separately from magic, rare and unique versions.
 
-- Pin the PoE 2 price overlay and scroll through Runeshape Combinations. Pause briefly to add visible rewards without pressing the shortcut again. Close the overlay to start a new comparison.
-- Overlapping offers count once. Different stack sizes stay separate. Best Seen highlights the highest total priced so far. Check partial scans for missed rewards.
-- Improved recognition of faint quantities, rune names and mixed rewards. Unconfirmed quantities stay out of the ranking.
-- Mac reuses unchanged rows and rechecks incomplete currency lists with Apple Vision. Windows includes native Tesseract for faster scans on low-memory PCs, with a fallback reader and no extra setup.
-- Fixed an issue that could leave ExileWorth hidden when launching PoE or PoE 2 through a configured Steam shortcut.
-- Open What’s New for a walkthrough of scrolling and a guide to Watchlist price alerts for both games.
+Open ⚙ Item filters to change rarity, identification, corruption and other item conditions. Choose Any to remove a condition. If level 82 has no matches, lower the minimum to 81 or untick Item level and search again.
+
+Compare unique rolls, quality, sockets and linked sockets. PoE 2 checks also support Sanctified, Unrevealed and Desecrated filters.

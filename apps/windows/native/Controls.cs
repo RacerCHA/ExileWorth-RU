@@ -166,7 +166,7 @@ internal sealed class FlatButton : Button
                 selected ? (hovered ? WindowTheme.AccentFillHover : WindowTheme.AccentFill) : hovered ? WindowTheme.Hover : null,
                 selected ? WindowTheme.AccentBorder : null,
                 selected ? WindowTheme.AccentSoftText : hovered ? WindowTheme.Body : WindowTheme.Muted),
-            ButtonKind.Chip => (
+            ButtonKind.Chip or ButtonKind.Icon when selected || Kind == ButtonKind.Chip => (
                 selected ? WindowTheme.AccentFill : hovered && Enabled ? WindowTheme.Hover : WindowTheme.Chip,
                 selected ? WindowTheme.AccentBorder : WindowTheme.Border,
                 selected ? WindowTheme.AccentSoftText : Enabled ? WindowTheme.Secondary : WindowTheme.Faint),
@@ -791,10 +791,23 @@ internal sealed class ModifierView : ScrollList
     private readonly List<(Modifier Modifier, bool Enabled)> items = [];
     private readonly bool compact;
     private readonly List<Modifier> sourceItems = [];
+    private readonly ContextMenuStrip choiceMenu = WindowTheme.Menu();
     private readonly ToolTip modifierTip = new() { InitialDelay = 250, ShowAlways = true };
     private bool combined;
     public bool HasCombinedResistance => sourceItems.Any(item => item.CombinedKeys is { Length: > 0 });
     public bool CombinedResistance => combined;
+    private static bool IsProperty(Modifier item) => item.Key.StartsWith("base:", StringComparison.Ordinal);
+    public bool HasProperties => sourceItems.Any(IsProperty);
+    public bool PropertiesOpen { get; private set; }
+    public bool HasFilters => sourceItems.Count > 0;
+
+    public void ToggleProperties()
+    {
+        if (!HasValidMinimums) return;
+        Snapshot();
+        PropertiesOpen = !PropertiesOpen;
+        RebuildRows();
+    }
 
     private void Snapshot()
     {
@@ -822,19 +835,22 @@ internal sealed class ModifierView : ScrollList
         Changed?.Invoke();
     }
 
+    private static bool CanScale(Modifier modifier) =>
+        !modifier.Exact && !modifier.Key.StartsWith("base:", StringComparison.Ordinal) && modifier.Value is not null;
+
     public void ApplyPreset(int percent)
     {
         foreach (var (row, field) in inputs)
         {
             var (modifier, enabled) = items[row];
-            if (!enabled || modifier.Exact || modifier.Value is not double value) continue;
+            if (!enabled || !CanScale(modifier) || modifier.Value is not double value) continue;
             field.Input.Text = Math.Round(value - Math.Abs(value) * percent / 100, 2, MidpointRounding.AwayFromZero).ToString("0.########", Numbers);
         }
         Changed?.Invoke();
     }
 
-    public bool MatchesPreset(int percent) => items.Any(item => item.Enabled && !item.Modifier.Exact && item.Modifier.Value is not null) &&
-        items.Where(item => item.Enabled && !item.Modifier.Exact && item.Modifier.Value is not null).All(item =>
+    public bool MatchesPreset(int percent) => items.Any(item => item.Enabled && CanScale(item.Modifier)) &&
+        items.Where(item => item.Enabled && CanScale(item.Modifier)).All(item =>
             Math.Abs((item.Modifier.Min ?? item.Modifier.Value!.Value) - Math.Round(item.Modifier.Value!.Value - Math.Abs(item.Modifier.Value.Value) * percent / 100, 2, MidpointRounding.AwayFromZero)) < 0.000001);
 
     private readonly List<(int Row, TextField Field)> inputs = [];
@@ -847,6 +863,19 @@ internal sealed class ModifierView : ScrollList
         AccessibleRole = AccessibleRole.List;
         RowClicked += (index, _) =>
         {
+            var row = items[index].Modifier;
+            if (row.Choices is { Length: > 0 } choices)
+            {
+                choiceMenu.Items.Clear();
+                foreach (var option in choices)
+                {
+                    var entry = new ToolStripMenuItem(option.Label) { Checked = row.Choice == option.Id };
+                    entry.Click += (_, _) => Choose(index, option.Id);
+                    choiceMenu.Items.Add(entry);
+                }
+                choiceMenu.Show(this, new Point(Math.Max(0, Width - this.Px(145)), TopOf(index) + RowHeight));
+                return;
+            }
             items[index] = (items[index].Modifier, !items[index].Enabled);
             Invalidate();
             Changed?.Invoke();
@@ -854,6 +883,26 @@ internal sealed class ModifierView : ScrollList
     }
 
     public event Action? Changed;
+    private void Choose(int index, string choice)
+    {
+        var row = items[index].Modifier;
+        if (row.Choice == choice) return;
+        for (int i = 0; i < items.Count; i++)
+        {
+            var current = items[i].Modifier;
+            string? next = i == index ? choice : null;
+            if (row.Key == "base:twice_corrupted" && choice == "true" && current.Key == "base:corrupted") next = "true";
+            if (row.Key == "base:corrupted" && choice == "false" && current.Key == "base:twice_corrupted") next = "any";
+            if (row.Key == "base:identified" && choice == "true" && current.Key == "base:unidentified_tier") items[i] = (current, false);
+            if (next is not null) items[i] = (current with { Choice = next }, next != "any");
+            else if ((row.Key == "base:rarity" || (row.Key == "base:identified" && choice == "false")) &&
+                     !IsProperty(current) && !current.Key.StartsWith("property:", StringComparison.Ordinal))
+                items[i] = (current, false);
+        }
+        Invalidate();
+        Changed?.Invoke();
+    }
+
     public event Action? EditingFinished;
     public event Action? EditingRequested;
     public bool Editing => inputs.Any(entry => entry.Field.ContainsFocus);
@@ -865,8 +914,10 @@ internal sealed class ModifierView : ScrollList
 
     public void SetItems(IEnumerable<Modifier> modifiers)
     {
+        choiceMenu.Close();
         sourceItems.Clear();
         sourceItems.AddRange(modifiers);
+        if (!HasProperties) PropertiesOpen = false;
         combined = sourceItems.Any(item => item.CombinedKeys is { Length: > 0 } && item.Enabled);
         RebuildRows();
     }
@@ -877,7 +928,8 @@ internal sealed class ModifierView : ScrollList
         inputs.Clear();
         items.Clear();
         var group = sourceItems.FirstOrDefault(item => item.CombinedKeys is { Length: > 0 });
-        items.AddRange(sourceItems.Where(item => group is null ||
+        items.AddRange(sourceItems.Where(item => PropertiesOpen || !IsProperty(item))
+            .OrderByDescending(IsProperty).Where(item => group is null ||
             (combined ? !group.CombinedKeys!.Contains(item.Key) : item.Key != group.Key))
             .Select(modifier => (modifier, modifier.Enabled)));
         for (int row = 0; row < items.Count; row++)
@@ -893,11 +945,11 @@ internal sealed class ModifierView : ScrollList
             var input = field.Input;
             input.Font = WindowTheme.Mono(compact ? 8.5f : 9f);
             input.TextAlign = HorizontalAlignment.Right;
-            string bound = modifier.Exact ? "Exact count" : "Minimum";
+            string bound = modifier.Exact ? "Exact value" : modifier.Key.EndsWith("_max", StringComparison.Ordinal) ? "Maximum" : "Minimum";
             input.AccessibleName = $"{bound} {modifier.Label}";
             input.AccessibleDescription = modifier.Exact
-                ? "Type an exact passive or socket count. Presets leave this count unchanged."
-                : "Type a trade search minimum. Enter confirms; Escape restores the item value.";
+                ? "Type the exact value to match. Presets leave this value unchanged."
+                : "Type a search value. Enter confirms and Escape restores the original value.";
             modifierTip.SetToolTip(input, modifier.Tooltip ?? $"{bound} for {modifier.Label}. Item value: {original:0.##}. Enter confirms; Escape restores.");
             input.Text = (modifier.Min ?? original).ToString("0.########", Numbers);
             input.Enter += (_, _) => input.SelectAll();
@@ -949,10 +1001,14 @@ internal sealed class ModifierView : ScrollList
         LayoutInputs();
     }
 
-    public string[] Selected => items.Where(item => item.Enabled).Select(item => item.Modifier.Key).ToArray();
-    public Dictionary<string, double> Minimums => items
-        .Where(item => item.Modifier.Value is not null)
-        .ToDictionary(item => item.Modifier.Key, item => item.Modifier.Min ?? item.Modifier.Value!.Value);
+    // Collapsing the property editor must preserve both ticks and typed values.
+    private IEnumerable<Modifier> SearchRows => items.Select(row => row.Modifier with { Enabled = row.Enabled })
+        .Concat(sourceItems.Where(item => !PropertiesOpen && IsProperty(item)));
+    public string[] Selected => SearchRows.Where(item => item.Enabled || item.Choices is not null)
+        .Select(item => item.Choices is null ? item.Key : $"{item.Key}={item.Choice}").ToArray();
+    public Dictionary<string, double> Minimums => SearchRows
+        .Where(item => item.Value is not null)
+        .ToDictionary(item => item.Key, item => item.Min ?? item.Value!.Value);
     public int ItemCount => items.Count;
 
     protected override int Count => items.Count;
@@ -967,7 +1023,7 @@ internal sealed class ModifierView : ScrollList
 
     protected override void Dispose(bool disposing)
     {
-        if (disposing) modifierTip.Dispose();
+        if (disposing) { modifierTip.Dispose(); choiceMenu.Dispose(); }
         base.Dispose(disposing);
     }
 
@@ -978,6 +1034,17 @@ internal sealed class ModifierView : ScrollList
         var (modifier, enabled) = items[index];
         var chip = Rectangle.FromLTRB(bounds.Left, bounds.Top + this.Px(1), bounds.Right, bounds.Bottom - this.Px(1));
         WindowTheme.FillRounded(g, chip, this.Px(6), hovered ? WindowTheme.Hover : WindowTheme.Chip, WindowTheme.Hairline);
+        if (modifier.Choices is { Length: > 0 } choices)
+        {
+            string value = choices.FirstOrDefault(option => option.Id == modifier.Choice)?.Label ?? "Any";
+            int split = chip.Right - this.Px(117);
+            WindowTheme.Text(g, modifier.Label, WindowTheme.Sans(compact ? 8.5f : 9f),
+                Rectangle.FromLTRB(chip.Left + this.Px(10), chip.Top, split, chip.Bottom), WindowTheme.Body);
+            WindowTheme.Text(g, value + "  ▾", WindowTheme.Sans(compact ? 8.5f : 9f),
+                Rectangle.FromLTRB(split, chip.Top, chip.Right - this.Px(12), chip.Bottom),
+                enabled ? WindowTheme.AccentSoftText : WindowTheme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
+            return;
+        }
         int side = this.Px(compact ? 12 : 14);
         var box = new Rectangle(chip.Left + this.Px(10), chip.Top + (chip.Height - side) / 2, side, side);
         if (enabled)

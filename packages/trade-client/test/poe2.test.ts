@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseItemText } from '@vaaluation/item-parser';
-import { resolveLeagueId } from '@vaaluation/shared-types';
+import { itemStateSuffix, resolveLeagueId } from '@vaaluation/shared-types';
 import {
   BaseTypeIndex,
   StatIndex,
@@ -10,8 +10,8 @@ import {
   buildFilters,
   buildPriceFilters,
   buildQuery,
-  relaxWeakest,
   parseItemCatalog,
+  relaxWeakest,
   tradeApiUrls,
   tradeExchangeUrl,
   tradeSearchUrl,
@@ -195,9 +195,123 @@ describe('PoE 2 stat mapping', () => {
 });
 
 describe('PoE 2 queries', () => {
+  const heart =
+    'Item Class: Jewels\nRarity: Unique\nHeart of the Well\nDiamond\n--------\n';
+  const clean = {
+    identified: { option: 'true' },
+    corrupted: { option: 'false' },
+    mirrored: { option: 'false' },
+    sanctified: { option: 'false' },
+  };
+  const unidentifiedFilters = {
+    misc_filters: { filters: { ...clean, identified: { option: 'false' } } },
+    type_filters: { filters: { rarity: { option: 'unique' } } },
+  };
+
+  it.each([
+    'Unidentified',
+    'Place into an allocated Jewel Socket on the Passive Skill Tree.\nTake this item to the Well of Souls to reveal its modifiers.',
+  ])('prices a named, unrevealed Heart of the Well with %s', (hint) => {
+    const parsed = parseItemText(heart + hint);
+    if (!parsed.ok) throw new Error(parsed.message);
+    const baseTypes = new BaseTypeIndex([
+      { entries: [{ name: 'Heart of the Well', type: 'Diamond' }] },
+    ]);
+    const filters = buildPriceFilters(parsed.item, stats());
+    expect(
+      buildQuery(parsed.item, filters, { game: 'poe2', baseTypes }).query,
+    ).toMatchObject({
+      name: 'Heart of the Well',
+      type: 'Diamond',
+      status: { option: 'securable' },
+      filters: unidentifiedFilters,
+    });
+  });
+
+  it('keeps revealed jewels out of the unidentified search path', () => {
+    const parsed = parseItemText(heart + '+10 to Strength (desecrated)');
+    if (!parsed.ok) throw new Error(parsed.message);
+    expect(buildQuery(parsed.item, [], { game: 'poe2' }).query.filters).toEqual({
+      misc_filters: { filters: { ...clean, desecrated: { option: 'true' } } },
+      type_filters: unidentifiedFilters.type_filters,
+    });
+  });
+
+  it.each(['Corrupted', 'Mirrored', 'Sanctified'])(
+    'matches %s alongside unidentified',
+    (flag) => {
+      const parsed = parseItemText(heart + 'Unidentified\n--------\n' + flag);
+      if (!parsed.ok) throw new Error(parsed.message);
+      expect(itemStateSuffix(parsed.item)).toBe(` (Unidentified, ${flag})`);
+      expect(buildQuery(parsed.item, [], { game: 'poe2' }).query.filters).toEqual({
+        ...unidentifiedFilters,
+        misc_filters: {
+          filters: {
+            ...unidentifiedFilters.misc_filters.filters,
+            [flag.toLowerCase()]: { option: 'true' },
+          },
+        },
+      });
+    },
+  );
+
+  it('keeps combined flags when relaxing rare item modifiers', () => {
+    const parsed = parseItemText(
+      item('poe2-rare-spear.txt').rawText + '\n--------\nCorrupted\nMirrored',
+    );
+    if (!parsed.ok) throw new Error(parsed.message);
+    const relaxed = relaxWeakest(buildPriceFilters(parsed.item, stats()));
+    if (!relaxed) throw new Error('Expected relaxable modifiers');
+    const flags = { corrupted: { option: 'true' }, mirrored: { option: 'true' } };
+    expect(
+      buildQuery(parsed.item, relaxed, { game: 'poe2' }).query.filters?.misc_filters,
+    ).toEqual({
+      filters: { ...clean, ...flags },
+    });
+    expect(
+      buildQuery({ ...parsed.item, itemClass: 'Wands' }, relaxed, { game: 'poe1' }).query
+        .filters?.misc_filters,
+    ).toEqual({
+      filters: { ...flags, identified: clean.identified, quality: { min: 20 } },
+    });
+  });
+
+  it('searches corrupted gems without equipment filters', () => {
+    expect(buildQuery(item('gem-vaal-grace.txt'), []).query.filters).toEqual({
+      misc_filters: { filters: { corrupted: { option: 'true' } } },
+    });
+  });
+
+  it('restricts unnamed uniques by base, rarity and identification', () => {
+    const parsed = parseItemText(
+      heart.replace('Heart of the Well\n', '') + 'Unidentified',
+    );
+    if (!parsed.ok) throw new Error(parsed.message);
+    const { query } = buildQuery(parsed.item, [], { game: 'poe2' });
+    expect(query.name).toBeUndefined();
+    expect(query).toMatchObject({ type: 'Diamond', filters: unidentifiedFilters });
+  });
+
+  it('retains unidentified rarity alongside selected weapon totals', () => {
+    const staff = item('poe2-unidentified-quarterstaff.txt');
+    const filters = buildPriceFilters(staff, stats()).map((row) => ({
+      ...row,
+      selected: row.choices ? row.selected : row.property === 'crit',
+    }));
+    expect(buildQuery(staff, filters, { game: 'poe2' }).query.filters).toEqual({
+      misc_filters: unidentifiedFilters.misc_filters,
+      type_filters: {
+        filters: { category: { option: 'weapon.warstaff' }, rarity: { option: 'rare' } },
+      },
+      equipment_filters: { filters: { crit: { min: 10 } } },
+    });
+  });
+
   it('preselects the strongest PoE 2 modifiers and keeps every row searchable', () => {
     const filters = buildFilters(item('poe2-rare-spear.txt'), stats());
-    const selected = filters.filter((filter) => filter.selected).map((f) => f.label);
+    const selected = filters
+      .filter((filter) => filter.selected && !filter.choices)
+      .map((f) => f.label);
     expect(selected).toEqual([
       'Total Augment Sockets',
       'Physical DPS',
@@ -206,6 +320,7 @@ describe('PoE 2 queries', () => {
       '+3 to Level of all Melee Skills',
       '120% increased Physical Damage',
       '+25% to Critical Damage Bonus',
+      'Quality (%)',
     ]);
     const crit = filters.find((filter) => filter.property === 'crit');
     expect(crit?.label).toBe('Critical Hit Chance');
@@ -392,7 +507,7 @@ it('compares Agony Cry across staff bases with all four selected rolls', () => {
   );
   const filters = buildPriceFilters(parsed.item, index).map((f) => ({
     ...f,
-    selected: true,
+    selected: f.kind === 'stat' || f.selected,
     min: f.value,
   }));
   const { query } = buildQuery(parsed.item, filters, {
@@ -402,10 +517,18 @@ it('compares Agony Cry across staff bases with all four selected rolls', () => {
   expect(query).toEqual({
     status: { option: 'available' },
     filters: {
+      misc_filters: {
+        filters: {
+          identified: { option: 'true' },
+          corrupted: { option: 'false' },
+          sanctified: { option: 'false' },
+          mirrored: { option: 'false' },
+        },
+      },
       type_filters: {
         filters: {
           category: { option: 'weapon.staff' },
-          rarity: { option: 'nonunique' },
+          rarity: { option: 'rare' },
         },
       },
     },

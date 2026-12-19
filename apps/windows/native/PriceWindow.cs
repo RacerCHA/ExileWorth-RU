@@ -19,6 +19,7 @@ internal sealed class PriceWindow : Form
     private string? listingCurrency;
     private readonly PriceHeader hero = new(compact: false) { Dock = DockStyle.Fill, BackColor = WindowTheme.Card };
     private readonly ListingView listings = new(compact: false) { Dock = DockStyle.Fill };
+    private readonly FlatButton properties = new(ButtonKind.Icon, "⚙") { AccessibleName = "Edit item filters" };
     private readonly ModifierView filters = new() { Dock = DockStyle.Fill };
     private readonly FlatButton paste = new(ButtonKind.Secondary, "Check clipboard");
     private readonly FlatButton search = new(ButtonKind.Primary, "Search") { Enabled = false };
@@ -177,7 +178,7 @@ internal sealed class PriceWindow : Form
             if (!Clipboard.ContainsText()) throw new InvalidOperationException("Copy item text from Path of Exile first (Ctrl + C).");
             await CheckAsync(Clipboard.GetText(), null);
         });
-        search.Click += async (_, _) => await RunAsync(() => CheckAsync(null, filters.ItemCount == 0 ? null : filters.Selected, filters.Minimums));
+        search.Click += async (_, _) => await RunAsync(() => CheckAsync(null, !filters.HasFilters ? null : filters.Selected, filters.Minimums));
         open.Click += (_, _) =>
         {
             if (tradeUrl is not null) Process.Start(new ProcessStartInfo(tradeUrl.AbsoluteUri) { UseShellExecute = true });
@@ -345,7 +346,12 @@ internal sealed class PriceWindow : Form
         mods.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         mods.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         mods.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        mods.Controls.Add(modifiersHeading, 0, 0);
+        properties.Click += (_, _) =>
+        {
+            filters.ToggleProperties();
+            properties.Selected = filters.PropertiesOpen;
+        };
+        mods.Controls.Add(Ui.Row(properties, modifiersHeading), 0, 0);
         filters.Margin = new Padding(0, 0, 0, S(10));
         mods.Controls.Add(filters, 0, 1);
         mods.Controls.Add(Ui.Row(search, paste), 0, 2);
@@ -1118,6 +1124,9 @@ internal sealed class PriceWindow : Form
         listings.Exchange = exchange is not null;
         listings.ExchangeUnit = exchange?.Unit ?? "chaos";
         pricesHeading.Text = exchange is null ? "TRADE LISTINGS" : "EXCHANGE OFFERS";
+        properties.Visible = filters.HasProperties;
+        properties.Selected = filters.PropertiesOpen;
+        properties.Enabled = !busy;
         modifiersHeading.Text = exchange is null ? "MATCH MODIFIERS" : "EXCHANGE INFO";
         currencyFilter.Visible = sellersFilter.Visible = exchange is null;
         open.Text = exchange is null ? "Open trade site ↗" : "Open exchange site ↗";
@@ -1212,13 +1221,13 @@ internal sealed class PriceWindow : Form
                 : $"Bulk Item Exchange asking rates.\nChecked {checkedAt:HH:mm} · cached up to 5 min.\nSellers may require bulk purchases.\nNot live in-game exchange orders.";
             return;
         }
-        filters.Placeholder = "Modifiers you can match appear here.";
+        filters.Placeholder = filters.HasProperties ? "Use ⚙ to edit item filters." : "Modifiers you can match appear here.";
         string currency = GamePriceOverlay.CurrencyFilters.First(entry => entry.Id == listingCurrency).Short;
         string sellers = DesktopPreferences.ListingStatuses.First(entry => entry.Id == ListingStatus).Short;
         string scope = listingCurrency is null ? $"{result.Selected} · {sellers}" : $"{result.Selected} · {sellers} · {currency} only";
         meta = result.Total == 0 ? $"Trade · {scope} · no matches" : $"Trade · {scope} · {result.Total:N0} matches";
         statusText = result.Total == 0
-            ? $"Trade · no matches in {scope}. Try All currencies or fewer modifiers."
+            ? filters.HasProperties ? "No matches. Open ⚙ to lower or untick an item filter, then Search." : $"Trade · no matches in {scope}. Try All currencies or fewer modifiers."
             : $"Trade · {scope} · {result.Total:N0} matches · showing the {result.Listings.Length} cheapest asking prices.";
     }
 
@@ -1321,7 +1330,7 @@ internal sealed class PriceWindow : Form
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         SetLeagues(pages.Available, entry.Id);
-        if (hasItem) await RunAsync(() => CheckAsync(null, filters.ItemCount == 0 ? null : filters.Selected, filters.Minimums));
+        if (hasItem) await RunAsync(() => CheckAsync(null, !filters.HasFilters ? null : filters.Selected, filters.Minimums));
     }
 
     private void Reveal()

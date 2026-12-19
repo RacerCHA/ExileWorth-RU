@@ -525,7 +525,7 @@ describe('query building', () => {
     });
     const filters = defaults.map((f) => ({
       ...f,
-      selected: f.statId === 'explicit.str',
+      selected: f.choices ? f.selected : f.statId === 'explicit.str',
       min: 40,
     }));
     const { query } = buildQuery(item, filters);
@@ -539,7 +539,7 @@ describe('query building', () => {
   it('limits unidentified uniques to unique items on their known base', () => {
     const item = parseFixtureItem('unique-belt.txt');
     if (item.kind !== 'equipment') throw new Error('Expected equipment');
-    const { query } = buildQuery({ ...item, identified: false }, []);
+    const { query } = buildQuery({ ...item, identified: false, name: item.baseType }, []);
     expect(query.name).toBeUndefined();
     expect(query).toMatchObject({
       type: 'Leather Belt',

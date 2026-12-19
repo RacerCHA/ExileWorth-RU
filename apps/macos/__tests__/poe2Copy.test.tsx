@@ -45,9 +45,10 @@ jest.mock('../src/services/trade', () => {
       game: 'poe2',
     },
   );
-  const baseTypes = new client.BaseTypeIndex(
-    client.parseItemCatalog(fixture('items-response.json')),
-  );
+  const baseTypes = new client.BaseTypeIndex([
+    ...client.parseItemCatalog(fixture('items-response.json')),
+    { entries: [{ type: 'Heavy Belt' }] },
+  ]);
   return {
     getTradeClient: (game: Game) =>
       mockTrade ?? {
@@ -134,6 +135,29 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     mockCalls.length = 0;
   });
   afterEach(() => act(() => tree.unmount()));
+
+  it.each([
+    ['Normal', 'Heavy Belt'],
+    ['Magic', 'Heavy Belt of the Titan'],
+  ])('prices a %s Heavy Belt by exact base and rarity', async (rarity, name) => {
+    act(() => {
+      tree = renderer.create(<Overlay game="poe2" status="securable" />);
+    });
+    await flush();
+    const text = `Item Class: Belts\nRarity: ${rarity}\n${name}\n--------\nItem Level: 82`;
+    act(() =>
+      mockCopy.handler!({ text, persistent: false, game: 'poe2', switched: false }),
+    );
+    await flush();
+    expect(mockCalls.find((c) => c.method === 'search')?.query).toMatchObject({
+      query: {
+        type: 'Heavy Belt',
+        filters: {
+          type_filters: { filters: { rarity: { option: rarity.toLowerCase() } } },
+        },
+      },
+    });
+  });
 
   it('waits for the switch, then prices it on PoE 2 only', async () => {
     act(() => {

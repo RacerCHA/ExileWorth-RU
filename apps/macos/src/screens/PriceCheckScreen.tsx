@@ -34,6 +34,7 @@ import { LeaguePicker } from '../components/LeaguePicker';
 import { SellersMenu } from '../components/SellersMenu';
 import {
   effectiveListingStatus,
+  itemStateSuffix,
   listingStatusChange,
   resolveLeagueId,
   selectedLeagueId,
@@ -76,16 +77,11 @@ function relativeAge(iso: string): string {
 }
 
 function itemTitle(item: ParsedItem): string {
-  switch (item.kind) {
-    case 'catalogue':
-    case 'currency':
-    case 'divinationCard':
-    case 'gem':
-      return item.name;
-    case 'equipment':
-    case 'map':
-      return item.name === item.baseType ? item.name : `${item.name} — ${item.baseType}`;
-  }
+  const title =
+    (item.kind === 'equipment' || item.kind === 'map') && item.name !== item.baseType
+      ? `${item.name} — ${item.baseType}`
+      : item.name;
+  return title + itemStateSuffix(item);
 }
 
 export function PriceCheckScreen({
@@ -501,7 +497,9 @@ export function PriceCheckScreen({
 
               {state.listings.length === 0 ? (
                 <Text style={styles.hint}>
-                  No priced listings matched. Try deselecting some modifiers.
+                  {filters.some((row) => row.key.startsWith('base:'))
+                    ? 'No matches. Open ⚙ Item filters to lower or untick a minimum, then Search.'
+                    : 'No priced listings matched. Try deselecting a modifier.'}
                 </Text>
               ) : (
                 state.listings.map((listing) => (

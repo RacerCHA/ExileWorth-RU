@@ -103,7 +103,9 @@ describe('editable minimums', () => {
       if (path.endsWith('/data/leagues'))
         body = { result: [{ id: 'Standard', realm: 'pc' }] };
       if (path.endsWith('/data/items'))
-        body = { result: [{ entries: [{ type: 'Driftwood Wand' }] }] };
+        body = {
+          result: [{ entries: [{ type: 'Driftwood Wand' }, { type: 'Heavy Belt' }] }],
+        };
       if (path.endsWith('/data/stats'))
         body = {
           result: [
@@ -152,5 +154,71 @@ describe('editable minimums', () => {
     expect(edited.tradeUrl).toContain('/Standard/edited');
     await engine.check(null, 'Standard', [life.key, dps.key]);
     expect(queries.at(-1).query.stats[0].filters[0].value.min).toBe(70);
+
+    for (const [rarity, name] of [
+      ['Normal', 'Heavy Belt'],
+      ['Magic', 'Heavy Belt of the Titan'],
+    ] as const) {
+      await engine.check(
+        `Item Class: Belts\nRarity: ${rarity}\n${name}\n--------\nItem Level: 82`,
+        'Standard',
+        null,
+      );
+      expect(queries.at(-1).query).toMatchObject({
+        type: 'Heavy Belt',
+        filters: {
+          type_filters: { filters: { rarity: { option: rarity.toLowerCase() } } },
+        },
+      });
+    }
+
+    // The first search has no matches. Retrying with a lower level or
+    // clearing it entirely must preserve the other item conditions.
+    await engine.check(
+      'Item Class: Wands\nRarity: Normal\nDriftwood Wand\n--------\nItem Level: 82',
+      'Standard',
+      null,
+    );
+    expect(queries.at(-1).query.filters.misc_filters.filters.ilvl).toEqual({ min: 82 });
+    await engine.check(null, 'Standard', ['base:ilvl'], undefined, { 'base:ilvl': 81 });
+    expect(queries.at(-1).query.filters.misc_filters.filters.ilvl).toEqual({ min: 81 });
+    await engine.check(null, 'Standard', []);
+    expect(queries.at(-1).query.filters.misc_filters.filters.ilvl).toBeUndefined();
+    expect(queries.at(-1).query.filters.type_filters.filters.rarity.option).toBe(
+      'normal',
+    );
+    const changed = await engine.check(
+      null,
+      'Standard',
+      ['base:identified=false', 'base:corrupted=any', 'base:rarity=magic', 'base:ilvl'],
+      'chaos',
+      { 'base:ilvl': 81 },
+    );
+    expect(queries.at(-1).query.filters).toMatchObject({
+      type_filters: { filters: { rarity: { option: 'magic' } } },
+      misc_filters: { filters: { identified: { option: 'false' }, ilvl: { min: 81 } } },
+      trade_filters: { filters: { price: { option: 'chaos' } } },
+    });
+    expect(queries.at(-1).query.filters.misc_filters.filters).not.toHaveProperty(
+      'corrupted',
+    );
+    expect(changed.filters.find((row) => row.key === 'base:corrupted')).toMatchObject({
+      choice: 'any',
+      enabled: false,
+    });
+    const reset = await engine.check(
+      'Item Class: Wands\nRarity: Normal\nDriftwood Wand\n--------\nItem Level: 82',
+      'Standard',
+      null,
+    );
+    // The original query is cached, so inspect the editor returned for the new copy.
+    expect(reset.filters).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: 'base:identified', choice: 'true' }),
+        expect.objectContaining({ key: 'base:corrupted', choice: 'false' }),
+        expect.objectContaining({ key: 'base:rarity', choice: 'normal' }),
+        expect.objectContaining({ key: 'base:ilvl', min: 82, enabled: true }),
+      ]),
+    );
   });
 });

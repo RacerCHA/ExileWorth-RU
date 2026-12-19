@@ -1,5 +1,5 @@
 {
-  "id": "runeshapes-scroll-2",
+  "id": "price-check-filters-1",
   "title": "Runeshape prices update as you scroll",
   "summary": "Pin the PoE 2 price overlay, then scroll and pause to compare new rewards without pressing the shortcut again.",
   "caption": "In this example, Saqawal’s Rune of the Sky leads at 15.41 ex. Best Seen highlights the highest total among the rewards priced so far.",
@@ -12,9 +12,9 @@
   "display": "If Fullscreen hides the overlay or returns a blank scan, try Windowed Fullscreen or Windowed.",
   "partial": "A partial scan can miss a higher offer. Check names, levels and quantities. Uncover any hidden rows and scroll back to retry, or enter rewards under Currency → Runeshapes.",
   "changes": [
-    "Improved recognition of 1× and 2× stacks on faint or partially obscured rows. Unconfirmed quantities stay out of the ranking.",
-    "Fixed cases where repeated scans at different brightness levels could show conflicting quantities for the same reward.",
-    "Fixed an issue that could leave the ExileWorth window hidden when launching PoE or PoE 2 through a configured Steam shortcut."
+    "Price checks now match item rarity. Normal Heavy Belts are compared with normal Heavy Belts, separately from magic, rare and unique versions.",
+    "Open ⚙ Item filters to change rarity, identification, corruption and other item conditions. Choose Any to remove a condition. If level 82 has no matches, lower the minimum to 81 or untick Item level and search again.",
+    "Compare unique rolls, quality, sockets and linked sockets. PoE 2 checks also support Sanctified, Unrevealed and Desecrated filters."
   ],
   "mac": "Faster scans of mixed rewards on Mac. ExileWorth reuses results for unchanged rows and asks Apple Vision to recheck incomplete currency lists.",
   "windows": "Faster full scans on low-memory PCs. The portable ZIP includes native Tesseract and a fallback reader for uncertain results. No extra installation or download is required.",

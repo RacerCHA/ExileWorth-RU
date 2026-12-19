@@ -144,7 +144,7 @@ describe('cluster jewel modifier searches', () => {
     );
     const item = parsed(source);
     const rows = buildPriceFilters(item, stats);
-    expect(rows).toHaveLength(4);
+    expect(rows.filter((row) => row.kind === 'stat')).toHaveLength(4);
     expect(rows[1]).toMatchObject({
       statId: 'enchant.stat_3948993189',
       option: 33,
@@ -234,8 +234,13 @@ describe('cluster jewel modifier searches', () => {
   it('sends all six properties, exact passive/socket counts, the minion-life option and the notable', () => {
     const item = parsed();
     const rows = buildPriceFilters(item, stats);
-    expect(rows).toHaveLength(6);
-    expect(rows.every((row) => row.selected)).toBe(true);
+    const statsOnly = rows.filter((row) => row.kind === 'stat');
+    expect(statsOnly).toHaveLength(6);
+    expect(statsOnly.every((row) => row.selected)).toBe(true);
+    expect(rows.find((row) => row.property === 'ilvl')).toMatchObject({
+      property: 'ilvl',
+      selected: false,
+    });
     expect(queryFilters(buildQuery(item, rows))).toEqual([
       { id: 'enchant.stat_3086156145', value: { min: 4, max: 4 } },
       { id: 'enchant.stat_4079888060', value: { min: 1, max: 1 } },

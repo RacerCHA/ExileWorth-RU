@@ -80,7 +80,9 @@ describe('compact combined resistance filter', () => {
       { id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 81 } },
     ]);
     expect(
-      result.filters.filter((filter) => filter.enabled).map((filter) => filter.key),
+      result.filters
+        .filter((filter) => filter.enabled && !filter.choices)
+        .map((filter) => filter.key),
     ).toEqual([combined.key]);
     expect(result.tradeUrl).toContain('/Standard/combined-search');
   });
@@ -129,7 +131,10 @@ describe('compact combined resistance filter', () => {
       new StatIndex([groups[0]!]),
     );
     expect(filters.some((filter) => filter.combinedKeys)).toBe(false);
-    expect(filters).toHaveLength(2);
+    expect(filters.filter((row) => row.kind === 'stat')).toHaveLength(2);
+    expect(filters).toContainEqual(
+      expect.objectContaining({ property: 'ilvl', selected: false, min: 80 }),
+    );
   });
 });
 

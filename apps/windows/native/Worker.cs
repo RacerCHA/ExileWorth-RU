@@ -91,8 +91,9 @@ internal record ExchangeQuote(double? PerItemChaos, double? StackChaos, int Quan
 internal record TypicalPrice(double Amount, string Currency, double? Chaos, string? Base = null);
 internal record Listing(double Amount, string Currency, string AccountName, int? Ilvl, string Presence,
     string? Indexed = null, string? Whisper = null, double? Stock = null, double? Minimum = null);
+internal record FilterChoice(string Id, string Label);
 internal record Modifier(string Key, string Label, bool Enabled, double? Value = null, double? Min = null,
-    string[]? CombinedKeys = null, string? Tooltip = null, bool Exact = false)
+    string[]? CombinedKeys = null, string? Tooltip = null, bool Exact = false, FilterChoice[]? Choices = null, string? Choice = null)
 {
     public override string ToString() => Label;
 }

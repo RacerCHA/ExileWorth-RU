@@ -8,7 +8,10 @@ export function applyMinimumPreset(
 ): SelectableFilter[] {
   if (![0, 5, 10, 20].includes(percent)) throw new Error('Unknown minimum preset');
   return filters.map((filter) =>
-    filter.selected && filter.value !== null && !filter.exact
+    filter.selected &&
+    filter.value !== null &&
+    !filter.exact &&
+    !filter.key.startsWith('base:')
       ? {
           ...filter,
           min:
@@ -24,7 +27,11 @@ export function matchingMinimumPreset(
   filters: readonly SelectableFilter[],
 ): number | null {
   const selected = filters.filter(
-    (filter) => filter.selected && filter.value !== null && !filter.exact,
+    (filter) =>
+      filter.selected &&
+      filter.value !== null &&
+      !filter.exact &&
+      !filter.key.startsWith('base:'),
   );
   if (!selected.length) return null;
   return (

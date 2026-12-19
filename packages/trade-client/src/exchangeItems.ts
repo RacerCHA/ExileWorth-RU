@@ -34,7 +34,19 @@ export function canUseExchange(item: ParsedItem): boolean {
   return (
     item.kind !== 'map' &&
     item.kind !== 'gem' &&
-    (item.kind !== 'equipment' || item.rarity === 'normal')
+    (item.kind !== 'equipment' ||
+      (item.rarity === 'normal' &&
+        item.identified &&
+        !item.sockets &&
+        !item.corrupted &&
+        !item.sanctified &&
+        !item.mirrored &&
+        !item.fractured &&
+        !item.veiled &&
+        !item.desecrated &&
+        !item.influences.length &&
+        !item.quality &&
+        item.itemLevel === undefined))
   );
 }
 

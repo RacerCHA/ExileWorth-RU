@@ -98,7 +98,9 @@ export interface GemItem extends ItemBase {
   readonly level: number;
   readonly quality: number;
   readonly corrupted: boolean;
+  readonly twiceCorrupted?: boolean;
   readonly vaal: boolean;
+  readonly sockets?: Sockets;
   readonly requirements?: Requirements;
 }
 
@@ -136,6 +138,7 @@ export interface EquipmentItem extends ItemBase {
   readonly identified: boolean;
   readonly corrupted: boolean;
   readonly twiceCorrupted?: boolean;
+  readonly sanctified: boolean;
   readonly mirrored: boolean;
   readonly itemLevel?: number;
   readonly quality?: number;
@@ -143,6 +146,9 @@ export interface EquipmentItem extends ItemBase {
   readonly requirements?: Requirements;
   readonly influences: readonly Influence[];
   readonly fractured: boolean;
+  readonly veiled?: boolean;
+  readonly desecrated?: boolean;
+  readonly baseDefencePercentile?: number;
   readonly modifiers: readonly Modifier[];
   readonly properties: ItemProperties;
 }
@@ -156,6 +162,8 @@ export interface MapItem extends ItemBase {
   readonly identified: boolean;
   readonly corrupted: boolean;
   readonly twiceCorrupted?: boolean;
+  readonly sanctified: boolean;
+  readonly mirrored: boolean;
   readonly itemLevel?: number;
   readonly quality?: number;
   readonly modifiers: readonly Modifier[];
@@ -171,6 +179,23 @@ export interface CatalogueItem extends ItemBase {
 
 export type ParsedItem =
   CurrencyItem | DivinationCardItem | GemItem | EquipmentItem | MapItem | CatalogueItem;
+
+export function itemStateSuffix(item: ParsedItem): string {
+  const flags: string[] = [];
+  if ('rarity' in item && (item.rarity === 'normal' || item.rarity === 'magic'))
+    flags.push(item.rarity === 'normal' ? 'Normal' : 'Magic');
+  if (item.kind === 'equipment' && item.fractured) flags.push('Fractured');
+  if (item.kind === 'equipment' && item.influences.includes('synthesised'))
+    flags.push('Synthesised');
+  if ('identified' in item && !item.identified) flags.push('Unidentified');
+  if ('corrupted' in item && item.corrupted)
+    flags.push(item.twiceCorrupted ? 'Twice corrupted' : 'Corrupted');
+  if (item.kind === 'equipment' && item.veiled) flags.push('Unrevealed');
+  if (item.kind === 'equipment' && item.desecrated) flags.push('Desecrated');
+  if ('sanctified' in item && item.sanctified) flags.push('Sanctified');
+  if ('mirrored' in item && item.mirrored) flags.push('Mirrored');
+  return flags.length ? ` (${flags.join(', ')})` : '';
+}
 
 export type ParseErrorCode =
   'empty' | 'not_an_item' | 'unsupported_language' | 'unrecognized_format';

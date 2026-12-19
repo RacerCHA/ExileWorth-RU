@@ -222,6 +222,10 @@ interface ScanState {
   requirements?: Requirements | undefined;
   corrupted: boolean;
   twiceCorrupted?: boolean;
+  veiled?: boolean;
+  desecrated?: boolean;
+  baseDefencePercentile?: number;
+  sanctified: boolean;
   mirrored: boolean;
   unidentified: boolean;
   fractured: boolean;
@@ -234,8 +238,8 @@ interface ScanState {
 function parseSocketsValue(value: string): Sockets {
   const groups = value
     .trim()
-    .split(' ')
-    .filter((part) => part.length > 0)
+    .split(/\s+/)
+    .filter((part) => /^[a-z](?:-[a-z])*$/i.test(part))
     .map((part) => ({ sockets: part.split('-') }));
   const total = groups.reduce((sum, group) => sum + group.sockets.length, 0);
   const maxLinks = groups.reduce((max, group) => Math.max(max, group.sockets.length), 0);
@@ -292,6 +296,7 @@ function scanSections(
 ): ScanState {
   const state: ScanState = {
     corrupted: false,
+    sanctified: false,
     mirrored: false,
     unidentified: false,
     fractured: false,
@@ -325,13 +330,26 @@ function scanSections(
     state.unknownLines.push(...reminders);
 
     for (const trimmed of lines) {
+      if (/^(?:Twice|Double)[ -]Corrupted$/i.test(trimmed)) {
+        state.twiceCorrupted = state.corrupted = true;
+        continue;
+      }
+      if (
+        /^(?:Veiled|Unrevealed|Desecrated)(?: (?:Prefix|Suffix|Modifier))?$/i.test(
+          trimmed,
+        )
+      ) {
+        if (/^Desecrated/i.test(trimmed)) state.desecrated = true;
+        if (!/^Desecrated$/i.test(trimmed)) state.veiled = true;
+        continue;
+      }
+      if (/^Take this item to the Well of Souls\b/i.test(trimmed)) state.veiled = true;
+      if (/^\{ (?:Veiled|Unrevealed) /i.test(trimmed)) state.veiled = true;
       if (FLAG_LINES.has(trimmed)) {
         sectionHadStructure = true;
         if (trimmed === 'Corrupted') state.corrupted = true;
-        else if (trimmed === 'Twice Corrupted') {
-          state.corrupted = true;
-          state.twiceCorrupted = true;
-        } else if (trimmed === 'Mirrored') state.mirrored = true;
+        else if (trimmed === 'Sanctified') state.sanctified = true;
+        else if (trimmed === 'Mirrored') state.mirrored = true;
         else if (trimmed === 'Unidentified') state.unidentified = true;
         else if (trimmed === 'Fractured Item') state.fractured = true;
         else {
@@ -384,6 +402,13 @@ function scanSections(
           case 'Sockets':
             state.sockets = parseSocketsValue(kv.value);
             break;
+          case 'Base Percentile':
+          case 'Base Defence Percentile': {
+            const percentile = parseInteger(kv.value);
+            if (percentile !== null && percentile <= 100)
+              state.baseDefencePercentile = percentile;
+            break;
+          }
           case 'Armour':
             state.armour = parseInteger(kv.value) ?? undefined;
             break;
@@ -468,7 +493,13 @@ function selectModifiers(
 ): Modifier[] {
   let sections = state.modifierSections;
   if (rarity === 'unique' && identified && sections.length >= 2) {
-    sections = sections.slice(0, -1);
+    const last = sections.at(-1);
+    if (
+      !last?.some(
+        (mod) => mod.annotation || mod.type !== 'explicit' || /^[+-]?\d/.test(mod.text),
+      )
+    )
+      sections = sections.slice(0, -1);
   }
   return sections.flat();
 }
@@ -618,7 +649,9 @@ function buildItem(
       level: state.gemLevel ?? 1,
       quality: state.quality ?? 0,
       corrupted: state.corrupted,
+      ...(state.twiceCorrupted ? { twiceCorrupted: true } : {}),
       vaal: name.startsWith('Vaal '),
+      ...(state.sockets !== undefined ? { sockets: state.sockets } : {}),
       ...(state.requirements !== undefined ? { requirements: state.requirements } : {}),
       unknownLines: preservedFreeText,
     };
@@ -626,11 +659,19 @@ function buildItem(
   }
 
   const rarity = rarityKind;
-  const identified = !state.unidentified;
   // Magic and normal items have a single name line; rares and uniques have
   // name + base type. Unidentified rares/uniques show only the base type.
   const name = header.nameLines[0] ?? '';
   const baseType = header.nameLines.length > 1 ? (header.nameLines[1] ?? name) : name;
+
+  // Heart of the Well can show its name and a reveal hint instead of the
+  // usual Unidentified flag. Other items can have individual hidden mods.
+  const unrevealedHeart =
+    rarity === 'unique' &&
+    name === 'Heart of the Well' &&
+    baseType === 'Diamond' &&
+    /^\s*Take this item to the Well of Souls\b/im.test(rawText);
+  const identified = !state.unidentified && !unrevealedHeart;
 
   if (isMap) {
     const map: MapItem = {
@@ -643,6 +684,8 @@ function buildItem(
       baseType,
       ...(state.mapTier !== undefined ? { mapTier: state.mapTier } : {}),
       identified,
+      sanctified: state.sanctified,
+      mirrored: state.mirrored,
       corrupted: state.corrupted,
       ...(state.twiceCorrupted ? { twiceCorrupted: true } : {}),
       ...(state.itemLevel !== undefined ? { itemLevel: state.itemLevel } : {}),
@@ -654,6 +697,7 @@ function buildItem(
     return map;
   }
 
+  const modifiers = selectModifiers(state, rarity, identified);
   const equipment: EquipmentItem = {
     kind: 'equipment',
     ...(state.stackSize !== undefined ? { stackSize: state.stackSize } : {}),
@@ -666,14 +710,26 @@ function buildItem(
     identified,
     corrupted: state.corrupted,
     ...(state.twiceCorrupted ? { twiceCorrupted: true } : {}),
+    sanctified: state.sanctified,
     mirrored: state.mirrored,
     ...(state.itemLevel !== undefined ? { itemLevel: state.itemLevel } : {}),
     ...(state.quality !== undefined ? { quality: state.quality } : {}),
     ...(state.sockets !== undefined ? { sockets: state.sockets } : {}),
     ...(state.requirements !== undefined ? { requirements: state.requirements } : {}),
     influences: state.influences,
-    fractured: state.fractured,
-    modifiers: selectModifiers(state, rarity, identified),
+    ...(state.veiled && !unrevealedHeart ? { veiled: true } : {}),
+    ...(state.desecrated || modifiers.some((mod) => mod.type === 'desecrated')
+      ? { desecrated: true }
+      : {}),
+    ...(state.baseDefencePercentile !== undefined
+      ? { baseDefencePercentile: state.baseDefencePercentile }
+      : {}),
+    fractured:
+      state.fractured ||
+      state.modifierSections.some((section) =>
+        section.some((mod) => mod.type === 'fractured'),
+      ),
+    modifiers,
     unknownLines: state.unknownLines,
   };
   return equipment;

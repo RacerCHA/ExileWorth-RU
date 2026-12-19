@@ -10,7 +10,7 @@ import {
   View,
 } from 'react-native';
 import { parseItemText } from '@vaaluation/item-parser';
-import { gameLabel } from '@vaaluation/shared-types';
+import { gameLabel, itemStateSuffix } from '@vaaluation/shared-types';
 import type { Game, ListingStatus, ParsedItem } from '@vaaluation/shared-types';
 import type {
   PriceDistribution,
@@ -106,7 +106,7 @@ function shortCurrency(currency: string): string {
 }
 
 function nameOf(item: ParsedItem): string {
-  return item.kind === 'equipment' || item.kind === 'map' ? item.name : item.name;
+  return item.name + itemStateSuffix(item);
 }
 
 function subtitleOf(item: ParsedItem): string {
@@ -669,7 +669,9 @@ export function PriceCheckOverlay({
 
               {state.status === 'done' && state.listings.length === 0 ? (
                 <Text style={styles.empty}>
-                  No priced listings matched. Try deselecting a modifier.
+                  {filters.some((row) => row.key.startsWith('base:'))
+                    ? 'No matches. Open ⚙ Item filters to lower or untick a minimum, then Search.'
+                    : 'No priced listings matched. Try deselecting a modifier.'}
                 </Text>
               ) : null}
             </View>

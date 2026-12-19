@@ -113,8 +113,14 @@ for (const game of ['poe1', 'poe2'] as const)
         if (!parsed.ok) throw new Error('Parse failed');
         const filters = buildPriceFilters(parsed.item, stats);
         const query = buildQuery(parsed.item, filters, { game }).query;
+        if (cls === 'Belts') expect(query.type).toBe('Sample Base');
         expect(query.filters).toMatchObject({
-          type_filters: { filters: { category: { option: category } } },
+          type_filters: {
+            filters: {
+              ...(cls === 'Belts' ? {} : { category: { option: category } }),
+              rarity: { option: 'rare' },
+            },
+          },
         });
         const group = two
           ? 'equipment_filters'

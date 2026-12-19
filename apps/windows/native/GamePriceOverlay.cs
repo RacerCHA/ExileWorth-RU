@@ -55,6 +55,7 @@ internal sealed class GamePriceOverlay : Form
     };
     private readonly FlatButton currency = new(ButtonKind.Chip, "All  ▾") { TabStop = false, AccessibleName = "Listing currency" };
     private readonly CurrencyPicker picker = new();
+    private readonly FlatButton properties = new(ButtonKind.Icon, "⚙") { TabStop = false, AccessibleName = "Edit item filters", Anchor = AnchorStyles.Left };
     private readonly FlatButton preset = new(ButtonKind.Chip, "Exact  ▾") { TabStop = false };
     private readonly PresetPicker presetPicker = new();
     private readonly OptionPicker statusPicker = new("Sellers")
@@ -392,9 +393,10 @@ internal sealed class GamePriceOverlay : Form
         // Toolbar: currency dropdown and Search on the left, trade site on the right.
         var toolbar = new TableLayoutPanel
         {
-            Dock = DockStyle.Fill, ColumnCount = 7, RowCount = 1, Padding = new Padding(S(10), S(3), S(10), 0),
+            Dock = DockStyle.Fill, ColumnCount = 8, RowCount = 1, Padding = new Padding(S(10), S(3), S(10), 0),
             Margin = Padding.Empty,
         };
+        toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         toolbar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -408,10 +410,18 @@ internal sealed class GamePriceOverlay : Form
         toolbar.Controls.Add(currency, 0, 0);
         toolbar.Controls.Add(sellers, 1, 0);
         toolbar.Controls.Add(search, 2, 0);
-        toolbar.Controls.Add(combinedResistance, 3, 0);
-        toolbar.Controls.Add(preset, 5, 0);
-        toolbar.Controls.Add(tradeSite, 6, 0);
+        toolbar.Controls.Add(properties, 3, 0);
+        toolbar.Controls.Add(combinedResistance, 4, 0);
+        toolbar.Controls.Add(preset, 6, 0);
+        toolbar.Controls.Add(tradeSite, 7, 0);
         var tip = new ToolTip { InitialDelay = 250, ShowAlways = true };
+        tip.SetToolTip(properties, "Edit item level, quality, sockets and item conditions. Untick to remove a filter, then Search.");
+        properties.Click += (_, _) =>
+        {
+            picker.Visible = presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
+            modifiers.ToggleProperties();
+            UpdateModifierTools();
+        };
         tip.SetToolTip(currency, "Only show listings priced in one currency");
         tip.SetToolTip(pin, "Toggle pin · keep the overlay open and combine Runeshape scans");
         tip.SetToolTip(search, "Search again with the ticked modifiers");
@@ -595,7 +605,10 @@ internal sealed class GamePriceOverlay : Form
 
     private void UpdateModifierTools()
     {
-        preset.Visible = modifiers.ItemCount > 0;
+        properties.Visible = modifiers.HasProperties;
+        properties.Selected = modifiers.PropertiesOpen;
+        properties.Enabled = !busy && modifiers.HasValidMinimums;
+        preset.Visible = modifiers.ItemCount > 0 && !modifiers.PropertiesOpen;
         preset.Enabled = !busy;
         combinedResistance.Enabled = !busy;
         combinedResistance.Visible = modifiers.HasCombinedResistance;
@@ -800,6 +813,9 @@ internal sealed class GamePriceOverlay : Form
         tradeSite.AccessibleName = view.Exchange ? "Exchange site" : "Trade site";
         UpdateSearch();
         modifiers.Enabled = !view.Busy && cooldownSeconds == 0;
+        if (!busy && hasItem && view.Total == 0 && modifiers.HasProperties && !view.Exchange && view.TradeUrl is not null && cooldownSeconds == 0)
+            listings.Placeholder = "No matches. Open ⚙ to lower or untick an item filter, then Search.";
+        properties.Enabled = !view.Busy && cooldownSeconds == 0 && modifiers.HasValidMinimums;
         preset.Enabled = combinedResistance.Enabled = !view.Busy && cooldownSeconds == 0;
         if (view.Busy) presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
         currency.Visible = sellers.Visible = !view.Exchange;

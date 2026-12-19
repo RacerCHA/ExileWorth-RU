@@ -44,6 +44,105 @@ describe('Mac price filter controls', () => {
     expect(change).toHaveBeenCalledTimes(1);
   });
 
+  it('lets the player change Identified to No and clear it with Any', () => {
+    const choice: SelectableFilter = {
+      ...filter,
+      key: 'base:identified',
+      kind: 'property',
+      label: 'Identified',
+      statId: '',
+      value: null,
+      min: null,
+      choice: 'true',
+      choices: [
+        { id: 'any', label: 'Any' },
+        { id: 'true', label: 'Yes' },
+        { id: 'false', label: 'No' },
+      ],
+    };
+    const change = jest.fn();
+    function View() {
+      const [rows, setRows] = React.useState([choice, filter]);
+      return (
+        <PriceModifiers
+          filters={rows}
+          combined={false}
+          onValidityChange={jest.fn()}
+          onChange={(next) => {
+            setRows(next);
+            change(next);
+          }}
+        />
+      );
+    }
+    act(() => {
+      tree = renderer.create(<View />);
+    });
+    const press = (label: string) =>
+      act(() => tree.root.findByProps({ accessibilityLabel: label }).props.onPress());
+    press('Edit item filters');
+    press('Identified No');
+    expect(change).toHaveBeenLastCalledWith([
+      { ...choice, choice: 'false' },
+      { ...filter, selected: false },
+    ]);
+    press('Identified Any');
+    expect(change).toHaveBeenLastCalledWith([
+      { ...choice, choice: 'any', selected: false },
+      { ...filter, selected: false },
+    ]);
+  });
+
+  it('opens item filters, lowers level 82 to 81, and removes it without losing the roll', () => {
+    const level: SelectableFilter = {
+      ...filter,
+      kind: 'property',
+      key: 'base:ilvl',
+      property: 'ilvl',
+      label: 'Item level',
+      value: 82,
+      min: 82,
+      statId: '',
+    };
+    const change = jest.fn();
+    function View() {
+      const [rows, setRows] = React.useState([level, filter]);
+      return (
+        <PriceModifiers
+          filters={rows}
+          combined={false}
+          onValidityChange={jest.fn()}
+          onChange={(next) => {
+            setRows(next);
+            change(next);
+          }}
+        />
+      );
+    }
+    act(() => {
+      tree = renderer.create(<View />);
+    });
+    const toggle = () =>
+      tree.root.findByProps({ accessibilityLabel: 'Edit item filters' }).props.onPress();
+    expect(tree.root.findAllByType(TextInput)).toHaveLength(1);
+    act(toggle);
+    act(() =>
+      tree.root
+        .findByProps({ accessibilityLabel: 'Item level search minimum' })
+        .props.onChangeText('81'),
+    );
+    expect(change).toHaveBeenLastCalledWith([{ ...level, min: 81 }, filter]);
+    act(toggle);
+    act(toggle);
+    act(() =>
+      tree.root.findByProps({ accessibilityLabel: 'Item level' }).props.onPress(),
+    );
+    expect(change).toHaveBeenLastCalledWith([
+      { ...level, min: 81, selected: false },
+      filter,
+    ]);
+  });
+
   it('opens a compact preset menu and applies −10% from the original roll', () => {
     const change = jest.fn();
     act(() => {

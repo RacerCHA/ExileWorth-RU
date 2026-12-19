@@ -2,6 +2,7 @@ import { parseItemText } from '@vaaluation/item-parser';
 import {
   defaultListingStatus,
   isListingStatus,
+  itemStateSuffix,
   resolveLeagueId,
 } from '@vaaluation/shared-types';
 import {
@@ -10,6 +11,7 @@ import {
   itemIcon,
   distribution,
   relaxWeakest,
+  setFilterChoice,
   toPricedListings,
   tradeSearchUrl,
   type TradeClient,
@@ -85,13 +87,20 @@ export class PriceCheckEngine {
     if (text !== null || this.filters.length === 0)
       this.filters = windowsFilters(item, stats);
     const requested = enabled === null ? null : new Set(enabled);
-    let filters =
-      requested === null
-        ? this.filters
-        : this.filters.map((filter) => ({
-            ...filter,
-            selected: requested.has(filter.key),
-          }));
+    let filters = this.filters;
+    if (requested !== null) {
+      // Every selector travels as key=option, including explicit Any.
+      // Older callers send just the checkboxes, retaining copied defaults.
+      for (const row of this.filters) {
+        const choice = row.choices?.find((option) =>
+          requested.has(row.key + '=' + option.id),
+        );
+        if (choice) filters = setFilterChoice(filters, row.key, choice.id);
+      }
+      filters = filters.map((row) =>
+        row.choices ? row : { ...row, selected: requested.has(row.key) },
+      );
+    }
     filters = filters.map((filter) => {
       const min = minimums?.[filter.key];
       return typeof min === 'number' && Number.isFinite(min) && filter.value !== null
@@ -141,6 +150,7 @@ export class PriceCheckEngine {
     }
     this.filters = filters;
     const fetched = await this.client.fetchListings(search.result, search.id);
+    const itemName = item.name + itemStateSuffix(item);
     const first = firstAsk(search.result, fetched);
     const byId = new Map(fetched.map((entry) => [entry.id, entry]));
     const listings = toPricedListings(
@@ -157,12 +167,25 @@ export class PriceCheckEngine {
       total: search.total,
       listings,
       typical: await this.typical(selected, listings),
-      itemName: item.name,
+      itemName,
       filters: filters.map(
-        ({ key, label, selected, value, min, combinedKeys, tooltip, exact }) => ({
+        ({
+          key,
+          label,
+          selected,
+          value,
+          min,
+          combinedKeys,
+          tooltip,
+          exact,
+          choices,
+          choice,
+        }) => ({
           key,
           label,
           enabled: selected,
+          choices,
+          choice,
           value,
           min,
           combinedKeys,
@@ -172,7 +195,7 @@ export class PriceCheckEngine {
       ),
       watch: first && {
         url: tradeSearchUrl(selected, search.id, game),
-        name: item.name || first.item.baseType || first.item.typeLine,
+        name: itemName || first.item.baseType || first.item.typeLine,
         icon: itemIcon(first.item.icon),
         query,
         sellerStatus: listingStatus,

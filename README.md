@@ -63,6 +63,12 @@ Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](
 2. Hover an item and press <kbd>Control</kbd> + <kbd>E</kbd> on Mac or <kbd>Alt</kbd> + <kbd>E</kbd> on Windows.
 3. Read the typical price and the cheapest listings, then tick modifiers to find closer matches.
 
+Open **⚙ Item filters** to change a minimum or untick it, then click **Search**. For example, if a level 82 Heavy Belt has no matches, try 81 or untick **Item level**. The search keeps the belt’s rarity unless you change **Item rarity**.
+
+Choose **Identified → No** to find unidentified listings. Set **Corrupted** or another condition to **Any** to compare both states. Selecting **Twice corrupted → Yes** also selects **Corrupted → Yes**. Changing rarity or selecting unidentified listings clears selected modifier rolls. Copy the item again to restore the original filters.
+
+For identified uniques, ExileWorth selects numeric rolls, prioritizing up to three when advanced roll ranges are available. Hover the information icon or modifier to see the roll range when the copied text includes it. You can edit the selected rolls or untick them to compare a wider range of listings.
+
 [In-game price check shortcuts](https://wild-butterfly.github.io/ExileWorth/guides/price-check/) · [PoE 2 price checker](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) · [Mac price check example](https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/#one-match) · [Trade whisper example](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/#two-buyers) · [Troubleshooting](https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/)
 
 ## In-game price checker and Runeshape screenshots

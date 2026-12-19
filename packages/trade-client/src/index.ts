@@ -124,3 +124,5 @@ export {
   lookupWatch,
   type WatchItem,
 } from './watch';
+
+export { setFilterChoice } from './conditions';
