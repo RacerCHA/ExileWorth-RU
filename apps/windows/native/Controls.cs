@@ -794,7 +794,7 @@ internal sealed class ModifierView : ScrollList
     private readonly ContextMenuStrip choiceMenu = WindowTheme.Menu();
     private readonly ToolTip modifierTip = new() { InitialDelay = 250, ShowAlways = true };
     private bool combined;
-    public bool HasCombinedResistance => sourceItems.Any(item => item.CombinedKeys is { Length: > 0 });
+    public bool HasCombinedResistance => sourceItems.Any(item => item.Key == "combined:elemental-resistance" && item.CombinedKeys is { Length: > 0 });
     public bool CombinedResistance => combined;
     private static bool IsProperty(Modifier item) => item.Key.StartsWith("base:", StringComparison.Ordinal);
     public bool HasProperties => sourceItems.Any(IsProperty);
@@ -821,7 +821,7 @@ internal sealed class ModifierView : ScrollList
     public void ToggleCombinedResistance()
     {
         Snapshot();
-        var group = sourceItems.FirstOrDefault(item => item.CombinedKeys is { Length: > 0 });
+        var group = sourceItems.FirstOrDefault(item => item.Key == "combined:elemental-resistance" && item.CombinedKeys is { Length: > 0 });
         if (group is null) return;
         bool wasEnabled = combined ? group.Enabled : sourceItems.Any(item => group.CombinedKeys!.Contains(item.Key) && item.Enabled);
         combined = !combined;
@@ -876,13 +876,26 @@ internal sealed class ModifierView : ScrollList
                 choiceMenu.Show(this, new Point(Math.Max(0, Width - this.Px(145)), TopOf(index) + RowHeight));
                 return;
             }
-            items[index] = (items[index].Modifier, !items[index].Enabled);
+            SetEnabled(index, row, !items[index].Enabled);
             Invalidate();
             Changed?.Invoke();
         };
     }
 
     public event Action? Changed;
+    private void SetEnabled(int index, Modifier row, bool enabled)
+    {
+        items[index] = (row, enabled);
+        if (!enabled) return;
+        for (int i = 0; i < items.Count; i++)
+        {
+            var other = items[i].Modifier;
+            if ((row.Key == "combined:attributes" && row.CombinedKeys?.Contains(other.Key) == true) ||
+                (other.Key == "combined:attributes" && other.CombinedKeys?.Contains(row.Key) == true))
+                items[i] = (other, false);
+        }
+    }
+
     private void Choose(int index, string choice)
     {
         var row = items[index].Modifier;
@@ -918,7 +931,7 @@ internal sealed class ModifierView : ScrollList
         sourceItems.Clear();
         sourceItems.AddRange(modifiers);
         if (!HasProperties) PropertiesOpen = false;
-        combined = sourceItems.Any(item => item.CombinedKeys is { Length: > 0 } && item.Enabled);
+        combined = sourceItems.Any(item => item.Key == "combined:elemental-resistance" && item.CombinedKeys is { Length: > 0 } && item.Enabled);
         RebuildRows();
     }
 
@@ -927,7 +940,7 @@ internal sealed class ModifierView : ScrollList
         foreach (var entry in inputs) entry.Field.Dispose();
         inputs.Clear();
         items.Clear();
-        var group = sourceItems.FirstOrDefault(item => item.CombinedKeys is { Length: > 0 });
+        var group = sourceItems.FirstOrDefault(item => item.Key == "combined:elemental-resistance" && item.CombinedKeys is { Length: > 0 });
         items.AddRange(sourceItems.Where(item => PropertiesOpen || !IsProperty(item))
             .OrderByDescending(IsProperty).Where(item => group is null ||
             (combined ? !group.CombinedKeys!.Contains(item.Key) : item.Key != group.Key))
@@ -963,7 +976,7 @@ internal sealed class ModifierView : ScrollList
             {
                 bool valid = TryMinimum(input.Text, out double minimum);
                 input.ForeColor = valid ? WindowTheme.Foreground : WindowTheme.Down;
-                if (valid) items[index] = (items[index].Modifier with { Min = minimum }, true);
+                if (valid) SetEnabled(index, items[index].Modifier with { Min = minimum }, true);
                 Invalidate();
                 Changed?.Invoke();
             };

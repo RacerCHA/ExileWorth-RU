@@ -55,7 +55,10 @@ export function resistanceMode(
   filters: readonly SelectableFilter[],
   combined: boolean,
 ): SelectableFilter[] {
-  const group = filters.find((filter) => filter.combinedKeys?.length);
+  const group = filters.find(
+    (filter) =>
+      filter.key === 'combined:elemental-resistance' && filter.combinedKeys?.length,
+  );
   if (!group) return [...filters];
   const enabled = combined
     ? filters.some(
@@ -75,11 +78,73 @@ export function visiblePriceFilters(
   filters: readonly SelectableFilter[],
   combined: boolean,
 ): SelectableFilter[] {
-  const group = filters.find((filter) => filter.combinedKeys?.length);
+  const group = filters.find(
+    (filter) =>
+      filter.key === 'combined:elemental-resistance' && filter.combinedKeys?.length,
+  );
   return filters.filter(
     (filter) =>
       !group ||
       (combined ? !group.combinedKeys!.includes(filter.key) : filter.key !== group.key),
+  );
+}
+
+// A roll to all attributes contributes three times its value. The trade
+// site's "total to all Attributes" is a different stat and cannot substitute.
+function addAttributeTotal(
+  item: ParsedItem,
+  stats: StatIndex,
+  filters: SelectableFilter[],
+) {
+  if (item.kind !== 'equipment') return;
+  const stat = stats.match({ text: '+1 total to Attributes', type: 'explicit' });
+  if (stat?.id !== 'pseudo.pseudo_total_attributes') return;
+  const totals = { Strength: 0, Dexterity: 0, Intelligence: 0 };
+  const keys: string[] = [];
+  for (const [index, mod] of item.modifiers.entries()) {
+    const roll = mod.text.match(
+      /^([+-]?\d+) to (all Attributes|(?:Strength|Dexterity|Intelligence)(?: and (?:Strength|Dexterity|Intelligence))?)$/i,
+    );
+    if (!roll) {
+      if (
+        /^[+-]?\d+ to (all Attributes|Strength|Dexterity|Intelligence)\b/i.test(mod.text)
+      )
+        return;
+      continue;
+    }
+    const source = filters.find((row) => row.key.startsWith(index + ':'));
+    if (!source) return;
+    keys.push(source.key);
+    for (const name of Object.keys(totals) as (keyof typeof totals)[]) {
+      if (/^all /i.test(roll[2]!) || roll[2]!.toLowerCase().includes(name.toLowerCase()))
+        totals[name] += Number(roll[1]);
+    }
+  }
+  const { Strength, Dexterity, Intelligence } = totals;
+  const total = Strength + Dexterity + Intelligence;
+  if (total <= 0) return;
+  filters.splice(
+    filters.findIndex((row) => keys.includes(row.key)),
+    0,
+    {
+      key: 'combined:attributes',
+      kind: 'stat',
+      statId: stat.id,
+      label: 'Total Attributes: ' + total,
+      value: total,
+      min: total,
+      max: null,
+      selected: false,
+      weight: 50,
+      combinedKeys: keys,
+      tooltip:
+        Strength +
+        ' Strength + ' +
+        Dexterity +
+        ' Dexterity + ' +
+        Intelligence +
+        ' Intelligence. Match any mix instead of individual attribute minimums.',
+    },
   );
 }
 
@@ -93,6 +158,7 @@ export function buildPriceFilters(
     min: filter.min ?? filter.value,
   }));
   if (item.kind !== 'equipment') return filters;
+  addAttributeTotal(item, stats, filters);
   const totals = { Fire: 0, Cold: 0, Lightning: 0 };
   const keys: string[] = [];
   for (const [index, modifier] of item.modifiers.entries()) {

@@ -189,3 +189,56 @@ it.each(['poe1', 'poe2'] as const)(
     }
   },
 );
+
+it('offers an optional attribute sum alongside elemental resistance only with the right trade stat', () => {
+  const boots = item(
+    '+20 to Strength\n+15 to Dexterity\n+5 to all Attributes\n+18% to Cold Resistance\n+18% to Lightning Resistance',
+  );
+  const catalog = [
+    {
+      label: 'Explicit',
+      entries: [
+        ...explicit,
+        ...['Strength', 'Dexterity', 'all Attributes'].map((name) => ({
+          text: '+# to ' + name,
+          id: 'explicit.' + name,
+          type: 'explicit',
+        })),
+      ],
+    },
+    {
+      label: 'Pseudo',
+      entries: [
+        ...groups[1]!.entries,
+        {
+          text: '+# total to Attributes',
+          id: 'pseudo.pseudo_total_attributes',
+          type: 'pseudo',
+        },
+      ],
+    },
+  ];
+  const rows = windowsFilters(boots, new StatIndex(catalog, { game: 'poe2' }));
+  expect(rows.find((row) => row.key === 'combined:attributes')).toMatchObject({
+    value: 50,
+    selected: false,
+  });
+  const query = buildQuery(
+    boots,
+    rows.map((row) => ({
+      ...row,
+      selected: row.kind === 'stat',
+      min: row.key === 'combined:attributes' ? 45 : row.min,
+    })),
+    { game: 'poe2' },
+  );
+  expect(query.query.stats[0]?.filters).toEqual([
+    { id: 'pseudo.pseudo_total_attributes', value: { min: 45 } },
+    { id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 36 } },
+  ]);
+  expect(
+    windowsFilters(boots, new StatIndex([catalog[0]!, groups[1]!])).some(
+      (row) => row.key === 'combined:attributes',
+    ),
+  ).toBe(false);
+});

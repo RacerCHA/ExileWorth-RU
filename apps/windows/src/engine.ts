@@ -109,12 +109,12 @@ export class PriceCheckEngine {
         ? { ...filter, min, max: filter.exact ? min : null }
         : filter;
     });
-    const combined = filters.find((filter) => filter.selected && filter.combinedKeys);
-    if (combined)
+    const combined = new Set(
+      filters.filter((row) => row.selected).flatMap((row) => row.combinedKeys ?? []),
+    );
+    if (combined.size)
       filters = filters.map((filter) =>
-        combined.combinedKeys!.includes(filter.key)
-          ? { ...filter, selected: false }
-          : filter,
+        combined.has(filter.key) ? { ...filter, selected: false } : filter,
       );
     const makeQuery = () => {
       const query = buildQuery(item, filters, {

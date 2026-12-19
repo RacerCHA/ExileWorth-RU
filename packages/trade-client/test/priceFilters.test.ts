@@ -38,17 +38,22 @@ describe('shared editable price filters', () => {
   it('switches between combined and individual filters without duplicate search requirements', () => {
     const original = [
       row('life', 80),
+      { ...row('combined:attributes', 42, false), combinedKeys: ['str', 'dex'] },
       row('fire', 40),
       row('cold', 30),
-      { ...row('total', 70, false), combinedKeys: ['fire', 'cold'] },
+      {
+        ...row('combined:elemental-resistance', 70, false),
+        combinedKeys: ['fire', 'cold'],
+      },
     ];
     const combined = resistanceMode(original, true);
     expect(
       combined.filter((filter) => filter.selected).map((filter) => filter.key),
-    ).toEqual(['life', 'total']);
+    ).toEqual(['life', 'combined:elemental-resistance']);
     expect(visiblePriceFilters(combined, true).map((filter) => filter.key)).toEqual([
       'life',
-      'total',
+      'combined:attributes',
+      'combined:elemental-resistance',
     ]);
     const individual = resistanceMode(combined, false);
     expect(
@@ -56,6 +61,7 @@ describe('shared editable price filters', () => {
     ).toEqual(['life', 'fire', 'cold']);
     expect(visiblePriceFilters(individual, false).map((filter) => filter.key)).toEqual([
       'life',
+      'combined:attributes',
       'fire',
       'cold',
     ]);

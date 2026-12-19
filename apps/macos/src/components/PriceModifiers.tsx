@@ -169,7 +169,24 @@ export function PriceModifiers({
 }) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState(false);
-  const group = filters.find((filter) => filter.combinedKeys?.length);
+  const group = filters.find((filter) => filter.key === 'combined:elemental-resistance');
+  function edit(row: SelectableFilter, selected: boolean, min = row.min ?? row.value) {
+    const total = filters.find((entry) => entry.key === 'combined:attributes');
+    onChange(
+      filters.map((current) => {
+        if (current.key === row.key)
+          return { ...current, selected, min, max: current.exact ? min : current.max };
+        if (
+          selected &&
+          total &&
+          ((row === total && total.combinedKeys?.includes(current.key)) ||
+            (current === total && total.combinedKeys?.includes(row.key)))
+        )
+          return { ...current, selected: false };
+        return current;
+      }),
+    );
+  }
   const rows = visiblePriceFilters(filters, combined);
   const properties = rows.filter((row) => row.key.startsWith('base:'));
   const showingProperties = expanded && properties.length > 0;
@@ -255,19 +272,7 @@ export function PriceModifiers({
               accessibilityState={{ checked: filter.selected }}
               accessibilityLabel={filter.label}
               accessibilityHint={filter.tooltip}
-              onPress={() =>
-                onChange(
-                  filters.map((current) =>
-                    current.key === filter.key
-                      ? {
-                          ...current,
-                          selected: !current.selected,
-                          min: current.min ?? current.value,
-                        }
-                      : current,
-                  ),
-                )
-              }
+              onPress={() => edit(filter, !filter.selected)}
             >
               <View
                 style={[
@@ -292,20 +297,7 @@ export function PriceModifiers({
                 filter={filter}
                 disabled={disabled}
                 onValidity={callbacks.get(filter.key)!}
-                onChange={(min) =>
-                  onChange(
-                    filters.map((current) =>
-                      current.key === filter.key
-                        ? {
-                            ...current,
-                            min,
-                            max: current.exact ? min : null,
-                            selected: true,
-                          }
-                        : current,
-                    ),
-                  )
-                }
+                onChange={(min) => edit(filter, true, min)}
               />
             ) : null}
             {filter.tooltip ? (

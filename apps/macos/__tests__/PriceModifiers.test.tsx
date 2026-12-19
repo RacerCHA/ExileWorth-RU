@@ -23,6 +23,46 @@ describe('Mac price filter controls', () => {
     if (tree) act(() => tree.unmount());
   });
 
+  it('switches between the attribute sum and individual rolls when editing', () => {
+    const strength = { ...filter, key: 'str', label: 'Strength' };
+    const total = {
+      ...filter,
+      key: 'combined:attributes',
+      label: 'Total Attributes',
+      combinedKeys: ['str'],
+      selected: false,
+    };
+    function Panel() {
+      const [rows, setRows] = React.useState<SelectableFilter[]>([
+        total,
+        strength,
+        filter,
+      ]);
+      return (
+        <PriceModifiers
+          filters={rows}
+          combined={false}
+          onChange={setRows}
+          onValidityChange={() => {}}
+        />
+      );
+    }
+    act(() => {
+      tree = renderer.create(<Panel />);
+    });
+    const checked = () =>
+      [total, strength, filter].map(
+        (row) =>
+          tree.root.findByProps({ accessibilityLabel: row.label }).props
+            .accessibilityState.checked,
+      );
+    expect(checked()).toEqual([false, true, true]);
+    act(() => tree.root.findAllByType(TextInput)[0]!.props.onChangeText('45'));
+    expect(checked()).toEqual([true, false, true]);
+    act(() => tree.root.findByProps({ accessibilityLabel: 'Strength' }).props.onPress());
+    expect(checked()).toEqual([false, true, true]);
+  });
+
   it('edits the minimum sent to Search and reports invalid drafts', () => {
     const change = jest.fn(),
       validity = jest.fn();
