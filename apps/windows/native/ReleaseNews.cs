@@ -5,7 +5,8 @@ namespace ExileWorth.Windows;
 internal sealed class ReleaseNews : Panel
 {
     private record WatchGuide(string Title, string Intro, string[] Steps, string Live);
-    private record Notes(string Id, string Title, string Summary, string[] Steps, string Pricing, string Partial, string Display, string[] Changes, string Caption, string Windows, WatchGuide Watchlist);
+    private record PreviousUpdate(string Version, string Title, string Summary, string[] Changes, string? Windows);
+    private record Notes(string Id, string Title, string Summary, string[] Steps, string Pricing, string Partial, string Display, string[] Changes, string Caption, string Windows, WatchGuide Watchlist, PreviousUpdate[] Previous);
     private static Stream Resource(string name) =>
         typeof(ReleaseNews).Assembly.GetManifestResourceStream("Release." + name)
         ?? throw new InvalidDataException(name);
@@ -95,7 +96,13 @@ internal sealed class ReleaseNews : Panel
         Label Line(string text) => Ui.Label(text, WindowTheme.Sans(10), WindowTheme.Body, true);
         content.Add(Ui.Section(notes.Title, notes.Summary,
             notes.Changes.Append(notes.Windows).Select(change => Line("•  " + change)).ToArray()));
-        content.Add(Ui.Section("Runeshape prices update as you scroll", "Previous update · PoE 2", image,
+        foreach (var update in notes.Previous)
+        {
+            var changes = update.Windows is string tip ? update.Changes.Append(tip) : update.Changes;
+            content.Add(Ui.Section(update.Title, "Previous update · " + update.Version,
+                [Line(update.Summary), .. changes.Select(change => Line("•  " + change))]));
+        }
+        content.Add(Ui.Section("Runeshape guide", "PoE 2", image,
             Ui.Label(notes.Caption, WindowTheme.Sans(9), WindowTheme.Secondary, true), enlarge));
         content.Add(Ui.Section("Compare a long list", null,
             notes.Steps.Select((step,i) => Line($"{i+1}.  {step}")).ToArray()));

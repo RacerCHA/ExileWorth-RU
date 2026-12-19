@@ -78,8 +78,20 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
         ))}
         <Text style={s.body}>• {notes.mac}</Text>
       </View>
-      <Text style={s.kicker}>PREVIOUS UPDATE · POE 2</Text>
-      <Text style={s.heading}>Runeshape prices update as you scroll</Text>
+      {notes.previous.map((update) => (
+        <View key={update.version} style={s.history}>
+          <Text style={s.kicker}>PREVIOUS UPDATE · {update.version}</Text>
+          <Text style={s.heading}>{update.title}</Text>
+          <Text style={s.body}>{update.summary}</Text>
+          {update.changes.map((change) => (
+            <Text key={change} style={s.body}>
+              • {change}
+            </Text>
+          ))}
+          {update.mac ? <Text style={s.body}>• {update.mac}</Text> : null}
+        </View>
+      ))}
+      <Text style={s.heading}>Runeshape guide · PoE 2</Text>
       <Pressable
         onPress={() => setZoom(!zoom)}
         accessibilityLabel="Toggle screenshot size"

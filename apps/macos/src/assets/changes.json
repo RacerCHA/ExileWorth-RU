@@ -1,5 +1,5 @@
 {
-  "id": "price-check-speed-2",
+  "id": "price-check-speed-3",
   "title": "Faster price checks and editable filters",
   "summary": "Match the right rarity, adjust rolls and see the last asking price while a recent search refreshes.",
   "caption": "In this example, Saqawal’s Rune of the Sky leads at 15.41 ex. Best Seen highlights the highest total among the rewards priced so far.",
@@ -14,9 +14,10 @@
   "changes": [
     "Normal Heavy Belts now match other normal Heavy Belts. Open ⚙ Item filters to change rarity, identification, corruption, mirroring and other conditions. Choose Any to clear a condition.",
     "Scroll inside the overlay to edit item level, quality, sockets and unique rolls. If level 82 has no matches, try 81 or untick Item level and search again.",
+    "In PoE 2, Runic Ward and Total Augment Sockets start unchecked. Tick either one to include its value in the search. Gem socket filters are unchanged.",
     "Combine resistances replaces individual minimums with one editable total for fire, cold and lightning. Chaos is excluded. Tick the total to apply it.",
     "In PoE 2, tick Total Attributes to match any mix of Strength, Dexterity and Intelligence. A roll of +5 to all Attributes contributes 15.",
-    "Check another item to move on from a slow search. A cached first ask is the last lowest listing for the same search, not a fresh price estimate. Trade limits still apply."
+    "Check another item to move on from a slow search. While a search refreshes, a cached first ask shows the lowest previous listing and its age. Trade limits still apply."
   ],
   "mac": "Turn on Open at login in Settings to reopen the main window when you launch either game. The overlay shows the first ten offers while more load.",
   "windows": "Turn on Start with Windows in Settings to open the main window when you launch either game. Prices appear in the listing currency when conversion rates are still loading.",
@@ -29,5 +30,29 @@
       "Allow notifications and keep ExileWorth running. Choose Standard (5 minutes) or Fast (1 minute). Searches run one at a time, at least 30 seconds apart. Trade limits can delay checks."
     ],
     "live": "For new listings between checks, open Live Search. Sign in on the trade site, set your maximum price there, activate the search and keep the tab open. Your Watchlist target stays in ExileWorth."
-  }
+  },
+  "previous": [
+    {
+      "version": "Windows 0.1.43 · Mac 0.1.29",
+      "title": "Runeshape prices update as you scroll",
+      "summary": "Pin the PoE 2 price overlay, then scroll and pause to compare new rewards without pressing the shortcut again.",
+      "changes": [
+        "Improved recognition of 1× and 2× stacks on faint or partially obscured rows. Unconfirmed quantities stay out of the ranking.",
+        "Fixed cases where repeated scans at different brightness levels could show conflicting quantities for the same reward.",
+        "Fixed an issue that could leave the ExileWorth window hidden when launching PoE or PoE 2 through a configured Steam shortcut."
+      ],
+      "mac": "Faster scans of mixed rewards on Mac. ExileWorth reuses results for unchanged rows and asks Apple Vision to recheck incomplete currency lists.",
+      "windows": "Faster full scans on low-memory PCs. The portable ZIP includes native Tesseract and a fallback reader for uncertain results. No extra installation or download is required."
+    },
+    {
+      "version": "Windows 0.1.41 · Mac 0.1.26",
+      "title": "Compare Runeshape rewards",
+      "summary": "Compare visible PoE 2 rewards by total value. Pin the overlay to keep the best offer in view as you scan more rows.",
+      "changes": [
+        "Runeshape scans now recheck faint rows and better distinguish rune tiers, stack sizes, gem names and levels.",
+        "Follow pricing progress as offers load. A partial scan highlights the best priced offer seen so far.",
+        "Pin the overlay to read results or take a screenshot without keeping your cursor over it."
+      ]
+    }
+  ]
 }
