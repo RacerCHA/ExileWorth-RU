@@ -11,6 +11,7 @@ let copiedText = null;
 // Later lookups answer late, so the test can dismiss the overlay mid-search.
 const reply = (body) => setTimeout(() => console.log(body), checks === 2 ? 2500 : 0);
 lines.on('line', (line) => {
+  if (line === '!priority' || line === '!cancel') return;
   const request = JSON.parse(line);
   const selected = request.game === 'poe2' ? 'Conquerors of Wraeclast' : 'Covens';
   const leagues = [{ id: selected, text: selected }];

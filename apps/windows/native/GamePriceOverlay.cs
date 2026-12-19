@@ -177,7 +177,22 @@ internal sealed class GamePriceOverlay : Form
 
     public void FocusLost()
     {
-        if (Visible && !(pin.Selected && ScreenshotActive())) Hide();
+        if (!Visible) return;
+        if (!pinned && GetForegroundWindow() == 0)
+        {
+            RecheckFocusAsync();
+            return;
+        }
+        if (!(pin.Selected && ScreenshotActive())) Hide();
+    }
+
+    // Enter in a modifier field transfers focus to another process. Windows
+    // can briefly report no foreground window during that handoff.
+    private async void RecheckFocusAsync()
+    {
+        await Task.Delay(150);
+        if (!IsDisposed && Visible && !pinned && !HasKeyboardFocus && GameHotkey.ForegroundGame() == 0)
+            Hide();
     }
     /// <summary>The root layout; its second row is the "update ready" bar, zero high while there is none.</summary>
     private TableLayoutPanel? overlayRoot;
@@ -256,10 +271,7 @@ internal sealed class GamePriceOverlay : Form
     protected override void OnDeactivate(EventArgs e)
     {
         base.OnDeactivate(e);
-        if (IsHandleCreated) BeginInvoke(() =>
-        {
-            if (Visible && !pinned && !HasKeyboardFocus && GameHotkey.ForegroundGame() == 0) Hide();
-        });
+        if (IsHandleCreated && Visible && !pinned) RecheckFocusAsync();
     }
 
     private void StopWatchingInput()
