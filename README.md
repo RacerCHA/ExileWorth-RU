@@ -43,6 +43,7 @@
 
 ## What’s new
 
+- **[Faster price checks and editable filters](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#compare)** — Match rarity, adjust item level and unique rolls, or check another item while the trade site responds. See the release notes for [Windows 0.1.45](https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.45) and [macOS 0.1.31](https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.31-macos).
 - **[PoE 2 Runeshape rewards](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)** — Compare visible rewards by total value. Open a pinned check with **Control + Option + E** on Mac or **Ctrl + Alt + E** on Windows.
 - **Watchlist alerts** — Choose Fast or Standard checks, see the last automatic check time, and set a target in the displayed currency. Open Live Search for new listings on the trade site.
 
@@ -64,6 +65,8 @@ Already installed? ExileWorth updates itself: see [How do I update ExileWorth?](
 3. Read the typical price and the cheapest listings, then tick modifiers to find closer matches.
 
 Open **⚙ Item filters** to change a minimum or untick it, then click **Search**. For example, if a level 82 Heavy Belt has no matches, try 81 or untick **Item level**. The search keeps the belt’s rarity unless you change **Item rarity**.
+
+In PoE 2, **Runic Ward** and **Total Augment Sockets** start unchecked. Tick **Total Attributes** to compare the sum of Strength, Dexterity and Intelligence. **Combine resistances** groups fire, cold and lightning into one editable minimum. A cached first ask shows the previous lowest listing and its age while a matching search refreshes.
 
 Choose **Identified → No** to find unidentified listings. Set **Corrupted** or another condition to **Any** to compare both states. Selecting **Twice corrupted → Yes** also selects **Corrupted → Yes**. Changing rarity or selecting unidentified listings clears selected modifier rolls. Copy the item again to restore the original filters.
 
@@ -122,7 +125,7 @@ _The Trades screenshot shows a simulated whisper._
 
 ### Does ExileWorth support Path of Exile 2 on Mac and Windows?
 
-Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.44, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
+Yes. ExileWorth supports [Path of Exile 2](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/) and Path of Exile 1 on Windows and Mac. Both games require the English client. Select **PoE 1** or **PoE 2** at the top of the overlay or Price Check page, or under Settings → Game. On Windows 0.1.45, Home, Price Check, Currency, Trades and Settings follow the game you bring to the front. Each game remembers its own league. If the window is hidden after you exit the game, launch ExileWorth again to bring it back. On Mac, an item copied from the PoE 2 client switches to PoE 2 by itself. PoE 2 checks count Instant Buyout listings by default; change it with the sellers menu beside the currency filter. Use Windowed or Windowed Fullscreen mode for the in-game overlay.
 
 **Open the main window with the game** — In Settings → Startup, enable **Start with Windows** or **Open at login** on Mac. While ExileWorth is running, launching PoE 1 or PoE 2 restores a closed or minimized window. You can close it again for the rest of that session. If you quit ExileWorth completely, use the Steam option below or reopen the app before playing.
 
@@ -132,7 +135,7 @@ On Mac and Windows, Home shows your Watchlist, play time and price checks. Choos
 
 To open a pinned price check, press **Ctrl + Alt + E** on Windows or **Control + Option + E** on Mac. If Ctrl + Alt + E is already your Windows price check, use **Alt + Shift + E** to pin. Show or hide the last panel with **Ctrl + Shift + Space** on Windows or **Shift + Space** on Mac.
 
-Use **Find character** on Home to choose a character from recent local level-ups for your portrait. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.30 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
+Use **Find character** on Home to choose a character from recent local level-ups for your portrait. With automatic artwork and no detected character, class artwork rotates every 30 seconds. Select **Choose artwork** to keep a favourite or **Compact** to shrink the banner. Mac 0.1.31 checks for updates at launch and every 15 minutes while running if automatic checks are enabled.
 
 ### Where do ExileWorth's item prices come from?
 
