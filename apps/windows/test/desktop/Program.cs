@@ -845,13 +845,10 @@ internal static class Program
 
     private static async Task HideDesktopToTray(nint desktop, string description)
     {
-        // Startup and second-instance restore can still be finishing when the
-        // window first becomes visible. Retry only while setting up the fixture.
-        for (int attempt = 0; attempt < 4 && IsWindowVisible(desktop); attempt++)
-        {
-            PostMessageW(desktop, 0x0112, 0xF060, 0);
-            for (int wait = 0; wait < 20 && IsWindowVisible(desktop); wait++) await Task.Delay(100);
-        }
+        // Dispatch WM_CLOSE directly after foreground changes. An asynchronous
+        // system-menu command can be lost while switching between clients.
+        Assert(SendMessageTimeoutW(desktop, 0x0010, 0, 0, 2, 3000, out _) != 0,
+            $"Desktop failed to process WM_CLOSE for {description}.");
         await Until(() => !IsWindowVisible(desktop), description);
     }
 
@@ -885,8 +882,7 @@ internal static class Program
                     IsWindowVisible(desktop) && !IsIconic(desktop) && FindButton(desktop, league + " ▾") != null, $"automatic PoE {version} window restore and selection");
                 if (version == 2)
                 {
-                    PostMessageW(desktop, 0x0112, 0xF060, 0);
-                    await Until(() => !IsWindowVisible(desktop), "hide to tray during PoE 2");
+                    await HideDesktopToTray(desktop, "hide to tray during PoE 2");
                     Foreground(handle);
                     await Task.Delay(700);
                     Assert(!IsWindowVisible(desktop), "Returning to the same game reopened the desktop.");
