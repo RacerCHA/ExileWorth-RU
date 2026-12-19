@@ -232,6 +232,7 @@ export function PriceCheckOverlay({
   const [parseError, setParseError] = useState<string | null>(null);
   const [filters, setFilters] = useState<SelectableFilter[]>([]);
   const [state, setState] = useState<SearchState>({ status: 'idle' });
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const [scrollContentHeight, setScrollContentHeight] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
   const [combined, setCombined] = useState(false);
@@ -529,7 +530,10 @@ export function PriceCheckOverlay({
       <ScrollView
         style={styles.contentScroller}
         contentContainerStyle={styles.content}
-        onContentSizeChange={(_width, height) => setScrollContentHeight(height)}
+        onContentSizeChange={(_width, height) => {
+          // Keep the collapsed panel height while the extra rows scroll inside it.
+          if (!filtersOpen) setScrollContentHeight(height);
+        }}
         nestedScrollEnabled
       >
         <View style={styles.header}>
@@ -639,6 +643,7 @@ export function PriceCheckOverlay({
                 onChange={editFilters}
                 combined={combined}
                 disabled={state.status === 'searching'}
+                onExpandedChange={setFiltersOpen}
                 onValidityChange={setValidMinimums}
               />
 

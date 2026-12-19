@@ -861,6 +861,16 @@ internal static class Program
             foreach (string file in Directory.GetFiles(AppContext.BaseDirectory, "PathOfExile_x64.*"))
                 File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), true);
             string league = version == 1 ? "Covens" : "Conquerors of Wraeclast";
+            if (version == 2)
+            {
+                PostMessageW(desktop, 0x0112, 0xF060, 0);
+                await Until(() => !IsWindowVisible(desktop), "tray before game launch");
+            }
+            else
+            {
+                ShowWindow(desktop, 6);
+                await Until(() => IsIconic(desktop), "minimized before game launch");
+            }
             using var client = Process.Start(Path.Combine(folder, "PathOfExile_x64.exe"), "--focus-fixture")!;
             try
             {
@@ -868,11 +878,14 @@ internal static class Program
                 var handle = FindAppWindow(client.Id);
                 Foreground(handle);
                 await Until(() => GetForegroundWindow() == handle &&
-                    FindButton(desktop, league + " ▾") != null, $"automatic PoE {version} selection");
+                    IsWindowVisible(desktop) && !IsIconic(desktop) && FindButton(desktop, league + " ▾") != null, $"automatic PoE {version} window restore and selection");
                 if (version == 2)
                 {
                     PostMessageW(desktop, 0x0112, 0xF060, 0);
                     await Until(() => !IsWindowVisible(desktop), "hide to tray during PoE 2");
+                    Foreground(handle);
+                    await Task.Delay(700);
+                    Assert(!IsWindowVisible(desktop), "Returning to the same game reopened the desktop.");
                 }
                 PostMessageW(handle, 0x0010, 0, 0);
                 await Until(() => client.HasExited, "game fixture exit");

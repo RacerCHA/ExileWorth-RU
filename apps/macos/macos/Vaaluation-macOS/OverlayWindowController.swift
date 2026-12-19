@@ -350,10 +350,27 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
                                                     area: location.screen.visibleFrame))
   }
 
+  // Use a draggable AppKit scrollbar even when the system hides overlay
+  // indicators. Leave nested listing tables and text editors alone.
+  private func configureScrollbars(in view: NSView) {
+    if let scroll = view as? NSScrollView {
+      guard scroll.hasVerticalScroller, !(scroll.documentView is NSTextView) else { return }
+      guard !(scroll.verticalScroller is OverlayScroller) else { return }
+      scroll.hasHorizontalScroller = false
+      scroll.verticalScroller = OverlayScroller(frame: NSRect(x: 0, y: 0, width: 10, height: 100))
+      scroll.scrollerStyle = .legacy
+      scroll.autohidesScrollers = true
+      scroll.verticalScroller?.controlSize = .small
+      return
+    }
+    for child in view.subviews { configureScrollbars(in: child) }
+  }
+
   /// Grows or shrinks to fit the content, anchored at the top edge so the
   /// panel never appears to jump when its contents change.
   func resizeToContentHeight(_ height: CGFloat) {
     guard let panel = window, panel.isVisible else { return }
+    if let content = panel.contentView { configureScrollbars(in: content) }
     let clamped = max(panel.minSize.height, min(height, panel.maxSize.height))
     var frame = panel.frame
     guard abs(frame.height - clamped) > 1 else { return }
@@ -432,5 +449,17 @@ enum TradePosition {
     let y = logo.y + side - size.height
     return NSPoint(x: max(area.minX, min(x, area.maxX - size.width)),
                    y: max(area.minY, min(y, area.maxY - size.height)))
+  }
+}
+
+// Let AppKit handle dragging, paging and accessibility, including in a
+// non-activating panel. Keep the grip visible over the dark overlay.
+private final class OverlayScroller: NSScroller {
+  override func draw(_ dirtyRect: NSRect) {
+    let grip = rect(for: .knob)
+    guard grip.height > 0 else { return }
+    let bar = NSRect(x: bounds.midX - 2.5, y: grip.minY + 1, width: 5, height: max(0, grip.height - 2))
+    NSColor(white: 0.78, alpha: 0.78).setFill()
+    NSBezierPath(roundedRect: bar, xRadius: 2.5, yRadius: 2.5).fill()
   }
 }

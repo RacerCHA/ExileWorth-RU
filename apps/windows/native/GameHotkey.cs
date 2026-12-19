@@ -74,6 +74,27 @@ internal sealed class GameHotkey : IDisposable
         Sync();
     }
 
+    // Include the start time so a recycled PID also counts as a fresh game.
+    public static HashSet<(int Id, DateTime Started)> RunningClients()
+    {
+        var clients = new HashSet<(int, DateTime)>();
+        foreach (string name in GameClients.Names)
+        foreach (var process in Process.GetProcessesByName(name))
+        {
+            using (process)
+            {
+                try
+                {
+                    if (process.MainWindowHandle != 0)
+                        clients.Add((process.Id, process.StartTime));
+                }
+                catch (Exception error) when (error is InvalidOperationException or System.ComponentModel.Win32Exception)
+                { /* The game exited during enumeration or belongs to another session. */ }
+            }
+        }
+        return clients;
+    }
+
     public static nint ForegroundGame()
     {
         nint active = GetForegroundWindow();

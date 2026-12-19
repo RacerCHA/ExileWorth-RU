@@ -571,7 +571,7 @@ internal abstract class ScrollList : Control
         if (MaxOffset > 0)
         {
             var thumb = Thumb();
-            WindowTheme.FillRounded(g, thumb, thumb.Width / 2, dragging ? WindowTheme.Muted : WindowTheme.BorderStrong);
+            WindowTheme.FillRounded(g, thumb, thumb.Width / 2, dragging ? WindowTheme.Foreground : WindowTheme.Muted);
         }
     }
 

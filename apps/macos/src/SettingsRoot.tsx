@@ -186,8 +186,7 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
 
       <View style={styles.main}>
         <UpdateBanner status={updates.status} onUpdate={updates.install} />
-        {/* Asked once: ExileWorth cannot start itself when the game opens, so
-            starting at login is how the shortcut is always ready. */}
+        {/* Ask once before enabling the login item. */}
         {!settings.startupPromptAnswered &&
         loginItem.status !== null &&
         loginItem.status !== 'enabled' ? (
@@ -195,8 +194,8 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
             <View style={styles.startupText}>
               <Text style={styles.startupTitle}>Open ExileWorth when you log in?</Text>
               <Text style={styles.startupHint}>
-                It waits in the menu bar, so the price-check shortcut is ready whenever
-                Path of Exile is in front. Change this any time in Settings.
+                Launching PoE 1 or PoE 2 reopens the main window while ExileWorth is
+                running in the menu bar. Change this any time in Settings.
               </Text>
             </View>
             <Pressable

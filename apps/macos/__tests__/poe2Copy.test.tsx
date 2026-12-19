@@ -159,6 +159,57 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     });
   });
 
+  it('keeps the overlay height while item filters scroll and resizes again after closing', async () => {
+    const report = jest.fn();
+    act(() => {
+      tree = renderer.create(
+        <PriceCheckOverlay
+          league="Standard"
+          leagueError={null}
+          game="poe2"
+          listingStatus="securable"
+          onListingStatusChange={() => {}}
+          onContentHeight={report}
+        />,
+      );
+    });
+    await flush();
+    act(() =>
+      mockCopy.handler!({
+        text: 'Item Class: Belts\nRarity: Normal\nHeavy Belt\n--------\nItem Level: 82',
+        persistent: false,
+        game: 'poe2',
+        switched: false,
+      }),
+    );
+    await flush();
+    const measure = (height: number) =>
+      act(() => {
+        tree.root
+          .findAll((node) => !!node.props.onContentSizeChange)[0]!
+          .props.onContentSizeChange(380, height);
+      });
+    const toggle = () =>
+      act(() => {
+        tree.root
+          .findByProps({ accessibilityLabel: 'Edit item filters' })
+          .props.onPress();
+      });
+    act(() => {
+      tree.root
+        .findAll((node) => !!node.props.onLayout)[0]!
+        .props.onLayout({ nativeEvent: { layout: { height: 46 } } });
+    });
+    measure(260);
+    expect(report).toHaveBeenLastCalledWith(306);
+    toggle();
+    measure(840);
+    expect(report).toHaveBeenLastCalledWith(306);
+    toggle();
+    measure(280);
+    expect(report).toHaveBeenLastCalledWith(326);
+  });
+
   it('waits for the switch, then prices it on PoE 2 only', async () => {
     act(() => {
       tree = renderer.create(<Overlay game="poe1" status="available" />);

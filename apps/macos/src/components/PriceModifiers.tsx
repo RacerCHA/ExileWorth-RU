@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   applyMinimumPreset,
@@ -158,11 +158,21 @@ export function PriceModifiers({
   combined,
   disabled = false,
   onValidityChange,
-}: Props & { onValidityChange: (valid: boolean) => void }) {
+  onExpandedChange,
+}: Props & {
+  onValidityChange: (valid: boolean) => void;
+  onExpandedChange?: (expanded: boolean) => void;
+}) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState(false);
   const rows = visiblePriceFilters(filters, combined);
   const properties = rows.filter((row) => row.key.startsWith('base:'));
+  const showingProperties = expanded && properties.length > 0;
+  useLayoutEffect(() => {
+    if (!showingProperties || !onExpandedChange) return;
+    onExpandedChange(true);
+    return () => onExpandedChange(false);
+  }, [showingProperties, onExpandedChange]);
   const modifiers = rows.filter((row) => !row.key.startsWith('base:'));
   const invalid = useRef(new Set<string>());
   const signature = filters.map((filter) => filter.key).join('|');

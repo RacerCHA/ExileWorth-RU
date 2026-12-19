@@ -78,6 +78,31 @@ internal sealed class PriceWindow : Form
     private string? pendingGame;
     // Started from the Windows Run key: live in the tray until opened.
     private bool startHidden;
+    private HashSet<(int Id, DateTime Started)> knownClients;
+    private bool openingWithGame;
+    protected override bool ShowWithoutActivation => openingWithGame;
+
+    private void CheckForGameLaunch()
+    {
+        if (quitting || Disposing || IsDisposed) return;
+        var clients = GameHotkey.RunningClients();
+        bool launched = !clients.IsSubsetOf(knownClients);
+        knownClients = clients;
+        if (!launched || (Visible && WindowState != FormWindowState.Minimized)) return;
+
+        // Do not activate the desktop, hide an overlay or reset the selected page.
+        openingWithGame = true;
+        try
+        {
+            if (!Visible) Show();
+            if (WindowState == FormWindowState.Minimized)
+                ShowWindow(Handle, 4); // SW_SHOWNOACTIVATE restores without taking focus.
+        }
+        finally { openingWithGame = false; }
+    }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool ShowWindow(nint window, int command);
 
     private readonly EventWaitHandle revealRequest;
     private RegisteredWaitHandle? revealWait;
@@ -86,6 +111,7 @@ internal sealed class PriceWindow : Form
     {
         this.revealRequest = revealRequest;
         this.startHidden = startHidden;
+        knownClients = startHidden ? [] : GameHotkey.RunningClients();
         preferences = DesktopPreferences.Load();
         news.SetShortcut(preferences.Shortcut);
         game = preferences.GameId;
@@ -197,7 +223,7 @@ internal sealed class PriceWindow : Form
         tradeWatcher.BuyRequest += target => { if (!IsDisposed) overlay.OpenTrades(target); };
         tradeWatcher.Tick += () => overlay.FollowGame();
         usageCounter = new UsageCounter(() => preferences);
-        gameWatch.Tick += (_, _) => { home.Poll(); if (Visible) UpdateGameStatus(); };
+        gameWatch.Tick += (_, _) => { CheckForGameLaunch(); home.Poll(); if (Visible) UpdateGameStatus(); };
         gameWatch.Start();
         cooldownTimer.Tick += (_, _) =>
         {
@@ -498,8 +524,7 @@ internal sealed class PriceWindow : Form
     }
 
     /// <summary>
-    /// Asked once. ExileWorth cannot start itself when Path of Exile opens, so
-    /// starting quietly at sign-in is how the shortcut is always ready.
+    /// Ask once before enabling the sign-in entry.
     /// </summary>
     private Control BuildStartupBanner()
     {
@@ -518,7 +543,7 @@ internal sealed class PriceWindow : Form
         var text = Ui.Stack();
         text.Add(Ui.Label("Start ExileWorth when your computer starts?", WindowTheme.Sans(10f, FontStyle.Bold), WindowTheme.Foreground)).Margin = Padding.Empty;
         var hint = text.Add(Ui.Label(
-            "It waits quietly in the notification area, so the price-check shortcut is ready whenever Path of Exile is in front. " +
+            "It waits in the notification area and opens the main window when you launch PoE 1 or PoE 2. " +
             "You can change this any time in Settings.", WindowTheme.Sans(8.5f), WindowTheme.Muted, wrap: true));
         hint.Margin = new Padding(0, S(2), S(12), 0);
         var turnOn = new FlatButton(ButtonKind.Primary, "Turn on") { Anchor = AnchorStyles.Right };
@@ -723,6 +748,8 @@ internal sealed class PriceWindow : Form
                 });
                 return;
             }
+            // Defer until the initial --tray SetVisibleCore call has completed.
+            BeginInvoke(CheckForGameLaunch);
             overlay.FollowGame();
             if (GameHotkey.DetectGame(active) is { } detected) _ = SelectGame(detected);
         });

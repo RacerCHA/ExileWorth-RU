@@ -421,6 +421,7 @@ internal sealed class GamePriceOverlay : Form
             picker.Visible = presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
             modifiers.ToggleProperties();
             UpdateModifierTools();
+            if (HasKeyboardFocus && game != 0) SetForegroundWindow(game);
         };
         tip.SetToolTip(currency, "Only show listings priced in one currency");
         tip.SetToolTip(pin, "Toggle pin · keep the overlay open and combine Runeshape scans");
@@ -459,7 +460,6 @@ internal sealed class GamePriceOverlay : Form
             tradeSite.Enabled = false;
             status.Text = "Filters changed · Search to update prices.";
         };
-        tip.SetToolTip(modifiers, "Type a minimum beside a modifier, then Search. Enter confirms; Escape restores the item value.");
         tradeSite.Click += (_, _) =>
         {
             if (tradeUrl is not null) Process.Start(new ProcessStartInfo(tradeUrl.AbsoluteUri) { UseShellExecute = true });

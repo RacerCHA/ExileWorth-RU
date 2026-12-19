@@ -370,8 +370,8 @@ export function SettingsScreen() {
           <View style={styles.labelBlock}>
             <Text style={styles.label}>Open at login</Text>
             <Text style={styles.hint}>
-              Starts ExileWorth in the menu bar when you log in, so the price-check
-              shortcut is ready whenever Path of Exile is in front.
+              Starts ExileWorth at login. Launching PoE 1 or PoE 2 reopens the main window
+              if you closed or minimized it.
             </Text>
           </View>
           <Switch

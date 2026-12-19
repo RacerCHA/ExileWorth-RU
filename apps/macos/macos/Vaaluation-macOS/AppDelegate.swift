@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var tradeLauncher: NSPanel?
   private var priceGeneration = 0
   private var activationObserver: NSObjectProtocol?
+  private var gameLaunchObserver: NSObjectProtocol?
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     UNUserNotificationCenter.current().delegate = self
@@ -55,6 +56,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // before (and without) any React window existing.
     HotkeyCenter.shared.onHotkey = { [weak self] action in
       self?.handleHotkey(action: action)
+    }
+    // A launch is distinct from an activation. Closing the window during a
+    // session must stick when the player switches back to the same game.
+    gameLaunchObserver = NSWorkspace.shared.notificationCenter.addObserver(
+      forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: .main
+    ) { [weak self] note in
+      guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+        GameLocator.isGame(app) else { return }
+      self?.settingsWindowController?.restoreForGameLaunch()
     }
     // Shift+Space is easy to press during normal typing. Register shortcuts
     // only while the game is frontmost; ignoring callbacks alone would still
@@ -325,6 +335,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
   func applicationWillTerminate(_ notification: Notification) {
     HomeActivity.shared.tick()
+    if let gameLaunchObserver {
+      NSWorkspace.shared.notificationCenter.removeObserver(gameLaunchObserver)
+    }
     if let activationObserver {
       NSWorkspace.shared.notificationCenter.removeObserver(activationObserver)
     }

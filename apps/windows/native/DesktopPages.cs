@@ -467,7 +467,7 @@ internal sealed class DesktopPages : IDisposable
             }
         };
         stack.Add(Ui.Section("Startup", null,
-            SwitchRow(startup, "Start with Windows", "Opens quietly in the notification area when you sign in, so the shortcut is ready whenever Path of Exile is in front."),
+            SwitchRow(startup, "Start with Windows", "Starts in the tray at sign-in and opens the main window when you launch PoE 1 or PoE 2."),
             Ui.Label("Start with the game instead (Steam): copy this launch option and paste it in Steam under Path of Exile " +
                 "(or Path of Exile 2) → Properties → Launch Options. Pressing Play then opens ExileWorth too, and you can turn " +
                 "Start with Windows off.", WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true),

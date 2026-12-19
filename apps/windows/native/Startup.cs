@@ -4,9 +4,7 @@ using Microsoft.Win32;
 namespace ExileWorth.Windows;
 
 /// <summary>
-/// The per-user "start when I sign in" entry. ExileWorth cannot start itself
-/// when Path of Exile opens, so starting quietly in the tray at sign-in is how
-/// the price-check shortcut is ready whenever the game is in front.
+/// Start quietly at sign-in so the desktop can open on the next game launch.
 /// </summary>
 internal static class Startup
 {
