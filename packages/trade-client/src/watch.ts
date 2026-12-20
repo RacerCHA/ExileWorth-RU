@@ -5,6 +5,7 @@ import { tradeSearchUrl } from './game';
 
 export interface WatchItem {
   url: string;
+  seller?: string | undefined;
   sellerStatus?: ListingStatus;
   resultUrl?: string;
   name: string;
@@ -123,6 +124,7 @@ export async function lookupWatch(
         'Trade search',
     };
     delete empty.price;
+    delete empty.seller;
     return empty;
   }
   const listings = await client.fetchListings(
@@ -151,6 +153,7 @@ export async function lookupWatch(
     sellerStatus,
     name: item.name.trim() || name || 'Trade search',
     icon: itemIcon(first.item.icon) ?? item.icon,
+    seller: first.listing.account?.name,
     currency: price.currency,
     price: price.amount,
     firstAsk: true,

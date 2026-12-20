@@ -174,7 +174,7 @@ internal sealed class PriceWindow : Form
         Controls.Add(pageHost);
         Controls.Add(BuildStartupBanner());
         Controls.Add(updateBanner = BuildUpdateBanner());
-        home = new HomePage(worker, SelectGame, leagueMenu, () => !busy && CooldownSeconds == 0, NotifyTarget, news.Preview(() => ShowPage(news)));
+        home = new HomePage(worker, SelectGame, leagueMenu, () => !busy && CooldownSeconds == 0, news.Preview(() => ShowPage(news)));
         home.SelectScope(game, null, "");
         home.EditorClosed += ApplyPendingGame;
         tradeWatcher = new TradeWatcher(() => preferences.OpensTradesOnWhisper, () => game, () => pages.SelectedLeague);
@@ -242,9 +242,6 @@ internal sealed class PriceWindow : Form
         UpdateGameStatus();
         Render();
     }
-
-    private void NotifyTarget(string title, string body) =>
-        tray.ShowBalloonTip(6000, title.Length > 62 ? title[..62] : title, body, ToolTipIcon.Info);
 
     private Control BuildRail()
     {

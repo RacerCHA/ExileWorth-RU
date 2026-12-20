@@ -208,6 +208,7 @@ export class PriceCheckEngine {
         icon: itemIcon(first.item.icon),
         query,
         sellerStatus: listingStatus,
+        seller: first.listing.account?.name,
         price: first.listing.price?.amount,
         currency: first.listing.price?.currency,
         checked: Date.now(),

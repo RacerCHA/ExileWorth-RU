@@ -117,6 +117,15 @@ export function decodeSearch(token: string): Promise<string> {
 export function watchNotifications(request: boolean): Promise<boolean> {
   return NativeModules.VLTrade.watchNotifications(request);
 }
-export function notifyWatch(title: string, body: string): Promise<boolean> {
-  return NativeModules.VLTrade.notifyWatch(title, body);
+export function notifyWatch(alert: {
+  name: string;
+  league: string;
+  ask: string;
+  target: string;
+  seller: string;
+  icon: string;
+  url: string;
+  sound: boolean;
+}): Promise<boolean> {
+  return NativeModules.VLTrade.notifyWatch(alert);
 }

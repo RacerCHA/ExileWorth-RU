@@ -266,6 +266,7 @@ export function PriceCheckScreen({
           name: itemTitle(item),
           checked: Date.now(),
           currency: first?.listing.price?.currency ?? 'divine',
+          seller: first?.listing.account?.name,
           price: first?.listing.price?.amount,
           firstAsk: true,
           icon: itemIcon(first?.item.icon),
@@ -290,6 +291,8 @@ export function PriceCheckScreen({
                     targetCurrency:
                       w.targetCurrency ?? (w.target ? w.currency : undefined),
                     currency: watch.currency,
+                    seller: watch.seller,
+                    resultUrl: watch.url,
                     price: watch.price,
                     checked: watch.checked,
                     icon: watch.icon ?? w.icon,

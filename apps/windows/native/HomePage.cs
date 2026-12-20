@@ -44,7 +44,8 @@ internal sealed class HomePage : Panel
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException or System.Security.SecurityException) { return false; }
     }
     private readonly Dictionary<string, long> attempts = [];
-    private readonly Action<string, string> notify;
+    private readonly Queue<(WatchItem Item, string League, string Link)> alerts = new();
+    private WatchAlert? popup;
     private readonly Func<bool> available;
     private static long Now => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private static Label Detail(string text) => Ui.Label(text, WindowTheme.Sans(9), WindowTheme.Secondary, true);
@@ -67,11 +68,10 @@ internal sealed class HomePage : Panel
     }
 
     public HomePage(Worker worker, Func<string, Task> select, ContextMenuStrip menu,
-        Func<bool> available, Action<string, string> notify, Card announcement)
+        Func<bool> available, Card announcement)
     {
         this.worker = worker;
         this.available = available;
-        this.notify = notify;
         AutoScroll = true;
         BackColor = WindowTheme.Background;
         var stack = Ui.Stack(this.Px(18));
@@ -115,7 +115,15 @@ internal sealed class HomePage : Panel
         standard.Click += (_, _) => SetMode(false);
         fast.Click += (_, _) => SetMode(true);
         ShowMode();
-        watchCard = Section("Watchlist", add, Pair(Detail("Auto-refresh"), Ui.Row(standard, fast)), pacing, message, rows);
+        var sound = new FlatButton(ButtonKind.Chip);
+        void UpdateSound()
+        {
+            sound.Selected = data.WatchSound;
+            sound.AccessibleName = sound.Text = data.WatchSound ? "♪ On" : "Off";
+        }
+        sound.Click += (_, _) => { data.WatchSound = !data.WatchSound; UpdateSound(); Save(); };
+        UpdateSound();
+        watchCard = Section("Watchlist", add, Pair(Detail("Auto-refresh"), Ui.Row(standard, fast)), Pair(Detail("Price alert sound"), sound), pacing, message, rows);
         message.Visible = false;
         message.TextChanged += (_, _) => message.Visible = message.Text.Length > 0;
         areaCard = Section("Time by map", mapTime, maps, Pair(areaTotal, otherTotal));
@@ -389,6 +397,13 @@ internal sealed class HomePage : Panel
             name.Click += (_, _) => OpenSearch(false);
             var details = Ui.Stack();
             details.Add(name);
+            if (item.Price != null && !string.IsNullOrWhiteSpace(item.Seller))
+            {
+                var seller = details.Add(Ui.Label(item.Seller, WindowTheme.Sans(9), WindowTheme.Secondary));
+                seller.AutoSize = false;
+                seller.AutoEllipsis = true;
+                seller.Size = new Size(this.Px(140), this.Px(18));
+            }
             var age = details.Add(Detail(Age(item)));
             age.Tag = item;
             ages.Add(age);
@@ -410,17 +425,10 @@ internal sealed class HomePage : Panel
             SelectSeller(sellers, item);
             var live = new FlatButton(ButtonKind.Chip, "Live Search ↗");
             live.Click += (_, _) => OpenSearch(true);
-            if (item.SellerStatus != "online" && item.Price != null)
-            {
-                var travel = new FlatButton(ButtonKind.Accent, "⌂  Travel to Hideout ↗")
-                {
-                    AccessibleDescription = "Open matching listings and confirm travel on the trade site."
-                };
-                travel.Click += (_, _) => OpenSearch(false);
-                line.Add(Pair(travel, live));
-                line.Add(Pair(sellers, Ui.Row(refresh, edit)));
-            }
-            else line.Add(Pair(sellers, Ui.Row(live, refresh, edit)));
+            var trade = new FlatButton(ButtonKind.Accent, "⌂ Open Trade ↗");
+            trade.Click += (_, _) => OpenSearch(false);
+            line.Add(Pair(trade, live));
+            line.Add(Pair(sellers, Ui.Row(refresh, edit)));
             rows.Add(line);
         }
         if (items.Any(i => i.Target > 0))
@@ -505,6 +513,15 @@ internal sealed class HomePage : Panel
         if (result != null && items.Contains(item)) Store(result);
     }
 
+    private void ShowNextAlert()
+    {
+        if (popup != null || IsDisposed || Disposing || !alerts.TryDequeue(out var next)) return;
+        popup = new WatchAlert(next.Item, next.League, () => Open(next.Link));
+        popup.FormClosed += (_, _) => { popup = null; ShowNextAlert(); };
+        popup.Show();
+        if (data.WatchSound) System.Media.SystemSounds.Asterisk.Play();
+    }
+
     private void Store(WatchItem item)
     {
         int index = items.FindIndex(i => i.Url == item.Url);
@@ -513,8 +530,13 @@ internal sealed class HomePage : Panel
         bool fresh = Now - item.Checked < 60000;
         if (item.Hit && fresh && !sent && !NotificationsDisabled())
         {
-            notify(item.Name + " reached your target", $"{league} · {item.Price} {item.Currency} (target {item.Target})");
-            sent = true;
+            var link = WatchTiming.SearchLink(item.ResultUrl, game, league) ?? WatchTiming.SearchLink(item.Url, game, league);
+            if (link != null && league != null)
+            {
+                alerts.Enqueue((item, league, link));
+                ShowNextAlert();
+                sent = true;
+            }
         }
         item = item with { Alerted = item.Hit && sent };
         if (index < 0) items.Insert(0, item);
@@ -673,6 +695,8 @@ internal sealed class HomePage : Panel
     {
         if (disposing)
         {
+            alerts.Clear();
+            popup?.Close();
             CurrencyIcons.Changed -= ImagesChanged;
             if (dirty) Save();
         }

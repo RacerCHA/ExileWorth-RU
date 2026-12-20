@@ -31,6 +31,7 @@ import { openSystemSettings } from '../native/VLPermissions';
 import { watchNotifications, homeActivity, type Activity } from '../native/VLTrade';
 import {
   fastWatchEnabled,
+  watchSoundEnabled,
   setFastWatch,
   liveWatchLink,
   atTarget,
@@ -171,6 +172,7 @@ function Watchlist({
   onPrice: () => void;
 }) {
   const [items, setItems] = useState(() => readWatch(game, league));
+  const [sound, setSound] = useState(watchSoundEnabled);
   const [fast, setFast] = useState(fastWatchEnabled);
   function changeMode(value: boolean) {
     setFastWatch(value);
@@ -372,6 +374,17 @@ function Watchlist({
               />
             </View>
           </View>
+          <View style={s.row}>
+            <Text style={s.small}>Price alert sound</Text>
+            <Button
+              label={sound ? '♪ On' : 'Off'}
+              primary={sound}
+              press={() => {
+                Settings.set({ 'ew.watchSound': !sound });
+                setSound(!sound);
+              }}
+            />
+          </View>
           {fast && (
             <Text style={s.small}>
               Checks one search at a time. Busy leagues and rate limits may delay updates.
@@ -513,6 +526,11 @@ function Watchlist({
                     {item.name} ↗
                   </Text>
                 </Pressable>
+                {!!item.seller && item.price !== undefined && (
+                  <Text style={s.small} numberOfLines={1}>
+                    {item.seller}
+                  </Text>
+                )}
                 <Text style={s.small}>
                   {item.checked && item.autoChecked === item.checked
                     ? 'Auto-checked ' + new Date(item.checked).toTimeString().slice(0, 8)
@@ -543,13 +561,7 @@ function Watchlist({
               </View>
             </View>
             <View style={[s.row, { flexWrap: 'wrap' }]}>
-              {item.sellerStatus !== 'online' && item.price !== undefined && (
-                <Button
-                  label="⌂  Travel to Hideout ↗"
-                  primary
-                  press={() => openListings(item)}
-                />
-              )}
+              <Button label="⌂ Open Trade ↗" primary press={() => openListings(item)} />
               <Button label="Live Search ↗" press={() => openLive(item)} />
             </View>
             <View style={[s.row, { flexWrap: 'wrap' }]}>

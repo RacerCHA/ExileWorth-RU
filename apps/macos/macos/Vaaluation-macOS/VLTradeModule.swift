@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import React
 
 @objc(VLTrade)
@@ -293,19 +294,133 @@ extension VLTradeModule {
     }
   }
 
-  @objc(notifyWatch:body:resolver:rejecter:)
-  func notifyWatch(_ title: String, body: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter _: @escaping RCTPromiseRejectBlock) {
-    let content = UNMutableNotificationContent()
-    content.title = title
-    content.body = body
-    content.sound = .default
-    UNUserNotificationCenter.current().add(
-      UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
-    ) { error in
-      resolve(error == nil)
-      if error != nil {
-        LogStore.shared.append(level: "warn", scope: "watchlist", message: "Could not deliver price alert")
+  @objc(notifyWatch:resolver:rejecter:)
+  func notifyWatch(_ alert: NSDictionary, resolver resolve: @escaping RCTPromiseResolveBlock,
+                   rejecter _: @escaping RCTPromiseRejectBlock) {
+    DispatchQueue.main.async {
+      guard let quote = WatchQuote(alert) else { resolve(false); return }
+      WatchPopups.shared.enqueue(quote)
+      resolve(true)
+    }
+  }
+}
+
+
+private struct WatchQuote {
+  let name, league, ask, target, seller: String
+  let link: URL
+  let icon: URL?
+  let sound: Bool
+
+  init?(_ data: NSDictionary) {
+    guard let name = data["name"] as? String, let league = data["league"] as? String,
+          let ask = data["ask"] as? String, let target = data["target"] as? String,
+          let raw = data["url"] as? String, let link = URL(string: raw),
+          link.scheme == "https", link.user == nil, link.port == nil,
+          ["www.pathofexile.com", "pathofexile2.com"].contains(link.host ?? ""),
+          link.path.hasPrefix("/trade/search/") || link.path.hasPrefix("/trade2/search/poe2/")
+    else { return nil }
+    self.name = name
+    self.league = league
+    self.ask = ask
+    self.target = target
+    self.link = link
+    self.seller = data["seller"] as? String ?? ""
+    self.sound = data["sound"] as? Bool ?? false
+    let image = URL(string: data["icon"] as? String ?? "")
+    self.icon = image?.scheme == "https" && ["web.poecdn.com", "web2.poecdn.com", "web3.poecdn.com"].contains(image?.host ?? "") ? image : nil
+  }
+}
+
+private struct WatchCard: View {
+  let quote: WatchQuote
+  let dismiss: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      HStack {
+        Label("Target met", systemImage: "bell.fill").foregroundStyle(.mint).bold()
+        Text(quote.league).foregroundStyle(.secondary)
+        Spacer()
+        Button(action: dismiss) { Image(systemName: "xmark").padding(4) }
+          .buttonStyle(.plain).accessibilityLabel("Dismiss alert")
+      }
+      HStack(spacing: 12) {
+        AsyncImage(url: quote.icon) { phase in
+          if let image = phase.image { image.resizable().scaledToFit() }
+          else { Image(systemName: "diamond").foregroundStyle(.secondary) }
+        }.frame(width: 48, height: 48).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 7))
+        VStack(alignment: .leading, spacing: 3) {
+          Text(quote.name).font(.headline)
+          Text(quote.seller.isEmpty ? "Seller unavailable" : quote.seller).foregroundStyle(.secondary)
+        }
+        Spacer()
+        Text(quote.ask).font(.title3.bold()).foregroundStyle(.yellow).fixedSize()
+      }
+      HStack {
+        Text("Target " + quote.target).foregroundStyle(.secondary)
+        Spacer()
+        Button {
+          NSWorkspace.shared.open(quote.link)
+          dismiss()
+        } label: {
+          Label("Open Trade ↗", systemImage: "house.fill").bold()
+            .padding(.horizontal, 12).padding(.vertical, 7)
+            .background(Color(red: 0.73, green: 0.09, blue: 0.16), in: RoundedRectangle(cornerRadius: 7))
+        }.buttonStyle(.plain)
       }
     }
+    .lineLimit(1).padding(14).frame(width: 380)
+    .background(Color(red: 0.13, green: 0.09, blue: 0.11), in: RoundedRectangle(cornerRadius: 13))
+    .overlay(RoundedRectangle(cornerRadius: 13).stroke(.white.opacity(0.17)))
+    .environment(\.colorScheme, .dark)
+  }
+}
+
+private final class WatchHostingView: NSHostingView<WatchCard> {
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
+
+// One non-activating panel at a time. An older timer must never close a newer alert.
+@MainActor private final class WatchPopups {
+  static let shared = WatchPopups()
+  private var panel: NSPanel?
+  private var queue: [WatchQuote] = []
+
+  func enqueue(_ quote: WatchQuote) {
+    queue.append(quote)
+    presentNext()
+  }
+
+  private func presentNext() {
+    guard panel == nil, !queue.isEmpty else { return }
+    let quote = queue.removeFirst()
+    let window = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                         backing: .buffered, defer: false)
+    panel = window
+    window.isReleasedWhenClosed = false
+    window.level = .floating
+    window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+    window.hidesOnDeactivate = false
+    window.backgroundColor = .clear
+    window.isOpaque = false
+    window.hasShadow = true
+    let dismiss = { [weak window, weak self] in
+      guard let self, let window, self.panel === window else { return }
+      window.close()
+      self.panel = nil
+      self.presentNext()
+    }
+    let content = WatchHostingView(rootView: WatchCard(quote: quote, dismiss: dismiss))
+    let size = content.fittingSize
+    window.contentView = content
+    window.setContentSize(size)
+    let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+    if let area = screen?.visibleFrame {
+      window.setFrameOrigin(NSPoint(x: area.maxX - size.width - 18, y: area.maxY - size.height - 18))
+    }
+    window.orderFrontRegardless()
+    if quote.sound { NSSound(named: "Glass")?.play() }
+    DispatchQueue.main.asyncAfter(deadline: .now() + 15) { dismiss() }
   }
 }

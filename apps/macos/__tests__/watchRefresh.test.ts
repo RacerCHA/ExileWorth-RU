@@ -193,8 +193,12 @@ it('automatically checks a saved Fast target and alerts without Home or a manual
     expect(mockSearch).toHaveBeenCalledTimes(1);
     expect(read()[0]).toMatchObject({ price: 347, autoChecked: now });
     expect(mockNotify).toHaveBeenCalledWith(
-      'Mageblood reached your target',
-      'Standard · 347 divine (target 348)',
+      expect.objectContaining({
+        name: 'Mageblood',
+        league: 'Standard',
+        ask: '347 divine',
+        target: '348 divine',
+      }),
     );
   } finally {
     act(() => root?.unmount());

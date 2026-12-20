@@ -25,7 +25,7 @@ globalThis.fetch = async (url, options) => {
   const poe2 = url.includes('/trade2/') || url.includes('/poe2/');
   if (url.includes('/search/')) return json({id:JSON.parse(options.body).query.status.option, result:['first','second'], total:2});
   if (url.includes('/fetch/')) return json({result:['second','first'].map((id,index) => ({
-    id, listing:{price:{amount:index?10:20,currency:poe2?'exalted':'chaos'},account:{name:'A'}},
+    id, listing:{price:{amount:index?10:20,currency:poe2?'exalted':'chaos'},account:{name:id+' seller'}},
     item:{icon:'/gen/image/'+id+'.png'}
   }))});
   if (url.endsWith('/data/items') && poe2)
@@ -170,6 +170,7 @@ describe('Windows worker keeps each game apart', () => {
             },
           },
         },
+        seller: 'first seller',
         price: 10,
         currency: 'exalted',
       },
@@ -210,6 +211,7 @@ describe('Windows worker keeps each game apart', () => {
         hit: true,
         item: {
           name: 'Belt',
+          seller: 'first seller',
           price: 10,
           currency,
           icon: 'https://web.poecdn.com/gen/image/first.png',

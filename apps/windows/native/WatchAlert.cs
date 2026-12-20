@@ -1,0 +1,82 @@
+namespace ExileWorth.Windows;
+
+/// <summary>Non-activating price alert. Only an explicit click opens the matching search.</summary>
+internal sealed class WatchAlert : Form
+{
+    private readonly System.Windows.Forms.Timer expiry = new() { Interval = 15_000 };
+    private readonly PictureBox art = new() { SizeMode = PictureBoxSizeMode.Zoom };
+    private readonly string? icon;
+
+    protected override bool ShowWithoutActivation => true;
+    protected override CreateParams CreateParams
+    {
+        get
+        {
+            var parameters = base.CreateParams;
+            parameters.ExStyle |= 0x08000000 | 0x00000080; // WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
+            return parameters;
+        }
+    }
+
+    public WatchAlert(WatchItem item, string league, Action open)
+    {
+        Text = "ExileWorth price alert";
+        FormBorderStyle = FormBorderStyle.None;
+        StartPosition = FormStartPosition.Manual;
+        ShowInTaskbar = false;
+        TopMost = true;
+        BackColor = WindowTheme.Card;
+        AutoScaleMode = AutoScaleMode.Dpi;
+        AutoScaleDimensions = new SizeF(96, 96);
+        SuspendLayout();
+        ClientSize = new Size(380, 146);
+        void Line(string text, int x, int y, int width, Color color, float size = 9, bool bold = false)
+        {
+            var label = Ui.Label(text, WindowTheme.Sans(size, bold ? FontStyle.Bold : FontStyle.Regular), color);
+            label.AutoSize = false;
+            label.AutoEllipsis = true;
+            label.SetBounds(x, y, width, 23);
+            label.TextAlign = ContentAlignment.MiddleLeft;
+            Controls.Add(label);
+        }
+        Line("Target met", 15, 10, 85, WindowTheme.UpText, 10, true);
+        Line(league, 104, 10, 222, WindowTheme.Secondary);
+        icon = item.Icon;
+        art.SetBounds(15, 41, 48, 48);
+        art.BackColor = WindowTheme.Sunken;
+        Controls.Add(art);
+        Line(item.Name, 75, 41, 288, WindowTheme.Foreground, 11, true);
+        Line(string.IsNullOrWhiteSpace(item.Seller) ? "Seller unavailable" : item.Seller, 75, 65, 288, WindowTheme.Secondary);
+        Line($"{item.Price} {item.Currency}", 15, 95, 206, WindowTheme.Foreground, 11, true);
+        Line($"Target {item.Target} {item.Currency}", 15, 116, 206, WindowTheme.Secondary);
+        var dismiss = new FlatButton(ButtonKind.Chip, "×") { Location = new Point(336, 9), AccessibleName = "Dismiss alert" };
+        dismiss.Click += (_, _) => Close();
+        var trade = new FlatButton(ButtonKind.Primary, "⌂ Open Trade ↗") { Location = new Point(227, 99) };
+        trade.Click += (_, _) => { Close(); open(); };
+        Controls.AddRange([dismiss, trade]);
+        ResumeLayout(true);
+        CurrencyIcons.Changed += LoadArt;
+        LoadArt();
+        expiry.Tick += (_, _) => Close();
+        Shown += (_, _) => expiry.Start();
+    }
+
+    protected override void OnLoad(EventArgs e)
+    {
+        base.OnLoad(e);
+        var area = Screen.FromPoint(Cursor.Position).WorkingArea;
+        Location = new Point(area.Right - Width - this.Px(18), area.Top + this.Px(18));
+    }
+
+    private void LoadArt() => art.Image = CurrencyIcons.GetUrl(icon);
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            CurrencyIcons.Changed -= LoadArt;
+            expiry.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}

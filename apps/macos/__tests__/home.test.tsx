@@ -150,8 +150,11 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
     target: 8,
   });
   expect(text()).toContain('Lowest listed');
+  act(() => tree.root.findByProps({ label: 'Off' }).props.press());
+  expect(store['ew.watchSound']).toBe(true);
+  expect(text()).toContain('♪ On');
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-  act(() => tree.root.findByProps({ label: '⌂  Travel to Hideout ↗' }).props.press());
+  act(() => tree.root.findByProps({ label: '⌂ Open Trade ↗' }).props.press());
   expect(open).toHaveBeenCalledWith(url);
   act(() => tree.root.findByProps({ label: 'Fast · 1 min' }).props.press());
   expect(store['ew.watchFast']).toBe(true);
@@ -347,6 +350,9 @@ it('alerts once when an Instant Mageblood listing reaches 348 divine', async () 
       {
         url,
         name: 'Mageblood',
+        seller: 'Example#1234',
+        icon: '/gen/image/test.png',
+        resultUrl: url + 'new',
         price,
         currency: 'divine',
         checked: Date.now(),
@@ -367,14 +373,24 @@ it('alerts once when an Instant Mageblood listing reaches 348 divine', async () 
   expect(notifyWatch).toHaveBeenCalledTimes(1);
   jest.mocked(notifyWatch).mockClear();
   await check(348);
-  expect(notifyWatch).toHaveBeenCalledWith(
-    'Mageblood reached your target',
-    league + ' · 348 divine (target 348)',
-  );
+  expect(notifyWatch).toHaveBeenCalledWith({
+    name: 'Mageblood',
+    seller: 'Example#1234',
+    ask: '348 divine',
+    target: '348 divine',
+    league,
+    icon: 'https://web.poecdn.com/gen/image/test.png',
+    url: url + 'new',
+    sound: false,
+  });
   await check(347);
   expect(notifyWatch).toHaveBeenCalledTimes(1);
+  store['ew.watchSound'] = true;
   await check(349);
   await check(347);
+  expect(notifyWatch).toHaveBeenLastCalledWith(
+    expect.objectContaining({ sound: true, ask: '347 divine' }),
+  );
   expect(notifyWatch).toHaveBeenCalledTimes(2);
   jest.restoreAllMocks();
 });

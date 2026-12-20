@@ -1,6 +1,6 @@
 import { notifyWatch, watchNotifications } from '../native/VLTrade';
 import { Settings } from 'react-native';
-import { atTarget, tradeLink, type WatchItem } from '@vaaluation/trade-client';
+import { atTarget, itemIcon, tradeLink, type WatchItem } from '@vaaluation/trade-client';
 export {
   atTarget,
   tradeLink,
@@ -25,6 +25,11 @@ export function displayAreas(areas: Record<string, number>) {
 }
 
 export { duration } from './duration';
+
+export function watchSoundEnabled() {
+  const saved = Settings.get('ew.watchSound');
+  return saved === true || saved === 1;
+}
 
 export function fastWatchEnabled() {
   const saved = Settings.get('ew.watchFast');
@@ -110,17 +115,16 @@ export function saveWatch(
         if (!allowed) return;
         const current = readWatch(game, league).find(matches);
         if (!current || !current.checked || Date.now() - current.checked >= 60000) return;
-        const accepted = await notifyWatch(
-          current.name + ' reached your target',
-          league +
-            ' · ' +
-            current.price +
-            ' ' +
-            current.currency +
-            ' (target ' +
-            current.target +
-            ')',
-        );
+        const accepted = await notifyWatch({
+          name: current.name,
+          league,
+          ask: current.price + ' ' + current.currency,
+          target: current.target + ' ' + current.currency,
+          seller: current.seller || '',
+          icon: itemIcon(current.icon) ?? '',
+          url: tradeLink(current.resultUrl ?? '', game, league) ?? current.url,
+          sound: watchSoundEnabled(),
+        });
         if (!accepted) return;
         const latest = readWatch(game, league);
         if (!latest.some(matches)) return;

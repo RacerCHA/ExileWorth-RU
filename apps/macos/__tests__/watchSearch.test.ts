@@ -26,7 +26,10 @@ it('imports the full PoE 2 Mageblood search without a name or target', async () 
   mockFetch.mockResolvedValueOnce([
     { listing: {}, item: {} },
     {
-      listing: { price: { amount: 150, currency: 'divine' } },
+      listing: {
+        account: { name: 'BeltSeller#1234' },
+        price: { amount: 150, currency: 'divine' },
+      },
       item: { icon: '/gen/image/belt' },
     },
   ]);
@@ -46,6 +49,7 @@ it('imports the full PoE 2 Mageblood search without a name or target', async () 
   );
   expect(result).toMatchObject({
     name: 'Mageblood',
+    seller: 'BeltSeller#1234',
     price: 150,
     currency: 'divine',
     icon: 'https://web.poecdn.com/gen/image/belt',
@@ -67,6 +71,7 @@ it.each(['online', 'securable', 'available'] as const)(
       ...item,
       url: 'https://www.pathofexile.com/trade/search/Standard/original',
       price: 100,
+      seller: 'OldSeller#1234',
       target: 90,
       query,
       sellerStatus,
@@ -80,6 +85,7 @@ it.each(['online', 'securable', 'available'] as const)(
       false,
     );
     expect(result.price).toBeUndefined();
+    expect(result.seller).toBeUndefined();
     expect(result).toMatchObject({
       sellerStatus,
       query,
