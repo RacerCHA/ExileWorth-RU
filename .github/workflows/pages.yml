@@ -48,6 +48,15 @@ jobs:
           cp apps/macos/src/assets/runeshapes.png docs/screenshots/price-check-detail.png _site/assets/
           cp docs/screenshots/trades.png _site/assets/trades.png
           cp docs/social-preview.jpg _site/assets/social-preview.jpg
+          # Preserve earlier WebP links without storing duplicate captures.
+          cp _site/assets/overlay-overview.webp _site/assets/poe2-mac-1680.webp
+          cp _site/assets/overlay-840.webp _site/assets/poe2-mac-840.webp
+          cp _site/assets/overlay-overview.webp _site/assets/poe2-mac-3024.webp
+          cp _site/assets/overlay-840.webp _site/assets/price-check-800.webp
+          cp _site/assets/overlay-overview.webp _site/assets/price-check-1600.webp
+          cp _site/assets/item-comparison.webp _site/assets/price-check-detail.webp
+          cp _site/assets/trade-request.webp _site/assets/trades-1600.webp
+          cp _site/assets/trade-request.webp _site/assets/trades-800.webp
       - name: Resolve the latest public download for each platform
         env:
           GH_TOKEN: ${{ github.token }}

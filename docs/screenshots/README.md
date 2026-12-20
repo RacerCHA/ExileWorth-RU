@@ -1,33 +1,13 @@
-# Screenshots
+# ExileWorth screenshots
 
-The README shows the price checker, Runeshape scanner and Trades panel. Use the redacted PNGs for web exports. The Runeshape screenshot comes from `apps/macos/src/assets/runeshapes.png`.
+The Mac overlay captures use sample seller names, prices and a simulated Goldrim whisper. Keep real account names, chat and desktop notifications out of public captures.
 
-| File                     | What it should show                                                                                                    |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| `price-check-detail.png` | The overlay over the game, mid price check: item name, the headline price, the ticked modifiers and the listing table. |
-| `trades.png`             | The Trades tab with a buy request and its Invite / Trade / Thanks buttons.                                             |
+| PNG | Website export |
+| --- | --- |
+| `price-check.png` | `overlay-overview.webp` and `overlay-840.webp` |
+| `price-check-detail.png` | `item-comparison.webp` |
+| `trades.png` | `trade-request.webp` |
 
-A third, `settings.png`, could illustrate the Shortcuts section later.
+The overview places two separate views of the same overlay side by side. Refresh the 1280 × 640 link preview in `docs/social-preview.jpg` when the price panel changes. Check the image dimensions, example prices and captions in the README and guides.
 
-## Taking them
-
-Press <kbd>Cmd</kbd>+<kbd>Shift</kbd>+<kbd>4</kbd>, then <kbd>Space</kbd>, and
-click the overlay panel to capture just the window with its shadow. For a shot
-that includes the game behind it, drag a region instead.
-
-## The names are covered, and must stay covered
-
-Both captures carried other people's account names — the sellers in the
-listing table, and whoever sent the buy request. Those are real players who
-did not agree to appear on this project's front page, and being visible on
-the trade site is not the same as being published here, so the names are
-pixellated in the committed files.
-
-If you replace either screenshot, redact it the same way before committing.
-
-## A note on the game's art
-
-These screenshots contain Path of Exile's artwork, which belongs to Grinding
-Gear Games. Showing it to document a third-party tool is what every other tool
-in this space does, but it is worth knowing that it is their art and not
-yours, and that they can ask for it to come down.
+The Expedition examples come from `apps/macos/src/assets/runeshapes.png` and `apps/windows/native/runeshapes.png`. Path of Exile artwork belongs to Grinding Gear Games.

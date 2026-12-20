@@ -23,7 +23,8 @@ Free, open-source price checker and trade overlay for **Path of Exile 1 and 2** 
 Already installed? See [how to update](#how-do-i-update-exileworth).
 
 <p align="center">
-  <a href="website/assets/poe2-mac-3024.webp"><img src="website/assets/poe2-mac-1680.webp" alt="ExileWorth checking Maelström Shard in Path of Exile 2 on macOS with three modifiers selected and one matching listing" width="900"></a>
+  <a href="docs/screenshots/price-check.png"><img src="website/assets/overlay-overview.webp" alt="ExileWorth on macOS showing sample PoE 2 ring listings and a simulated Goldrim trade request" width="900"></a>
+  <br><sub>Mac overlay with sample listings and a simulated trade request.</sub>
 </p>
 
 ## Price check in three steps
@@ -88,7 +89,7 @@ In this Windows example, **Saqawal’s Rune of the Sky** leads at **15.41 ex**. 
 
 [Set up buyer alerts on Mac and Windows](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/) to invite buyers, trade and send prepared replies from the game. An Instant Buyout can happen without a whisper, so it may leave the Trades panel empty.
 
-![ExileWorth's Trades overlay over Path of Exile, showing a sample Goldrim trade whisper and its available actions](docs/screenshots/trades.png)
+<img src="docs/screenshots/trades.png" width="480" alt="A sample Goldrim whisper with Invite, Trade, Thanks and Reply controls">
 
 _The Trades screenshot shows a simulated whisper._
 
