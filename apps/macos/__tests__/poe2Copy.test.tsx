@@ -296,6 +296,26 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     await flush();
     expect(screenText(tree)).not.toContain('Runeshape combinations');
     expect(screenText(tree)).toContain('No item was copied');
+    expect(screenText(tree)).toContain('Item Copy');
+    expect(screenText(tree)).not.toContain('Runeshape');
+    act(() =>
+      mockCopy.handler!({
+        text: '',
+        persistent: false,
+        game: 'poe2',
+        switched: false,
+        needsScreenAccess: true,
+      }),
+    );
+    await flush();
+    expect(screenText(tree)).toContain('tooltip');
+    expect(screenText(tree)).toContain('Only Runeshape scans');
+    act(() =>
+      mockCopy.handler!({ text: ring, persistent: false, game: 'poe2', switched: false }),
+    );
+    await flush();
+    expect(screenText(tree)).not.toContain('No item was copied');
+    expect(screenText(tree)).toContain('Vortex Loop');
   });
 });
 

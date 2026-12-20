@@ -269,13 +269,13 @@ export function PriceCheckOverlay({
         setParseError(null);
       } else {
         setItem(null);
+        const copyHint =
+          'No item was copied. Keep the cursor on the item until its tooltip appears, then try again. Check Settings → Item Copy if this continues.';
+        const scanHint = needsScreenAccess
+          ? 'Only Runeshape scans need Screen Recording permission.'
+          : scanIssue;
         setParseError(
-          needsScreenAccess
-            ? 'To read Runeshapes, allow ExileWorth under System Settings → Privacy & Security → Screen Recording and reopen the app. Or use Currency → Runeshapes.'
-            : !text && copiedFrom === 'poe2'
-              ? scanIssue ||
-                'No item was copied. Keep the Runeshape list visible and try again.'
-              : parsed.message,
+          text ? parsed.message : [copyHint, scanHint].filter(Boolean).join(' '),
         );
       }
     };

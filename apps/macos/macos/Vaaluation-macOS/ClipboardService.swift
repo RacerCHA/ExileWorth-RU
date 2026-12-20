@@ -43,6 +43,10 @@ final class ClipboardService {
 
   private init() {}
 
+  // The overlay and desktop both call this service on the main queue. A
+  // superseded poll must never consume or restore the next check's item.
+  private var copyGeneration = 0
+
   /// Modifier flags for the copy keystroke. Players can rebind the game's
   /// Highlight key, so this is read from settings and falls back to
   /// Ctrl+Option (the game's default) when unset.
@@ -69,7 +73,7 @@ final class ClipboardService {
       || text.range(of: #"^Item Class: .+"#, options: .regularExpression) != nil
   }
 
-  /// Sends a single Cmd+C to the game process, waits for the pasteboard to
+  /// Sends a single configured copy shortcut to the game process, waits for the pasteboard to
   /// change, validates the result, restores the previous clipboard where we
   /// replaced it, and completes with the item text.
   func triggerGameCopyAndRead(
@@ -111,31 +115,40 @@ final class ClipboardService {
         "Copying from \(game.localizedName ?? "?") (\(game.bundleIdentifier ?? "no bundle id")) as \(copiedFrom)"
     )
 
+    copyGeneration += 1
+    let generation = copyGeneration
     let pasteboard = NSPasteboard.general
     let previousText = pasteboard.string(forType: .string)
     let startChangeCount = pasteboard.changeCount
 
     postCopyKeystroke(pid: game.processIdentifier)
 
-    let deadline = Date().addingTimeInterval(Double(timeoutMs) / 1000.0)
-    pollPasteboard(
-      pasteboard: pasteboard,
-      startChangeCount: startChangeCount,
-      deadline: deadline
-    ) { [weak self] newText in
-      guard let newText else {
+    let started = ProcessInfo.processInfo.systemUptime
+    let deadline = started + Double(timeoutMs) / 1000.0
+    func poll() {
+      guard generation == self.copyGeneration else {
         completion(.failure(.timeout))
         return
       }
-      // Restore the user's clipboard: the item text was for us, not for them.
-      self?.restore(previous: previousText, pasteboard: pasteboard)
-
-      guard Self.looksLikeItemText(newText) else {
-        completion(.failure(.notAnItem))
+      let now = ProcessInfo.processInfo.systemUptime
+      let change = pasteboard.changeCount
+      // A pasteboard clear can arrive before the game writes the string.
+      // Never price stale text or overwrite unrelated clipboard changes.
+      if change != startChangeCount, let text = pasteboard.string(forType: .string),
+         Self.looksLikeItemText(text), pasteboard.changeCount == change {
+        self.restore(previous: previousText, pasteboard: pasteboard)
+        LogStore.shared.append(level: "debug", scope: "clipboard",
+          message: "Item received after \(Int((now - started) * 1000)) ms")
+        completion(.success(CopiedItem(text: text, game: copiedFrom)))
         return
       }
-      completion(.success(CopiedItem(text: newText, game: copiedFrom)))
+      if now >= deadline {
+        completion(.failure(change == startChangeCount ? .timeout : .notAnItem))
+        return
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.02, execute: poll)
     }
+    poll()
   }
 
   /// One keystroke: the game's advanced-item-description copy combination,
@@ -156,36 +169,14 @@ final class ClipboardService {
     let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCVirtual, keyDown: false)
     keyUp?.flags = flags
 
-    keyDown?.postToPid(pid)
-    keyUp?.postToPid(pid)
-    LogStore.shared.append(
-      level: "debug",
-      scope: "clipboard",
-      message: "Posted copy keystroke to game (pid \(pid))"
-    )
-  }
-
-  private func pollPasteboard(
-    pasteboard: NSPasteboard,
-    startChangeCount: Int,
-    deadline: Date,
-    completion: @escaping (String?) -> Void
-  ) {
-    if pasteboard.changeCount != startChangeCount {
-      completion(pasteboard.string(forType: .string))
-      return
-    }
-    if Date() >= deadline {
-      completion(nil)
-      return
-    }
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.02) { [weak self] in
-      self?.pollPasteboard(
-        pasteboard: pasteboard,
-        startChangeCount: startChangeCount,
-        deadline: deadline,
-        completion: completion
-      )
+    guard let keyDown, let keyUp else { return }
+    // Keep a single press down across game frames. Back-to-back events
+    // can both arrive between two input polls. Always release on the
+    // original client, even when focus or the active check has changed.
+    keyDown.postToPid(pid)
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) {
+      keyUp.timestamp = DispatchTime.now().uptimeNanoseconds
+      keyUp.postToPid(pid)
     }
   }
 

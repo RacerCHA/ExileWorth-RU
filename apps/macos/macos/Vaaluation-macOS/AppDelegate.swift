@@ -175,7 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       priceGeneration += 1
       let generation = priceGeneration
       let persistent = action == "priceCheckPersistent"
-      ClipboardService.shared.triggerGameCopy(timeoutMs: 600) { result in
+      ClipboardService.shared.triggerGameCopy(timeoutMs: 1000) { result in
         guard generation == self.priceGeneration else { return }
         switch result {
         case .success(let copied):
@@ -553,7 +553,7 @@ enum RuneshapeCapture {
       let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
       do {
         let rows = try await Task.detached { try await recognize(image) }.value
-        return (rows, rows.isEmpty ? "No item was copied. Keep the English Runeshape list visible and scan again." : "")
+        return (rows, "")
       } catch {
         return ([], "The game window was captured, but text recognition failed. Try again.")
       }
