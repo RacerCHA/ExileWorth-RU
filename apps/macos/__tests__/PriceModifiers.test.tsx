@@ -23,6 +23,48 @@ describe('Mac price filter controls', () => {
     if (tree) act(() => tree.unmount());
   });
 
+  it('shows both resistance totals below attributes and edits them independently', () => {
+    const rows = [
+      'Total Attributes: 15',
+      'Total Resistances: 0%',
+      'Total Elemental Resistance: 0%',
+    ].map((label, i) => ({
+      ...filter,
+      key: 'combined:' + i,
+      label,
+      value: i ? 0 : 15,
+      min: i ? 0 : 15,
+      selected: false,
+      combinedKeys: [],
+    }));
+    function Panel() {
+      const [filters, onChange] = React.useState<SelectableFilter[]>(rows);
+      return (
+        <PriceModifiers
+          filters={filters}
+          onChange={onChange}
+          onValidityChange={() => {}}
+        />
+      );
+    }
+    act(() => {
+      tree = renderer.create(<Panel />);
+    });
+    const inputs = () => tree.root.findAllByType(TextInput);
+    expect(inputs().map((input) => input.props.accessibilityLabel)).toEqual(
+      rows.map((r) => r.label + ' search minimum'),
+    );
+    act(() => inputs()[1]!.props.onChangeText('60'));
+    act(() => inputs()[2]!.props.onChangeText('40'));
+    expect(inputs().map((input) => input.props.value)).toEqual(['15', '60', '40']);
+    expect(
+      rows.map(
+        (r) =>
+          tree.root.findByProps({ accessibilityLabel: r.label }).props.accessibilityState
+            .checked,
+      ),
+    ).toEqual([false, true, true]);
+  });
   it('switches between the attribute sum and individual rolls when editing', () => {
     const strength = { ...filter, key: 'str', label: 'Strength' };
     const total = {
@@ -39,12 +81,7 @@ describe('Mac price filter controls', () => {
         filter,
       ]);
       return (
-        <PriceModifiers
-          filters={rows}
-          combined={false}
-          onChange={setRows}
-          onValidityChange={() => {}}
-        />
+        <PriceModifiers filters={rows} onChange={setRows} onValidityChange={() => {}} />
       );
     }
     act(() => {
@@ -71,7 +108,6 @@ describe('Mac price filter controls', () => {
         <PriceModifiers
           filters={[filter]}
           onChange={change}
-          combined={false}
           onValidityChange={validity}
         />,
       );
@@ -106,7 +142,6 @@ describe('Mac price filter controls', () => {
       return (
         <PriceModifiers
           filters={rows}
-          combined={false}
           onValidityChange={jest.fn()}
           onChange={(next) => {
             setRows(next);
@@ -150,7 +185,6 @@ describe('Mac price filter controls', () => {
       return (
         <PriceModifiers
           filters={rows}
-          combined={false}
           onValidityChange={jest.fn()}
           onChange={(next) => {
             setRows(next);
@@ -186,9 +220,7 @@ describe('Mac price filter controls', () => {
   it('opens a compact preset menu and applies −10% from the original roll', () => {
     const change = jest.fn();
     act(() => {
-      tree = renderer.create(
-        <PriceFilterActions filters={[filter]} onChange={change} combined={false} />,
-      );
+      tree = renderer.create(<PriceFilterActions filters={[filter]} onChange={change} />);
     });
     act(() =>
       tree.root
@@ -224,7 +256,6 @@ describe('Mac price filter controls', () => {
         <PriceModifiers
           filters={[count]}
           onChange={change}
-          combined={false}
           onValidityChange={jest.fn()}
         />,
       );

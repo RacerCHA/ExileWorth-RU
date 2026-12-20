@@ -3,9 +3,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import {
   applyMinimumPreset,
   matchingMinimumPreset,
-  resistanceMode,
   setFilterChoice,
-  visiblePriceFilters,
   type SelectableFilter,
 } from '@vaaluation/trade-client';
 import {
@@ -21,7 +19,6 @@ import {
 interface Props {
   filters: SelectableFilter[];
   onChange: (filters: SelectableFilter[]) => void;
-  combined: boolean;
   disabled?: boolean;
 }
 
@@ -155,47 +152,38 @@ function ChoiceRow({
 export function PriceModifiers({
   filters,
   onChange,
-  combined,
   disabled = false,
   onValidityChange,
   onExpandedChange,
-  onCombinedChange,
-  validMinimums = true,
 }: Props & {
   onValidityChange: (valid: boolean) => void;
-  validMinimums?: boolean;
-  onCombinedChange?: (value: boolean) => void;
   onExpandedChange?: (expanded: boolean) => void;
 }) {
   const theme = useTheme();
   const [expanded, setExpanded] = useState(false);
-  const group = filters.find((filter) => filter.key === 'combined:elemental-resistance');
   function edit(row: SelectableFilter, selected: boolean, min = row.min ?? row.value) {
-    const total = filters.find((entry) => entry.key === 'combined:attributes');
     onChange(
       filters.map((current) => {
         if (current.key === row.key)
           return { ...current, selected, min, max: current.exact ? min : current.max };
         if (
           selected &&
-          total &&
-          ((row === total && total.combinedKeys?.includes(current.key)) ||
-            (current === total && total.combinedKeys?.includes(row.key)))
+          (row.combinedKeys?.includes(current.key) ||
+            current.combinedKeys?.includes(row.key))
         )
           return { ...current, selected: false };
         return current;
       }),
     );
   }
-  const rows = visiblePriceFilters(filters, combined);
-  const properties = rows.filter((row) => row.key.startsWith('base:'));
+  const properties = filters.filter((row) => row.key.startsWith('base:'));
   const showingProperties = expanded && properties.length > 0;
   useLayoutEffect(() => {
     if (!showingProperties || !onExpandedChange) return;
     onExpandedChange(true);
     return () => onExpandedChange(false);
   }, [showingProperties, onExpandedChange]);
-  const modifiers = rows.filter((row) => !row.key.startsWith('base:'));
+  const modifiers = filters.filter((row) => !row.key.startsWith('base:'));
   const invalid = useRef(new Set<string>());
   const signature = filters.map((filter) => filter.key).join('|');
   useEffect(() => {
@@ -237,21 +225,6 @@ export function PriceModifiers({
               ⚙ Item filters · {properties.filter((row) => row.selected).length}{' '}
               {expanded ? '▴' : '▾'}
             </Text>
-          </Pressable>
-        ) : null}
-        {group && onCombinedChange ? (
-          <Pressable
-            style={[styles.button, combined && { borderColor: theme.accent }]}
-            disabled={disabled || !validMinimums}
-            accessibilityLabel="Combine fire, cold and lightning resistance"
-            accessibilityHint={group.tooltip}
-            accessibilityState={{ selected: combined }}
-            onPress={() => {
-              onChange(resistanceMode(filters, !combined));
-              onCombinedChange(!combined);
-            }}
-          >
-            <Text style={styles.buttonText}>Combine resistances</Text>
           </Pressable>
         ) : null}
       </View>
@@ -316,14 +289,9 @@ export function PriceModifiers({
   );
 }
 
-export function PriceFilterActions({
-  filters,
-  onChange,
-  combined,
-  disabled = false,
-}: Props) {
+export function PriceFilterActions({ filters, onChange, disabled = false }: Props) {
   const [open, setOpen] = useState(false);
-  const preset = matchingMinimumPreset(visiblePriceFilters(filters, combined));
+  const preset = matchingMinimumPreset(filters);
   useEffect(() => {
     if (disabled) setOpen(false);
   }, [disabled]);

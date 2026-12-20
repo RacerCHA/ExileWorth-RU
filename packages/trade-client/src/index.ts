@@ -75,8 +75,6 @@ export {
   buildPriceFilters,
   applyMinimumPreset,
   matchingMinimumPreset,
-  resistanceMode,
-  visiblePriceFilters,
 } from './priceFilters';
 export {
   CurrencyHistoryClient,

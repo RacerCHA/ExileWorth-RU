@@ -793,9 +793,6 @@ internal sealed class ModifierView : ScrollList
     private readonly List<Modifier> sourceItems = [];
     private readonly ContextMenuStrip choiceMenu = WindowTheme.Menu();
     private readonly ToolTip modifierTip = new() { InitialDelay = 250, ShowAlways = true };
-    private bool combined;
-    public bool HasCombinedResistance => sourceItems.Any(item => item.Key == "combined:elemental-resistance" && item.CombinedKeys is { Length: > 0 });
-    public bool CombinedResistance => combined;
     private static bool IsProperty(Modifier item) => item.Key.StartsWith("base:", StringComparison.Ordinal);
     public bool HasProperties => sourceItems.Any(IsProperty);
     public bool PropertiesOpen { get; private set; }
@@ -818,25 +815,9 @@ internal sealed class ModifierView : ScrollList
         }
     }
 
-    public void ToggleCombinedResistance()
-    {
-        Snapshot();
-        var group = sourceItems.FirstOrDefault(item => item.Key == "combined:elemental-resistance" && item.CombinedKeys is { Length: > 0 });
-        if (group is null) return;
-        bool wasEnabled = combined ? group.Enabled : sourceItems.Any(item => group.CombinedKeys!.Contains(item.Key) && item.Enabled);
-        combined = !combined;
-        for (int index = 0; index < sourceItems.Count; index++)
-        {
-            var item = sourceItems[index];
-            if (item.Key == group.Key) sourceItems[index] = item with { Enabled = combined && wasEnabled };
-            else if (group.CombinedKeys!.Contains(item.Key)) sourceItems[index] = item with { Enabled = !combined && wasEnabled };
-        }
-        RebuildRows();
-        Changed?.Invoke();
-    }
-
     private static bool CanScale(Modifier modifier) =>
-        !modifier.Exact && !modifier.Key.StartsWith("base:", StringComparison.Ordinal) && modifier.Value is not null;
+        !modifier.Exact && !modifier.Key.StartsWith("base:", StringComparison.Ordinal) && modifier.Value is not null &&
+        !(modifier.Value == 0 && modifier.Key.StartsWith("combined:", StringComparison.Ordinal));
 
     public void ApplyPreset(int percent)
     {
@@ -890,8 +871,7 @@ internal sealed class ModifierView : ScrollList
         for (int i = 0; i < items.Count; i++)
         {
             var other = items[i].Modifier;
-            if ((row.Key == "combined:attributes" && row.CombinedKeys?.Contains(other.Key) == true) ||
-                (other.Key == "combined:attributes" && other.CombinedKeys?.Contains(row.Key) == true))
+            if (row.CombinedKeys?.Contains(other.Key) == true || other.CombinedKeys?.Contains(row.Key) == true)
                 items[i] = (other, false);
         }
     }
@@ -931,7 +911,6 @@ internal sealed class ModifierView : ScrollList
         sourceItems.Clear();
         sourceItems.AddRange(modifiers);
         if (!HasProperties) PropertiesOpen = false;
-        combined = sourceItems.Any(item => item.Key == "combined:elemental-resistance" && item.CombinedKeys is { Length: > 0 } && item.Enabled);
         RebuildRows();
     }
 
@@ -940,10 +919,8 @@ internal sealed class ModifierView : ScrollList
         foreach (var entry in inputs) entry.Field.Dispose();
         inputs.Clear();
         items.Clear();
-        var group = sourceItems.FirstOrDefault(item => item.Key == "combined:elemental-resistance" && item.CombinedKeys is { Length: > 0 });
         items.AddRange(sourceItems.Where(item => PropertiesOpen || !IsProperty(item))
-            .OrderByDescending(IsProperty).Where(item => group is null ||
-            (combined ? !group.CombinedKeys!.Contains(item.Key) : item.Key != group.Key))
+            .OrderByDescending(IsProperty)
             .Select(modifier => (modifier, modifier.Enabled)));
         for (int row = 0; row < items.Count; row++)
         {

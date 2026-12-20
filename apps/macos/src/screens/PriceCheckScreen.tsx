@@ -107,7 +107,6 @@ export function PriceCheckScreen({
   const ready = input.game === game;
   const text = ready ? input.text : '';
   const setText = (value: string) => setInput({ game, text: value });
-  const [combined, setCombined] = useState(false);
   const [validMinimums, setValidMinimums] = useState(true);
   const [dirty, setDirty] = useState(false);
   const [filters, setFilters] = useState<SelectableFilter[]>([]);
@@ -152,7 +151,6 @@ export function PriceCheckScreen({
     const initialRevision = ++searchRevision.current;
     setState({ status: 'idle' });
     setFilters([]);
-    setCombined(false);
     setDirty(false);
     if (item === null || league === null || !ready) {
       setFilters([]);
@@ -422,11 +420,8 @@ export function PriceCheckScreen({
                   : 'Relevant modifiers are preselected. Edit the values or choose which modifiers to match.'}
               </Text>
               <PriceModifiers
-                onCombinedChange={setCombined}
-                validMinimums={validMinimums}
                 filters={filters}
                 onChange={editFilters}
-                combined={combined}
                 disabled={state.status === 'searching'}
                 onValidityChange={setValidMinimums}
               />
@@ -466,7 +461,6 @@ export function PriceCheckScreen({
             <PriceFilterActions
               filters={filters}
               onChange={editFilters}
-              combined={combined}
               disabled={state.status === 'searching' || !validMinimums}
             />
             <Pressable

@@ -55,6 +55,8 @@ export interface StatMatch {
   /** Numeric values pulled from the modifier, in order. */
   readonly values: readonly number[];
   readonly option?: number;
+  /** The catalogue expresses a displayed reduction as a negative increase. */
+  readonly inverted?: boolean;
 }
 
 /**
@@ -141,6 +143,19 @@ export class StatIndex {
           plain.push(candidate.replace(/Fire Spells$/i, 'Fire Spell Skills'));
       }
     }
+    // Tablet tooltips omit the trade-only Gold Piles qualifier. Prefer a
+    // literal match if a future catalogue supplies one.
+    if (poe2 && /^#% increased Gold found in (?:Map|this Area)$/i.test(key)) {
+      plain.push(key + ' (Gold Piles)');
+    }
+    const tribute =
+      poe2 &&
+      /^(?:Rerolling|Deferring) Favours at Ritual Altars in (?:Map|Area) costs #% reduced Tribute$/i.test(
+        key,
+      )
+        ? key.replace(/reduced Tribute$/i, 'increased Tribute')
+        : null;
+    if (tribute) plain.push(tribute);
     const keys =
       options.local === true
         ? [...plain.map((candidate) => `${candidate} (Local)`), ...plain]
@@ -169,6 +184,7 @@ export class StatIndex {
           return {
             id: option?.[1] ?? entry.id,
             text: entry.text,
+            ...(candidate === tribute ? { inverted: true } : {}),
             values: values.filter((_, i) => slots[i] === '#'),
             ...(option ? { option: Number(option[2]) } : {}),
           };

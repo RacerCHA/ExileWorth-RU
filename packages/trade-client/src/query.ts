@@ -84,6 +84,8 @@ export interface SelectableFilter {
   readonly max: number | null;
   /** A categorical catalogue choice, never a rolled numeric value. */
   readonly option?: number;
+  /** Keep positive roll values in the editor and invert only at the API boundary. */
+  readonly inverted?: boolean;
   /** Send both bounds for exact counts, tiers, and direction-sensitive rolls. */
   readonly exact?: boolean;
   /** Preserve checked rolls and identity filters during automatic retries. */
@@ -528,6 +530,7 @@ export function buildFilters(
   const candidates: {
     key: string;
     statId: string;
+    inverted?: boolean;
     attackSpeed: boolean;
     label: string;
     value: number | null;
@@ -572,6 +575,7 @@ export function buildFilters(
     candidates.push({
       key: `${index}:${match.id}`,
       statId: match.id,
+      ...(match.inverted ? { inverted: true } : {}),
       attackSpeed,
       label: modifier.text,
       value: match.values[0] ?? null,
@@ -627,6 +631,7 @@ export function buildFilters(
       return {
         key: candidate.key,
         statId: candidate.statId,
+        ...(candidate.inverted ? { inverted: true } : {}),
         label: candidate.label,
         selected,
         value: candidate.value,
@@ -727,8 +732,14 @@ export function buildQuery(
     .map((filter) => {
       const value: { min?: number; max?: number; option?: number } = {};
       if (filter.option !== undefined) value.option = filter.option;
-      if (filter.min !== null) value.min = filter.min;
-      if (filter.max !== null) value.max = filter.max;
+      // At least 22% reduced Tribute means at most -22% increased Tribute.
+      if (filter.inverted) {
+        if (filter.min !== null) value.max = -filter.min;
+        if (filter.max !== null) value.min = -filter.max;
+      } else {
+        if (filter.min !== null) value.min = filter.min;
+        if (filter.max !== null) value.max = filter.max;
+      }
       return Object.keys(value).length > 0
         ? { id: filter.statId, value }
         : { id: filter.statId };

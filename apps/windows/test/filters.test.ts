@@ -242,3 +242,100 @@ it('offers an optional attribute sum alongside elemental resistance only with th
     ),
   ).toBe(false);
 });
+
+it('keeps all four tablet rolls and converts reduced Tribute to a signed maximum', () => {
+  const stats = new StatIndex(
+    [
+      {
+        label: 'Explicit',
+        entries: [
+          {
+            id: 'explicit.stat_1276056105',
+            text: '#% increased Gold found in Map (Gold Piles)',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_2306002879',
+            text: '#% increased Rarity of Items found in Map',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_2777224821',
+            text: '#% increased Quantity of Waystones found in Map',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_1825943485',
+            text: 'Map has #% increased chance to contain Essences',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_2065500219',
+            text: 'Monsters have #% increased Effectiveness',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_1468737867',
+            text: 'Map contains an additional Shrine',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_4142653832',
+            text: 'Map has #% increased Monster Rarity',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_2282052746',
+            text: 'Rerolling Favours at Ritual Altars in Map costs #% increased Tribute',
+            type: 'explicit',
+          },
+        ],
+      },
+    ],
+    { game: 'poe2' },
+  );
+  for (const [name, base, ...mods] of [
+    [
+      'Cyclopean Instigation',
+      'Overseer Tablet',
+      '35% increased Gold found in Map',
+      '35% increased Quantity of Waystones found in Map',
+      'Monsters have 12% increased Effectiveness',
+      'Map contains an additional Shrine',
+    ],
+    [
+      'Empyrean Incitement',
+      'Ritual Tablet',
+      '12% increased Rarity of Items found in Map',
+      'Map has 90% increased chance to contain Essences',
+      'Map has 20% increased Monster Rarity',
+      'Rerolling Favours at Ritual Altars in Map costs 22% reduced Tribute',
+    ],
+  ]) {
+    const parsed = parseItemText(
+      [
+        'Item Class: Tablets',
+        'Rarity: Rare',
+        name,
+        base,
+        '--------',
+        'Item Level: 76',
+        '--------',
+        ...mods,
+      ].join('\n'),
+    );
+    if (!parsed.ok) throw new Error(parsed.message);
+    const rows = windowsFilters(parsed.item, stats).filter((r) => r.kind === 'stat');
+    expect(rows.map((r) => r.label).sort()).toEqual(mods.sort());
+    const query = buildQuery(
+      parsed.item,
+      rows.map((r) => ({ ...r, selected: true, min: r.value === 22 ? 20 : r.value })),
+      { game: 'poe2' },
+    );
+    expect(query.query.stats[0]?.filters).toContainEqual(
+      base === 'Ritual Tablet'
+        ? { id: 'explicit.stat_2282052746', value: { max: -20 } }
+        : { id: 'explicit.stat_1276056105', value: { min: 35 } },
+    );
+  }
+});

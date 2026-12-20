@@ -67,7 +67,6 @@ internal sealed class GamePriceOverlay : Form
     private League[] availableLeagues = [];
     private readonly FlatButton sellers = new(ButtonKind.Chip, "Instant  ▾") { TabStop = false, AccessibleName = "Sellers" };
     private string selectedStatus = "securable";
-    private readonly FlatButton combinedResistance = new(ButtonKind.Chip, "Combine resistances") { TabStop = false, Visible = false };
     private int? selectedPreset;
     private readonly FlatButton search = new(ButtonKind.Accent, "Search") { TabStop = false, Enabled = false };
     private readonly FlatButton tradeSite = new(ButtonKind.Chip, "Trade site ↗") { TabStop = false, Enabled = false };
@@ -422,7 +421,7 @@ internal sealed class GamePriceOverlay : Form
             return row;
         }
         var toolbar = ToolRow(currency, sellers, search, tradeSite);
-        var comparisons = ToolRow(properties, combinedResistance, preset);
+        var comparisons = ToolRow(properties, preset);
         var tip = new ToolTip { InitialDelay = 250, ShowAlways = true };
         tip.SetToolTip(properties, "Edit item level, quality, sockets and item conditions. Untick to remove a filter, then Search.");
         properties.Click += (_, _) =>
@@ -485,8 +484,6 @@ internal sealed class GamePriceOverlay : Form
             presetPicker.Toggle(below, selectedPreset);
         };
         presetPicker.Chosen += percent => modifiers.ApplyPreset(percent);
-        combinedResistance.Click += (_, _) => modifiers.ToggleCombinedResistance();
-        tip.SetToolTip(combinedResistance, "Match any mix of fire, cold and lightning resistance. Chaos is excluded. Tick the total to apply it.");
 
         var listHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(8), S(4), S(4), 0), Margin = Padding.Empty };
         listHost.Controls.Add(listings);
@@ -580,7 +577,7 @@ internal sealed class GamePriceOverlay : Form
         statusPicker.BringToFront();
         leaguePicker.BringToFront();
         // Any click outside the dropdown closes it.
-        foreach (var control in new Control[] { strip, header, toolbar, comparisons, modifiers, listings, trades, status, search, tradeSite, combinedResistance, sellers })
+        foreach (var control in new Control[] { strip, header, toolbar, comparisons, modifiers, listings, trades, status, search, tradeSite, sellers })
             control.MouseDown += (_, _) => { picker.Visible = false; presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false; };
         ClientSize = FullSize;
         ShowTrades(false);
@@ -620,9 +617,6 @@ internal sealed class GamePriceOverlay : Form
         properties.Enabled = !busy && modifiers.HasValidMinimums;
         preset.Visible = modifiers.ItemCount > 0 && !modifiers.PropertiesOpen;
         preset.Enabled = !busy;
-        combinedResistance.Enabled = !busy;
-        combinedResistance.Visible = modifiers.HasCombinedResistance;
-        combinedResistance.Selected = modifiers.CombinedResistance;
         selectedPreset = PresetPicker.Percentages.Cast<int?>().FirstOrDefault(percent => modifiers.MatchesPreset(percent!.Value));
         preset.Text = selectedPreset is 0 ? "Min: Exact  ▾" : selectedPreset is int percent ? $"Min: −{percent}%  ▾" : "Min: Custom  ▾";
         preset.Selected = selectedPreset is > 0;
@@ -830,7 +824,7 @@ internal sealed class GamePriceOverlay : Form
             status.Text = "Lower a minimum or untick a filter, then click Search.";
         }
         properties.Enabled = !view.Busy && cooldownSeconds == 0 && modifiers.HasValidMinimums;
-        preset.Enabled = combinedResistance.Enabled = !view.Busy && cooldownSeconds == 0;
+        preset.Enabled = !view.Busy && cooldownSeconds == 0;
         if (view.Busy) presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
         currency.Visible = sellers.Visible = !view.Exchange;
         currency.Enabled = sellers.Enabled = !view.Busy && cooldownSeconds == 0;

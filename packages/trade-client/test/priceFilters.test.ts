@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   applyMinimumPreset,
   matchingMinimumPreset,
-  resistanceMode,
-  visiblePriceFilters,
+  buildPriceFilters,
 } from '../src/priceFilters';
-import type { SelectableFilter } from '../src/query';
+import { parseItemText } from '@vaaluation/item-parser';
+import { StatIndex, buildQuery, type SelectableFilter } from '../src';
 
 const row = (key: string, value: number, selected = true): SelectableFilter => ({
   key,
@@ -35,35 +35,77 @@ describe('shared editable price filters', () => {
     expect(matchingMinimumPreset(first)).toBe(10);
     expect(matchingMinimumPreset([{ ...first[0]!, min: 71 }])).toBeNull();
   });
-  it('switches between combined and individual filters without duplicate search requirements', () => {
-    const original = [
-      row('life', 80),
-      { ...row('combined:attributes', 42, false), combinedKeys: ['str', 'dex'] },
-      row('fire', 40),
-      row('cold', 30),
-      {
-        ...row('combined:elemental-resistance', 70, false),
-        combinedKeys: ['fire', 'cold'],
-      },
-    ];
-    const combined = resistanceMode(original, true);
-    expect(
-      combined.filter((filter) => filter.selected).map((filter) => filter.key),
-    ).toEqual(['life', 'combined:elemental-resistance']);
-    expect(visiblePriceFilters(combined, true).map((filter) => filter.key)).toEqual([
-      'life',
-      'combined:attributes',
-      'combined:elemental-resistance',
-    ]);
-    const individual = resistanceMode(combined, false);
-    expect(
-      individual.filter((filter) => filter.selected).map((filter) => filter.key),
-    ).toEqual(['life', 'fire', 'cold']);
-    expect(visiblePriceFilters(individual, false).map((filter) => filter.key)).toEqual([
-      'life',
-      'combined:attributes',
-      'fire',
-      'cold',
-    ]);
-  });
+
+  it.each(['poe1', 'poe2'] as const)(
+    'offers both independent minimums on Eagle Pendant in %s',
+    (game) => {
+      const stats = new StatIndex(
+        [
+          {
+            label: 'Explicit',
+            entries: [
+              '+# to Strength',
+              '+#% to all Elemental Resistances',
+              '+#% to Chaos Resistance',
+            ].map((text, i) => ({ text, id: 'explicit.' + i, type: 'explicit' })),
+          },
+          {
+            label: 'Pseudo',
+            entries: [
+              {
+                text: '+# total to Attributes',
+                id: 'pseudo.pseudo_total_attributes',
+                type: 'pseudo',
+              },
+              {
+                text: '+#% total Resistance',
+                id: 'pseudo.pseudo_total_resistance',
+                type: 'pseudo',
+              },
+              {
+                text: '+#% total Elemental Resistance',
+                id: 'pseudo.pseudo_total_elemental_resistance',
+                type: 'pseudo',
+              },
+            ],
+          },
+        ],
+        { game },
+      );
+      function pendant(extra = '') {
+        const parsed = parseItemText(
+          'Item Class: Amulets\nRarity: Rare\nEagle Pendant\nAmber Amulet\n--------\nItem Level: 79\n--------\n+15 to Strength' +
+            extra,
+        );
+        if (!parsed.ok) throw new Error(parsed.message);
+        return parsed.item;
+      }
+      const item = pendant();
+      const rows = buildPriceFilters(item, stats);
+      expect(rows.slice(0, 3).map((r) => [r.label, r.selected])).toEqual([
+        ['Total Attributes: 15', false],
+        ['Total Resistances: 0%', false],
+        ['Total Elemental Resistance: 0%', false],
+      ]);
+      const edited = rows.map((r, i) => ({
+        ...r,
+        selected: i === 1 || i === 2,
+        min: i === 1 ? 65 : 45,
+      }));
+      expect(
+        buildQuery(item, applyMinimumPreset(edited, 10), { game }).query.stats[0]
+          ?.filters,
+      ).toEqual([
+        { id: 'pseudo.pseudo_total_resistance', value: { min: 65 } },
+        { id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 45 } },
+      ]);
+      const rolled = pendant(
+        '\n+10% to all Elemental Resistances\n+14% to Chaos Resistance',
+      );
+      const totals = buildPriceFilters(rolled, stats);
+      expect(totals.slice(0, 3).map((r) => r.value)).toEqual([15, 44, 30]);
+      expect(totals[1]?.combinedKeys).toHaveLength(2);
+      expect(totals[2]?.combinedKeys).toHaveLength(1);
+    },
+  );
 });

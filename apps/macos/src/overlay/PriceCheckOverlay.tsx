@@ -231,7 +231,6 @@ export function PriceCheckOverlay({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [scrollContentHeight, setScrollContentHeight] = useState(0);
   const [footerHeight, setFooterHeight] = useState(0);
-  const [combined, setCombined] = useState(false);
   const [validMinimums, setValidMinimums] = useState(true);
   const [dirty, setDirty] = useState(false);
 
@@ -262,7 +261,6 @@ export function PriceCheckOverlay({
       searchRevision.current++;
       setFilters([]);
       setState({ status: 'idle' });
-      setCombined(false);
       setDirty(false);
       if (parsed.ok) {
         setItem(parsed.item);
@@ -308,7 +306,6 @@ export function PriceCheckOverlay({
     cooldown.reset();
     setState({ status: 'idle' });
     setFilters([]);
-    setCombined(false);
     setDirty(false);
     if (item === null || league === null || !ready) {
       setFilters([]);
@@ -667,11 +664,8 @@ export function PriceCheckOverlay({
           ) : (
             <View style={styles.mods}>
               <PriceModifiers
-                onCombinedChange={setCombined}
-                validMinimums={validMinimums}
                 filters={filters}
                 onChange={editFilters}
-                combined={combined}
                 disabled={state.status === 'searching'}
                 onExpandedChange={setFiltersOpen}
                 onValidityChange={setValidMinimums}
@@ -826,7 +820,6 @@ export function PriceCheckOverlay({
             <PriceFilterActions
               filters={filters}
               onChange={editFilters}
-              combined={combined}
               disabled={state.status === 'searching' || !validMinimums}
             />
           ) : null}
