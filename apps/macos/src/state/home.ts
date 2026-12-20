@@ -64,7 +64,12 @@ export function onWatchChange(listener: () => void) {
   };
 }
 const pendingAlerts = new Set<string>();
-export function saveWatch(game: Game, league: string, items: WatchItem[]) {
+export function saveWatch(
+  game: Game,
+  league: string,
+  items: WatchItem[],
+  permission?: Promise<boolean>,
+) {
   const previous = readWatch(game, league);
   const alerts: WatchItem[] = [];
   const saved = items.map((item) => {
@@ -100,7 +105,7 @@ export function saveWatch(game: Game, league: string, items: WatchItem[]) {
       entry.currency === item.currency &&
       atTarget(entry) &&
       !entry.alerted;
-    void watchNotifications(false)
+    void (permission ?? watchNotifications(false))
       .then(async (allowed) => {
         if (!allowed) return;
         const current = readWatch(game, league).find(matches);

@@ -380,7 +380,13 @@ internal sealed class HomePage : Panel
             var name = Ui.Label(item.Name + " ↗", WindowTheme.Sans(10, FontStyle.Bold), WindowTheme.Foreground);
             name.MaximumSize = new Size(this.Px(160), 0);
             name.Cursor = Cursors.Hand;
-            name.Click += (_, _) => Open(item.ResultUrl ?? item.Url);
+            void OpenSearch(bool liveSearch)
+            {
+                var url = WatchTiming.SearchLink(item.ResultUrl, game, league) ?? WatchTiming.SearchLink(item.Url, game, league);
+                if (url != null) Open(liveSearch ? url + "/live" : url);
+                else message.Text = "Check the saved search and selected league.";
+            }
+            name.Click += (_, _) => OpenSearch(false);
             var details = Ui.Stack();
             details.Add(name);
             var age = details.Add(Detail(Age(item)));
@@ -403,13 +409,18 @@ internal sealed class HomePage : Panel
             AddSellers(sellers, status => RefreshItem(item, false, status));
             SelectSeller(sellers, item);
             var live = new FlatButton(ButtonKind.Chip, "Live Search ↗");
-            live.Click += (_, _) =>
+            live.Click += (_, _) => OpenSearch(true);
+            if (item.SellerStatus != "online" && item.Price != null)
             {
-                var url = WatchTiming.LiveLink(item.ResultUrl, game, league) ?? WatchTiming.LiveLink(item.Url, game, league);
-                if (url != null) Open(url);
-                else message.Text = "Check the saved search and selected league.";
-            };
-            line.Add(Pair(sellers, Ui.Row(live, refresh, edit)));
+                var travel = new FlatButton(ButtonKind.Accent, "⌂  Travel to Hideout ↗")
+                {
+                    AccessibleDescription = "Open matching listings and confirm travel on the trade site."
+                };
+                travel.Click += (_, _) => OpenSearch(false);
+                line.Add(Pair(travel, live));
+                line.Add(Pair(sellers, Ui.Row(refresh, edit)));
+            }
+            else line.Add(Pair(sellers, Ui.Row(live, refresh, edit)));
             rows.Add(line);
         }
         if (items.Any(i => i.Target > 0))
@@ -429,7 +440,7 @@ internal sealed class HomePage : Panel
             }
             else rows.Add(settings);
         }
-        if (items.Count > 0) rows.Add(Detail("Live Search opens the trade site. Sign in and select Activate Live Search if prompted. Keep the tab open."));
+        if (items.Count > 0) rows.Add(Detail("Confirm Travel to Hideout on an Instant Buyout listing on the trade site. For live alerts, activate Live Search and keep the tab open."));
         FitLabels(watchCard);
         rows.ResumeLayout();
         ImagesChanged();
@@ -527,9 +538,9 @@ internal sealed class HomePage : Panel
         return form;
     }
 
-    private TextBox Field(TableLayoutPanel body, string title, string value, Label? label = null)
+    private TextBox Field(TableLayoutPanel body, string title, string value, bool showTitle = true)
     {
-        if (label == null) body.Add(Detail(title));
+        if (showTitle) body.Add(Detail(title));
         return body.Add(new TextBox { Text = value, AccessibleName = title, Width = this.Px(360), MaxLength = 17000,
             ForeColor = WindowTheme.Foreground, BackColor = WindowTheme.Raised, Margin = new Padding(0, 0, 0, 12) });
     }
@@ -546,13 +557,19 @@ internal sealed class HomePage : Panel
         {
             var body = Ui.Stack(18);
             using var form = Dialog("Watchlist · " + league, body);
-            var link = Field(body, "Full trade search URL · Ctrl+V", draft?.Url ?? "");
-            var price = body.Add(Detail(""));
+            var address = body.Add(Ui.Stack());
+            var link = Field(address, "Full trade search URL · Ctrl+V", draft?.Url ?? "");
+            var price = body.Add(Ui.Label("", WindowTheme.Sans(11, FontStyle.Bold), WindowTheme.Foreground));
             var details = body.Add(Ui.Stack());
             var sellers = details.Add(new FlatButton(ButtonKind.Chip));
-            var name = Field(details, "Search name", "");
-            var targetLabel = details.Add(Detail("Optional buy target"));
-            var target = Field(details, "Target price", "", targetLabel);
+            var name = Field(details, "Watchlist name", "");
+            details.Add(Detail("Alert at or below · optional"));
+            var targetRow = details.Add(Ui.Stack());
+            var currencyLabel = Ui.Label("", WindowTheme.Sans(10, FontStyle.Bold), Color.FromArgb(242, 207, 149));
+            var target = Field(targetRow, "Target price", "", false);
+            target.Width = this.Px(230);
+            targetRow.ColumnCount = 2;
+            targetRow.Controls.Add(currencyLabel, 1, 0);
             var error = body.Add(Detail(""));
             var save = new FlatButton(ButtonKind.Primary, "Check price");
             var remove = new FlatButton(ButtonKind.Ghost, "Remove");
@@ -578,14 +595,13 @@ internal sealed class HomePage : Panel
                 var quote = value.Price == null ? "No listings" : $"Lowest listed · {value.Price} {value.Currency}";
                 var currency = items.Find(i => i.Url == value.Url)?.TargetCurrency ?? value.Currency;
                 price.Text = quote;
-                string source = items.Find(i => i.Url == value.Url)?.TargetCurrency != null
-                    ? "saved" : value.Price.HasValue ? "auto-detected" : "default";
-                targetLabel.Text = $"Optional buy target in {currency} ({source})";
+                currencyLabel.Text = currency;
             }
             void Display(WatchItem? value)
             {
                 current = value;
-                details.Visible = link.ReadOnly = value != null;
+                address.Visible = value == null;
+                details.Visible = price.Visible = value != null;
                 remove.Visible = false;
                 if (value == null) return;
                 var old = items.Find(i => i.Url == value.Url);
@@ -593,17 +609,35 @@ internal sealed class HomePage : Panel
                 name.Text = old?.Name ?? value.Name;
                 target.Text = old?.Target?.ToString() ?? "";
                 ShowPrice(value);
-                save.AccessibleName = save.Text = "Save";
+                save.AccessibleName = save.Text = old == null ? "Save to watchlist" : "Save changes";
+                target.Focus();
+                target.SelectAll();
             }
             AddSellers(sellers, ChangeSeller);
             Display(draft);
+            using var preview = new System.Windows.Forms.Timer { Interval = 500 };
+            link.TextChanged += (_, _) =>
+            {
+                preview.Stop();
+                var url = WatchTiming.SearchLink(link.Text.Trim(), game, league);
+                if (url?.Split('/').Last().StartsWith("H4sI", StringComparison.Ordinal) == true) preview.Start();
+            };
+            preview.Tick += (_, _) =>
+            {
+                preview.Stop();
+                if (current == null && !pending && form.Visible) save.PerformClick();
+            };
+            form.Shown += (_, _) => { if (current != null) target.Focus(); else link.Focus(); };
             save.Click += async (_, _) =>
             {
                 if (current == null)
                 {
+                    preview.Stop();
+                    save.Text = "Checking price…";
                     save.Enabled = link.Enabled = false;
                     var result = await Lookup(new WatchItem(link.Text.Trim(), "", "divine"), false);
                     if (form.IsDisposed || !form.Visible) return;
+                    save.Text = "Check price";
                     save.Enabled = link.Enabled = true;
                     error.Text = result == null ? message.Text : "";
                     Display(result);
@@ -617,8 +651,10 @@ internal sealed class HomePage : Panel
                     limit = (double)amount;
                 }
                 var old = items.Find(i => i.Url == current.Url);
-                Store(current with { Name = name.Text.Trim().Length == 0 ? current.Name : name.Text.Trim(),
+                var savedName = name.Text.Trim().Length == 0 ? current.Name : name.Text.Trim();
+                Store(current with { Name = savedName,
                     Target = limit, TargetCurrency = limit == null ? null : old?.TargetCurrency ?? current.Currency });
+                if (!dirty) message.Text = "✓ Saved " + savedName;
                 form.Close();
             };
             remove.Click += (_, _) =>

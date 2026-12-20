@@ -12,6 +12,9 @@ internal static class WatchTimingChecks
         const string two = "https://www.pathofexile.com/trade2/search/poe2/Test%20League/id_9";
         if (WatchTiming.Due(59_999, 0, true) || !WatchTiming.Due(60_000, 0, true) ||
             WatchTiming.Due(299_999, 0, false) || !WatchTiming.Due(300_000, 0, false) ||
+            WatchTiming.SearchLink(two + "/live", "poe2", "Test League") != two ||
+            WatchTiming.SearchLink(two, "poe2", "Standard") != null ||
+            WatchTiming.SearchLink(one.Replace("www.", "evil."), "poe1", "Standard") != null ||
             WatchTiming.LiveLink(one, "poe1", "Standard") != one + "/live" ||
             WatchTiming.LiveLink(two + "/live", "poe2", "Test League") != two + "/live" ||
             WatchTiming.LiveLink(one, "poe2", "Standard") != null ||

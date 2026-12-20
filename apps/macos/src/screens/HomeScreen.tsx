@@ -54,18 +54,22 @@ function Button({
   label,
   press,
   primary = false,
+  disabled = false,
 }: {
   label: string;
   press: () => void;
   primary?: boolean;
+  disabled?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
+      disabled={disabled}
       onPress={press}
       style={({ pressed }) => [
         s.button,
         primary && s.primary,
+        disabled && { opacity: 0.65 },
         pressed && { opacity: 0.7 },
       ]}
     >
@@ -78,10 +82,12 @@ function Field({
   label,
   value,
   set,
+  submit,
 }: {
   label: string;
   value: string;
   set: (v: string) => void;
+  submit?: () => void;
 }) {
   return (
     <TextInput
@@ -91,6 +97,7 @@ function Field({
       style={s.input}
       value={value}
       onChangeText={set}
+      onSubmitEditing={submit}
       autoCorrect={false}
       autoCapitalize="none"
     />
@@ -169,6 +176,12 @@ function Watchlist({
     setFastWatch(value);
     setFast(value);
   }
+  function openListings(item: WatchItem) {
+    const url =
+      tradeLink(item.resultUrl ?? '', game, league) ?? tradeLink(item.url, game, league);
+    if (!url) return fail('Check the saved search and selected league.');
+    void Linking.openURL(url).catch(() => fail('Could not open the trade site.'));
+  }
   function openLive(item: WatchItem) {
     const link = liveWatchLink(item, game, league);
     if (!link) return fail('Check the saved search and selected league.');
@@ -215,6 +228,12 @@ function Watchlist({
       ? { ...items.find((i) => i.url === draft.url), ...draft }
       : null,
   );
+  const [saved, setSaved] = useState('');
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(''), 3500);
+    return () => clearTimeout(timer);
+  }, [saved]);
   const [error, fail] = useState('');
   const [target, setTarget] = useState(editing?.target?.toString() ?? '');
   const [busy, setBusy] = useState(false);
@@ -256,7 +275,10 @@ function Watchlist({
   };
   useEffect(() => {
     if (!link || !editing || !link.split('/').pop()?.startsWith('H4sI')) return;
-    const timer = setTimeout(() => void lookup({ ...editing, url: link }, false), 500);
+    const id = revision.current;
+    const timer = setTimeout(() => {
+      if (revision.current === id) void lookup({ ...editing, url: link }, false);
+    }, 500);
     return () => clearTimeout(timer);
   }, [link]);
   useEffect(
@@ -268,17 +290,18 @@ function Watchlist({
   function begin(item: WatchItem | null) {
     revision.current++;
     setBusy(false);
+    setSaved('');
     edit(item);
     setTarget(item?.target?.toString() ?? '');
     fail('');
     onDismiss();
   }
-  function commit(next: WatchItem[]) {
-    saveWatch(game, league, next);
+  function commit(next: WatchItem[], permission?: Promise<boolean>) {
+    saveWatch(game, league, next, permission);
     setItems(readWatch(game, league));
     begin(null);
   }
-  async function save() {
+  function save() {
     if (!editing || busy) return;
     const url = tradeLink(editing.url, game, league);
     if (!url)
@@ -292,13 +315,6 @@ function Watchlist({
     if (target.trim() && (!validAmount(target) || amount(target) <= 0))
       return fail('Leave the target blank or enter a positive amount.');
     const newTarget = target.trim() ? amount(target) : undefined;
-    if (newTarget && refreshable(editing)) {
-      const id = ++revision.current;
-      setBusy(true);
-      await checkPermission(true);
-      if (id !== revision.current) return;
-      setBusy(false);
-    }
     const current = readWatch(game, league);
     const old = current.find((i) => i.url === url);
     const entry = {
@@ -316,8 +332,16 @@ function Watchlist({
         ? (editing.targetCurrency ?? editing.currency)
         : undefined,
     };
-    commit([entry, ...current.filter((i) => i.url !== url)]);
+    // Notification permission can stay pending indefinitely. Only alert delivery waits.
+    const permission =
+      newTarget && refreshable(editing)
+        ? watchNotifications(true).catch(() => false)
+        : undefined;
+    commit([entry, ...current.filter((i) => i.url !== url)], permission);
+    setSaved('✓ Saved ' + entry.name);
+    if (permission) void permission.then(() => checkPermission());
   }
+  const needsLookup = !editing?.checked && link?.split('/').pop()?.startsWith('H4sI');
   const existing = editing && items.some((i) => i.url === editing.url);
   return (
     <View style={[s.panel, s.column, { flex: 1.25 }]}>
@@ -355,18 +379,24 @@ function Watchlist({
           )}
         </View>
       )}
-      {busy && <Text style={s.small}>Checking trade listings…</Text>}
+      {!!saved && (
+        <Text style={s.green} numberOfLines={1}>
+          {saved}
+        </Text>
+      )}
+      {busy && !editing && <Text style={s.small}>Checking trade listings…</Text>}
       {cooldown.seconds > 0 && <Text style={s.link}>{cooldown.message}</Text>}
       {editing ? (
         <View style={s.group}>
           {editing.checked || existing ? (
             <Text style={s.small} numberOfLines={1}>
-              {editing.url}
+              {game === 'poe2' ? 'PoE 2' : 'PoE 1'} · {league}
             </Text>
           ) : (
             <Field
               label="Paste trade search URL (⌘V or Ctrl+V)"
               value={editing.url}
+              submit={save}
               set={(url) => begin({ url: url.trim(), name: '', currency: 'divine' })}
             />
           )}
@@ -400,52 +430,64 @@ function Watchlist({
                   Check.
                 </Text>
               )}
+              <Text style={s.small}>Watchlist name</Text>
               <Field
+                submit={save}
                 label="Search name"
                 value={editing.name}
                 set={(name) => edit({ ...editing, name })}
               />
               {refreshable(editing) && (
                 <>
-                  <WatchSellers
-                    item={editing}
-                    disabled={busy || !!cooldown.seconds}
-                    change={(sellerStatus) =>
-                      void lookup({ ...editing, sellerStatus }, false)
-                    }
-                  />
-                  <Text style={s.small}>
-                    Optional buy target in {editing.targetCurrency ?? editing.currency} (
-                    {editing.targetCurrency
-                      ? 'saved'
-                      : editing.price != null
-                        ? 'auto-detected'
-                        : 'default'}
-                    )
-                  </Text>
-                  <Field label="Target price" value={target} set={setTarget} />
+                  <View style={s.row}>
+                    <Text style={s.small}>Seller type</Text>
+                    <WatchSellers
+                      item={editing}
+                      disabled={busy || !!cooldown.seconds}
+                      change={(sellerStatus) =>
+                        void lookup({ ...editing, sellerStatus }, false)
+                      }
+                    />
+                  </View>
+                  <Text style={s.small}>Alert at or below · optional</Text>
+                  <View style={s.row}>
+                    <View style={s.column}>
+                      <Field
+                        label="Target price"
+                        value={target}
+                        set={setTarget}
+                        submit={save}
+                      />
+                    </View>
+                    <Text style={s.price}>
+                      {editing.targetCurrency ?? editing.currency}
+                    </Text>
+                  </View>
                 </>
               )}
             </View>
           ) : null}
           {error ? <Text style={s.link}>{error}</Text> : null}
-          <View style={s.row}>
+          <View style={[s.row, { flexWrap: 'wrap' }]}>
+            <Button
+              label={
+                busy
+                  ? 'Checking price…'
+                  : needsLookup
+                    ? 'Check price'
+                    : existing
+                      ? 'Save changes'
+                      : 'Save to watchlist'
+              }
+              primary
+              disabled={busy}
+              press={save}
+            />
             <Button label="Cancel" press={() => begin(null)} />
             {existing && (
               <Button
                 label="Remove"
                 press={() => commit(items.filter((i) => i.url !== editing.url))}
-              />
-            )}
-            {!busy && (
-              <Button
-                label={
-                  !editing.checked && link?.split('/').pop()?.startsWith('H4sI')
-                    ? 'Check price'
-                    : 'Save'
-                }
-                primary
-                press={save}
               />
             )}
           </View>
@@ -466,14 +508,7 @@ function Watchlist({
             <View style={s.row}>
               <Thumbnail key={item.icon} icon={item.icon} />
               <View style={s.column}>
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() =>
-                    void Linking.openURL(
-                      tradeLink(item.resultUrl ?? '', game, league) ?? item.url,
-                    ).catch(() => fail('Could not open the trade site.'))
-                  }
-                >
+                <Pressable accessibilityRole="link" onPress={() => openListings(item)}>
                   <Text style={s.body} numberOfLines={2}>
                     {item.name} ↗
                   </Text>
@@ -508,6 +543,16 @@ function Watchlist({
               </View>
             </View>
             <View style={[s.row, { flexWrap: 'wrap' }]}>
+              {item.sellerStatus !== 'online' && item.price !== undefined && (
+                <Button
+                  label="⌂  Travel to Hideout ↗"
+                  primary
+                  press={() => openListings(item)}
+                />
+              )}
+              <Button label="Live Search ↗" press={() => openLive(item)} />
+            </View>
+            <View style={[s.row, { flexWrap: 'wrap' }]}>
               {refreshable(item) && (
                 <WatchSellers
                   item={item}
@@ -519,7 +564,7 @@ function Watchlist({
                 {!busy && !cooldown.seconds && refreshable(item) && (
                   <Button label="Refresh" press={() => void lookup(item, true)} />
                 )}
-                <Button label="Live Search ↗" press={() => openLive(item)} />
+
                 <Button label="Edit" press={() => begin(item)} />
               </View>
             </View>
@@ -543,8 +588,8 @@ function Watchlist({
       )}
       {!editing && items.length > 0 && (
         <Text style={s.small}>
-          Live Search opens the trade site. Sign in and select Activate Live Search if
-          prompted. Keep the tab open.
+          Confirm Travel to Hideout on an Instant Buyout listing on the trade site. For
+          live alerts, activate Live Search and keep the tab open.
         </Text>
       )}
     </View>

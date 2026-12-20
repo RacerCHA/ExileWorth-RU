@@ -123,10 +123,19 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
       .find((n) => n.props.placeholder === 'Target price')!
       .props.onChangeText('8');
   });
+  let finish!: (allowed: boolean) => void;
+  jest.mocked(watchNotifications).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  );
   await act(async () => {
-    tree.root.findByProps({ label: 'Save' }).props.press();
+    tree.root.findByProps({ label: 'Save to watchlist' }).props.press();
   });
   expect(readWatch('poe2', league)[0].target).toBe(8);
+  expect(text()).toContain('✓ Saved Emerald');
+  await act(async () => finish(true));
   await act(async () => {
     tree.root
       .findByProps({ accessibilityLabel: 'Seller filter: Sellers. Change' })
@@ -142,6 +151,8 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
   });
   expect(text()).toContain('Lowest listed');
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+  act(() => tree.root.findByProps({ label: '⌂  Travel to Hideout ↗' }).props.press());
+  expect(open).toHaveBeenCalledWith(url);
   act(() => tree.root.findByProps({ label: 'Fast · 1 min' }).props.press());
   expect(store['ew.watchFast']).toBe(true);
   act(() => tree.root.findByProps({ label: 'Live Search ↗' }).props.press());

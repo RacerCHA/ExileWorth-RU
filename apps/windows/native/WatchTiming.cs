@@ -9,8 +9,11 @@ internal static class WatchTiming
             ? $"Auto-checked {DateTimeOffset.FromUnixTimeMilliseconds(checkedAt).ToLocalTime():HH:mm:ss}"
             : null;
 
+    public static string? LiveLink(string? raw, string game, string? league) =>
+        SearchLink(raw, game, league) is string link ? link + "/live" : null;
+
     // Use only official listed-item searches for the active game and league.
-    public static string? LiveLink(string? raw, string game, string? league)
+    public static string? SearchLink(string? raw, string game, string? league)
     {
         if (string.IsNullOrEmpty(league) || !Uri.TryCreate(raw, UriKind.Absolute, out var uri) ||
             uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0) return null;
@@ -26,6 +29,6 @@ internal static class WatchTiming
         if (parts.Length is not (2 or 3) || (parts.Length == 3 && parts[2] != "live") ||
             Uri.UnescapeDataString(parts[0]) != league || parts[1].Length is 0 or > 16384 ||
             !parts[1].All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_')) return null;
-        return $"https://{uri.Host}{prefix}{Uri.EscapeDataString(league)}/{parts[1]}/live";
+        return $"https://{uri.Host}{prefix}{Uri.EscapeDataString(league)}/{parts[1]}";
     }
 }
