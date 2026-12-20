@@ -69,9 +69,9 @@ For identified uniques, ExileWorth selects numeric rolls, prioritizing up to thr
 
 | [PoE 2 item filters](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#filters)                                                                                                  | [PoE 2 Runeshape reward scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)                                             |
 | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [![Eagle Pendant in PoE 2 with 15 Total Attributes and 35% increased Spell Damage selected in ExileWorth](website/assets/eagle-pendant-filters.png)](website/assets/eagle-pendant-filters.png) | [![Runeshape rewards across five scans with Saqawal’s Rune of the Sky highlighted](apps/macos/src/assets/runeshapes.png)](apps/macos/src/assets/runeshapes.png) |
+| [![PoE 2 Eagle Pendant price check in ExileWorth showing 8 divine orbs across 107 listings](website/assets/eagle-pendant-price-check.webp)](website/assets/eagle-pendant-price-check.webp) | [![Runeshape rewards across five scans with Saqawal’s Rune of the Sky highlighted](apps/macos/src/assets/runeshapes.png)](apps/macos/src/assets/runeshapes.png) |
 
-The Eagle Pendant search keeps **35% increased Spell Damage** and **15 Total Attributes** selected. An amulet with +10 Dexterity and +5 Intelligence meets the attribute minimum, too. Select Strength instead if your build needs that specific stat.
+This Eagle Pendant search matches amulets with at least **35% increased Spell Damage**, **+138 to maximum Life** and **+3 to Level of all Spell Skills**. Leave Strength unchecked to include amulets with other attributes.
 
 ### How do I price check a long Runeshape list in PoE 2?
 
