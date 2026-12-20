@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var overlayController: OverlayWindowController?
   private var tradeLauncher: NSPanel?
   private var priceGeneration = 0
+  private var pendingPrice: (point: NSPoint, action: String, started: TimeInterval)?
   private var activationObserver: NSObjectProtocol?
   private var gameLaunchObserver: NSObjectProtocol?
 
@@ -171,12 +172,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     VLEventsModule.emitHotkey(action: action)
     switch action {
     case "priceCheck", "priceCheckPersistent":
+      let point = NSEvent.mouseLocation
+      let now = ProcessInfo.processInfo.systemUptime
+      // Repeated presses on the same item used to cancel every pending result.
+      if let pending = pendingPrice, pending.action == action, now - pending.started < 0.15,
+        hypot(point.x - pending.point.x, point.y - pending.point.y) < 5 { return }
+      pendingPrice = (point, action, now)
       overlayController?.stopRewardScrolling()
+      // Uncover the inventory before asking the game for its hovered item.
+      let keepPin = overlayController?.isPinned == true
+      if overlayController?.isVisible == true { overlayController?.hide(forCapture: true) }
       priceGeneration += 1
       let generation = priceGeneration
       let persistent = action == "priceCheckPersistent"
       ClipboardService.shared.triggerGameCopy(timeoutMs: 1000) { result in
         guard generation == self.priceGeneration else { return }
+        self.pendingPrice = nil
         switch result {
         case .success(let copied):
           LogStore.shared.append(
@@ -209,7 +220,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
           HomeActivity.shared.checked(copied.game)
           VLEventsModule.emitItemCopied(
             text: copied.text, persistent: persistent, game: copied.game, switched: switched)
-          self.showOverlay(pinned: persistent || self.overlayController?.isPinned == true)
+          self.showOverlay(pinned: persistent || keepPin)
         case .failure(let error):
           LogStore.shared.append(
             level: "warn",
@@ -223,11 +234,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard HotkeyCenter.shared.shortcutsEnabled else { return }
             guard let app = GameLocator.runningGame(), app.isActive else { return }
             let game = GameLocator.game(of: app)
-            let keepPin = self.overlayController?.isPinned == true
-            self.overlayController?.hide(forCapture: true)
             Task { @MainActor in
               let (rewards, issue) = game == "poe2" ? await RuneshapeCapture.read(app) : ([], "")
-              guard generation == self.priceGeneration, app.isActive else { return }
+              guard generation == self.priceGeneration else { return }
+              guard app.isActive else { return }
               var switched = false
               if !rewards.isEmpty, let json = SettingsStore.shared.setGame(game) {
                 switched = true

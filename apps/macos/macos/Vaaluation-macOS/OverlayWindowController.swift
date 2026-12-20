@@ -198,7 +198,9 @@ final class OverlayWindowController: NSWindowController, NSWindowDelegate {
     awayFromGame = false
     panel.orderFrontRegardless()
     syncRewardScrolling()
-    panel.makeKey()
+    // A nonactivating panel can still take keyboard focus from the game.
+    // Let a click focus price fields instead of stealing the next copy shortcut.
+    if anchor == .trades { panel.makeKey() }
   }
 
   var rewardPages = RewardPages()

@@ -121,9 +121,14 @@ final class ClipboardService {
     let previousText = pasteboard.string(forType: .string)
     let startChangeCount = pasteboard.changeCount
 
-    postCopyKeystroke(pid: game.processIdentifier)
-
     let started = ProcessInfo.processInfo.systemUptime
+    // Use the physical Control press while it is still down. A delayed
+    // callback must never redirect a copy to another foreground application.
+    let startedInGame = game.isActive
+    postCopyKeystroke(pid: game.processIdentifier, foreground: startedInGame) {
+      generation == self.copyGeneration && !game.isTerminated && (!startedInGame || game.isActive)
+        && pasteboard.changeCount == startChangeCount
+    }
     let deadline = started + Double(timeoutMs) / 1000.0
     func poll() {
       guard generation == self.copyGeneration else {
@@ -159,24 +164,82 @@ final class ClipboardService {
   /// Ctrl + <Highlight> + C. The Highlight key defaults to Alt, which is
   /// Option on macOS, giving Ctrl+Option+C. Plain Cmd+C and plain Ctrl+C copy
   /// nothing at all.
-  private func postCopyKeystroke(pid: pid_t) {
+  private func postCopyKeystroke(pid: pid_t, foreground: Bool, stillCurrent: @escaping () -> Bool) {
+    guard stillCurrent() else { return }
     let source = CGEventSource(stateID: .hidSystemState)
     let keyCVirtual: CGKeyCode = 8
     let flags = Self.copyModifierFlags
+    // Preserve the left/right device bits alongside AppKit's aggregate flags.
+    // Keyboard clients can use these to track individual modifier keys.
+    let sides: [(CGEventFlags, UInt64, UInt64)] = [
+      (.maskControl, 0x01, 0x2000), (.maskAlternate, 0x20, 0x40),
+      (.maskShift, 0x02, 0x04), (.maskCommand, 0x08, 0x10)
+    ]
+    func keyboardFlags(_ state: CGEventFlags) -> CGEventFlags {
+      let physical = CGEventSource.flagsState(.hidSystemState).rawValue
+      var raw = state.rawValue
+      for (flag, left, right) in sides where state.contains(flag) {
+        let device = physical & (left | right)
+        raw |= device == 0 ? left : device
+      }
+      return CGEventFlags(rawValue: raw)
+    }
 
     let keyDown = CGEvent(keyboardEventSource: source, virtualKey: keyCVirtual, keyDown: true)
-    keyDown?.flags = flags
     let keyUp = CGEvent(keyboardEventSource: source, virtualKey: keyCVirtual, keyDown: false)
-    keyUp?.flags = flags
 
     guard let keyDown, let keyUp else { return }
     // Keep a single press down across game frames. Back-to-back events
     // can both arrive between two input polls. Always release on the
     // original client, even when focus or the active check has changed.
-    keyDown.postToPid(pid)
-    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) {
-      keyUp.timestamp = DispatchTime.now().uptimeNanoseconds
-      keyUp.postToPid(pid)
+    // Some clients track Highlight through flagsChanged rather than the
+    // flags on C. Send only missing modifiers, scoped to this client.
+    let modifiers: [(CGEventFlags, CGKeyCode)] = [
+      (.maskControl, 59), (.maskAlternate, 58), (.maskShift, 56), (.maskCommand, 55)
+    ]
+    let held = CGEventSource.flagsState(.hidSystemState)
+    let added = modifiers.filter { flags.contains($0.0) && !held.contains($0.0) }
+    func modifier(_ code: CGKeyCode, down: Bool, state: CGEventFlags) {
+      let event = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: down)
+      event?.type = .flagsChanged
+      event?.flags = keyboardFlags(state)
+      event?.postToPid(pid)
+    }
+    var state = held.intersection(flags)
+    for (flag, code) in added {
+      state.insert(flag)
+      modifier(code, down: true, state: state)
+    }
+    func releaseModifiers() {
+      let physical = CGEventSource.flagsState(.hidSystemState)
+      var remaining = physical.union(added.reduce(CGEventFlags()) { $0.union($1.0) })
+      for (flag, code) in added.reversed() where !physical.contains(flag) {
+        remaining.remove(flag)
+        modifier(code, down: false, state: remaining)
+      }
+    }
+    // Deliver the copy through the normal session keyboard path only while
+    // the original game owns focus. Keep background requests PID-scoped.
+    func inFront() -> Bool {
+      foreground && NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+    }
+    DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(20)) {
+      guard stillCurrent(), !foreground || inFront() else {
+        releaseModifiers()
+        return
+      }
+      keyDown.timestamp = DispatchTime.now().uptimeNanoseconds
+      keyDown.flags = keyboardFlags(flags)
+      if foreground { keyDown.post(tap: .cgSessionEventTap) } else { keyDown.postToPid(pid) }
+      let ctrl = CGEventSource.flagsState(.hidSystemState).contains(.maskControl)
+      LogStore.shared.append(level: "debug", scope: "clipboard",
+        message: "Copy sent (foreground=\(foreground), controlHeld=\(ctrl))")
+      DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(50)) {
+        keyUp.timestamp = DispatchTime.now().uptimeNanoseconds
+        keyUp.flags = keyboardFlags(flags)
+        if inFront() { keyUp.post(tap: .cgSessionEventTap) } else { keyUp.postToPid(pid) }
+        releaseModifiers()
+      }
     }
   }
 

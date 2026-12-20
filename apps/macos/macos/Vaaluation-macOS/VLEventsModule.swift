@@ -7,6 +7,7 @@ import React
 final class VLEventsModule: RCTEventEmitter {
   private static weak var shared: VLEventsModule?
   private var hasListeners = false
+  private static var priceRevision = 0
   private static var pendingRoute: String?
   /// Log lines seen before any React root attached. Bounded: this is a live
   /// tail, not a backlog to replay in full.
@@ -70,8 +71,14 @@ final class VLEventsModule: RCTEventEmitter {
       "rewards": rewards, "scanIssue": scanIssue, "needsScreenAccess": needsScreenAccess
     ]
     // The first shortcut can create the panel, or switch from Trades before Price mounts.
-    // Keep only the latest scan in memory, never a clipboard item.
-    VLOverlayModule.pendingScan = text.isEmpty ? payload : nil
+    // Bridge that mount gap for validated items as well as reward scans.
+    // Consume once, expiring undelivered events without clearing newer ones.
+    priceRevision += 1
+    let revision = priceRevision
+    VLOverlayModule.pendingScan = payload
+    DispatchQueue.main.asyncAfter(deadline: .now() + 5) {
+      if priceRevision == revision { VLOverlayModule.pendingScan = nil }
+    }
     guard let instance = shared, instance.hasListeners else { return }
     instance.sendEvent(withName: "vl:item-copied", body: payload)
   }

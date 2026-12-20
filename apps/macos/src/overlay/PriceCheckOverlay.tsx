@@ -284,7 +284,7 @@ export function PriceCheckOverlay({
     };
     const unsubscribe = onItemCopied((payload) => {
       current = false;
-      if (!payload.text) void NativeModules.VLOverlay?.takeScan?.();
+      void NativeModules.VLOverlay?.takeScan?.();
       receive(payload);
     });
     void NativeModules.VLOverlay?.takeScan?.().then(

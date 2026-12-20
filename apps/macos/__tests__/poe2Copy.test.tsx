@@ -1,4 +1,5 @@
 import React from 'react';
+import { NativeModules } from 'react-native';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { TradeClient, StatIndex, BaseTypeIndex } from '@vaaluation/trade-client';
 import type { Game, ListingStatus } from '@vaaluation/shared-types';
@@ -137,6 +138,32 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     mockCalls.length = 0;
   });
   afterEach(() => act(() => tree.unmount()));
+
+  it('prices a copy delivered before the price panel mounted', async () => {
+    const previous = NativeModules.VLOverlay;
+    const takeScan = jest.fn().mockResolvedValueOnce({
+      text: 'Item Class: Belts\nRarity: Normal\nHeavy Belt\n--------\nItem Level: 82',
+      game: 'poe2',
+      persistent: false,
+      switched: false,
+    });
+    NativeModules.VLOverlay = { takeScan };
+    try {
+      act(() => {
+        tree = renderer.create(<Overlay game="poe2" status="securable" />);
+      });
+      await flush();
+      expect(mockCalls.filter((c) => c.method === 'search')).toHaveLength(1);
+      expect(screenText(tree)).toContain('Heavy Belt');
+      act(() =>
+        mockCopy.handler!({ text: ring, persistent: false, game: 'poe2', switched: false }),
+      );
+      await flush();
+      expect(takeScan).toHaveBeenCalledTimes(2);
+    } finally {
+      NativeModules.VLOverlay = previous;
+    }
+  });
 
   it.each([
     ['Normal', 'Heavy Belt'],
