@@ -6,15 +6,15 @@
     <description>Signed, notarized updates for ExileWorth on macOS. Sparkle reads this feed; Windows updates come from GitHub releases.</description>
     <language>en</language>
     <item>
-      <title>ExileWorth 0.1.31</title>
-      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.31-macos</link>
-      <pubDate>Sat, 19 Dec 2026 15:01:01 GMT</pubDate>
-      <sparkle:version>31</sparkle:version>
-      <sparkle:shortVersionString>0.1.31</sparkle:shortVersionString>
+      <title>ExileWorth 0.1.32</title>
+      <link>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.32-macos</link>
+      <pubDate>Sun, 20 Dec 2026 07:52:03 GMT</pubDate>
+      <sparkle:version>32</sparkle:version>
+      <sparkle:shortVersionString>0.1.32</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.31-macos</sparkle:fullReleaseNotesLink>
-      <description><![CDATA[<p>Price checks now compare items of the same rarity. Normal Heavy Belts are priced separately from magic, rare and unique versions.</p><p>Open ⚙ Item filters and scroll without resizing the overlay. Change rarity, identification, corruption, mirroring and other conditions, or choose Any to clear a condition. Adjust quality, sockets and unique rolls. If level 82 has no matches, try 81 or untick Item level.</p><p>In PoE 2, Runic Ward and Total Augment Sockets start unchecked. Tick either one to include its value in the search. Gem socket filters are unchanged.</p><p>Combine resistances lets you search for any mix of fire, cold and lightning resistance. Chaos is excluded. In PoE 2, Total Attributes matches a combined minimum across Strength, Dexterity and Intelligence.</p><p>Price checks reuse local item and modifier catalogs. You can move on to another item during a slow search. A cached first ask shows the previous lowest listing and its age while a matching search refreshes. Trade service delays and rate limits still apply.</p><p>To reopen ExileWorth when you launch either game, enable Start with Windows or Open at login on Mac.</p>]]></description>
-      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.31-macos/ExileWorth-0.1.31-macOS.zip" length="25887737" type="application/octet-stream" sparkle:edSignature="6f8RNyvmam223Q3fDDIlwljHzrykpWPUez06Jjw5mnpQMkGVLvW3lGKbcQsvRkDZMwBfD0r9yCkFmy90HolIBQ=="/>
+      <sparkle:fullReleaseNotesLink>https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.32-macos</sparkle:fullReleaseNotesLink>
+      <description><![CDATA[<p>PoE 2 magic and rare tablets now start with all recognized modifiers checked. Searches recognize Gold, Ritual reroll costs and additional Rare Chests. Trade matches the presence of Rare Chests regardless of count. Untick a modifier to broaden your search.</p><p>Save a Watchlist search with an optional price target. Alerts show the seller and asking price, with an optional sound. Open Trade takes you to matching listings, where you can choose Travel to Hideout for Instant Buyout.</p><p>Total Elemental Resistance shows the Fire, Cold and Lightning breakdown alongside Total Attributes on eligible gear. Choose Chaos Resistance separately.</p><p>On Mac, Control + E more reliably copies the hovered item. Open Accessibility and Screen Recording settings directly from the sidebar.</p><p>On Windows, Watchlist cards group the current price and target together, with larger Open Trade and Live Search buttons.</p>]]></description>
+      <enclosure url="https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.32-macos/ExileWorth-0.1.32-macOS.zip" length="25974066" type="application/octet-stream" sparkle:edSignature="wzMDE7SoKbfVWcYl4AILEXqfhAk69d13QNQqpcLTbjBd83FLkl+6sxOMohhnANaDq+Z1ptdnRaA47zYyq6LoDg=="/>
     </item>
   </channel>
 </rss>

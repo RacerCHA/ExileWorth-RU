@@ -91,9 +91,9 @@ scanner. Replay the same PoE 2 panel on both platforms with the same league.
 
 ## Releases and updates
 
-Windows and Mac have separate version lines and tags: `v0.1.45` (Windows,
-asset `ExileWorth-0.1.45-Windows-x64.zip`) and `v0.1.31-macos` (Mac, asset
-`ExileWorth-0.1.31-macOS.zip`). The apps rely on these names to find their own
+Windows and Mac have separate version lines and tags: `v0.1.46` (Windows,
+asset `ExileWorth-0.1.46-Windows-x64.zip`) and `v0.1.32-macos` (Mac, asset
+`ExileWorth-0.1.32-macOS.zip`). The apps rely on these names to find their own
 updates (`packages/updates`), so keep them exactly.
 
 - **Windows** checks the GitHub releases API and installs the release ZIP

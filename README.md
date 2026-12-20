@@ -38,7 +38,7 @@ Open **⚙ Item filters** to change a minimum or untick it, then click **Search*
 <details>
 <summary><strong>Item conditions, unique rolls and combined stats</strong></summary>
 
-In PoE 2, **Runic Ward** and **Total Augment Sockets** start unchecked. Tick **Total Attributes** to compare the sum of Strength, Dexterity and Intelligence. **Combine resistances** groups fire, cold and lightning into one editable minimum. A cached first ask shows the previous lowest listing and its age while a matching search refreshes.
+In PoE 2, **Runic Ward** and **Total Augment Sockets** start unchecked. Tick **Total Attributes** to compare the sum of Strength, Dexterity and Intelligence. **Total Elemental Resistance** groups fire, cold and lightning into one editable minimum. A cached first ask shows the previous lowest listing and its age while a matching search refreshes.
 
 Choose **Identified → No** to find unidentified listings. Set **Corrupted** or another condition to **Any** to compare both states. Selecting **Twice corrupted → Yes** also selects **Corrupted → Yes**. Changing rarity or selecting unidentified listings clears selected modifier rolls. Copy the item again to restore the original filters.
 
@@ -50,9 +50,11 @@ For identified uniques, ExileWorth selects numeric rolls, prioritizing up to thr
 
 ## What’s new
 
-- **[Faster price checks and editable filters](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#compare)** — Match rarity, adjust item level and unique rolls, or check another item while the trade site responds. See the release notes for [Windows 0.1.45](https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.45) and [macOS 0.1.31](https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.31-macos).
+- **PoE 2 tablet searches** — Magic and rare tablets start with all recognized modifiers checked. Untick a roll to broaden your search. See the release notes for [Windows 0.1.46](https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.46) and [macOS 0.1.32](https://github.com/wild-butterfly/ExileWorth/releases/tag/v0.1.32-macos).
+
+- **[Faster price checks and editable filters](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#compare)** — Match rarity, adjust item level and unique rolls, or check another item while the trade site responds.
 - **[PoE 2 Expedition price checker](https://wild-butterfly.github.io/ExileWorth/guides/poe2-expedition-price-checker/)** — Scan Runeshape Combinations and compare runes, Expedition Sagas, currency stacks and gems by total value in Exalted Orbs. Open a pinned check with **Control + Option + E** on Mac or **Ctrl + Alt + E** on Windows.
-- **Watchlist alerts** — Choose Fast or Standard checks, see the last automatic check time, and set a target in the displayed currency. Open Live Search for new listings on the trade site.
+- **Watchlist alerts** — See the seller and asking price when a listing meets your target. Choose **Open Trade** to view matching listings. Open Live Search for new listings on the trade site.
 
 ## Features
 
