@@ -98,8 +98,8 @@ internal sealed class HomePage : Panel
         stack.Add(Section("Today’s activity", date, ready, stats));
         add.Click += (_, _) => Edit(null);
         rows.Dock = maps.Dock = DockStyle.Top;
-        var standard = new FlatButton(ButtonKind.Chip, "Standard · 5 min");
-        var fast = new FlatButton(ButtonKind.Chip, "Fast · 1 min");
+        var standard = new FlatButton(ButtonKind.Chip, "5 min");
+        var fast = new FlatButton(ButtonKind.Chip, "1 min");
         var pacing = Detail("Checks one search at a time. Busy leagues and rate limits may delay updates.");
         void ShowMode()
         {
@@ -119,11 +119,17 @@ internal sealed class HomePage : Panel
         void UpdateSound()
         {
             sound.Selected = data.WatchSound;
-            sound.AccessibleName = sound.Text = data.WatchSound ? "♪ On" : "Off";
+            sound.AccessibleName = sound.Text = data.WatchSound ? "Sound on" : "Sound off";
         }
         sound.Click += (_, _) => { data.WatchSound = !data.WatchSound; UpdateSound(); Save(); };
         UpdateSound();
-        watchCard = Section("Watchlist", add, Pair(Detail("Auto-refresh"), Ui.Row(standard, fast)), Pair(Detail("Price alert sound"), sound), pacing, message, rows);
+        var interval = Detail("Auto-refresh");
+        interval.Anchor = AnchorStyles.Left;
+        interval.Margin = new Padding(0, 0, this.Px(8), 0);
+        sound.Margin = Padding.Empty;
+        var preferences = Pair(Ui.Row(interval, standard, fast), sound);
+        preferences.Margin = new Padding(0, 0, 0, this.Px(6));
+        watchCard = Section("Watchlist", add, preferences, pacing, message, rows);
         message.Visible = false;
         message.TextChanged += (_, _) => message.Visible = message.Text.Length > 0;
         areaCard = Section("Time by map", mapTime, maps, Pair(areaTotal, otherTotal));
@@ -372,6 +378,27 @@ internal sealed class HomePage : Panel
         button.AccessibleName = label == null ? "Sellers" : "Sellers: " + label;
     }
 
+    private TableLayoutPanel WatchActions(int height, int top, params FlatButton[] buttons)
+    {
+        var bar = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, Height = this.Px(height), ColumnCount = buttons.Length,
+            RowCount = 1, Margin = new Padding(0, this.Px(top), 0, 0)
+        };
+        bar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        int gap = this.Px(4);
+        for (int i = 0; i < buttons.Length; i++)
+        {
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / buttons.Length));
+            var button = buttons[i];
+            button.AutoSize = false;
+            button.Dock = DockStyle.Fill;
+            button.Margin = new Padding(i == 0 ? 0 : gap, 0, i == buttons.Length - 1 ? 0 : gap, 0);
+            bar.Controls.Add(button, i, 0);
+        }
+        return bar;
+    }
+
     private void RenderList()
     {
         add.Enabled = league != null && !pending;
@@ -383,10 +410,13 @@ internal sealed class HomePage : Panel
             "Paste a full trade search with + Add item or choose Watch item after a desktop price check."));
         foreach (var item in items)
         {
-            var picture = new PictureBox { Width = this.Px(36), Height = this.Px(40), SizeMode = PictureBoxSizeMode.Zoom, Tag = item.Icon };
+            var picture = new PictureBox { Width = this.Px(42), Height = this.Px(48), Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, this.Px(10), 0), SizeMode = PictureBoxSizeMode.Zoom, Tag = item.Icon };
             pictures.Add(picture);
-            var name = Ui.Label(item.Name + " ↗", WindowTheme.Sans(10, FontStyle.Bold), WindowTheme.Foreground);
-            name.MaximumSize = new Size(this.Px(160), 0);
+            var name = Ui.Label(item.Name, WindowTheme.Sans(11, FontStyle.Bold), WindowTheme.Foreground);
+            name.AutoSize = false;
+            name.AutoEllipsis = true;
+            name.Dock = DockStyle.Top;
+            name.Height = this.Px(22);
             name.Cursor = Cursors.Hand;
             void OpenSearch(bool liveSearch)
             {
@@ -402,38 +432,62 @@ internal sealed class HomePage : Panel
                 var seller = details.Add(Ui.Label(item.Seller, WindowTheme.Sans(9), WindowTheme.Secondary));
                 seller.AutoSize = false;
                 seller.AutoEllipsis = true;
-                seller.Size = new Size(this.Px(140), this.Px(18));
+                seller.Dock = DockStyle.Top;
+                seller.Height = this.Px(18);
             }
-            var age = details.Add(Detail(Age(item)));
+            var age = Detail(Age(item));
             age.Tag = item;
             ages.Add(age);
             var price = Ui.Label(item.Price == null ? "—" : $"{item.Price} {item.Currency}", WindowTheme.Sans(11, FontStyle.Bold),
                 item.Hit ? WindowTheme.UpText : Color.FromArgb(242, 207, 149));
             var quote = Ui.Stack();
-            quote.Add(price);
-            quote.Add(Detail(item.Price == null ? "No listings" : "Lowest listed"));
+            quote.Add(price).Anchor = AnchorStyles.Right;
+            var target = item.Target == null ? (item.Price == null ? "No listings" : "Lowest listed")
+                : $"{(item.Hit ? "✓ Target met" : "Target")} {item.Target} {item.TargetCurrency}";
+            quote.Add(Ui.Label(target, WindowTheme.Sans(9), item.Hit ? WindowTheme.UpText : WindowTheme.Secondary))
+                .Anchor = AnchorStyles.Right;
+
+            var summary = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, Margin = Padding.Empty };
+            summary.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            summary.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            summary.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            summary.Controls.Add(picture, 0, 0);
+            summary.Controls.Add(details, 1, 0);
+            summary.Controls.Add(quote, 2, 0);
             var line = Ui.Stack();
-            line.Margin = new Padding(0, 12, 0, 4);
-            line.Add(Pair(Ui.Row(picture, details), quote));
-            if (item.Target != null) line.Add(Detail($"{(item.Hit ? "✓ Met" : "Target")} {item.Target} {item.TargetCurrency}"));
-            var refresh = new FlatButton(ButtonKind.Chip, "Refresh") { Enabled = !pending };
+            line.Dock = DockStyle.Top;
+            line.Add(summary);
+            line.Add(age).Margin = new Padding(this.Px(52), 0, 0, 0);
+            var refresh = new FlatButton(ButtonKind.Secondary, "Refresh") { Enabled = !pending };
             refresh.Click += async (_, _) => await RefreshItem(item, false);
-            var edit = new FlatButton(ButtonKind.Chip, "Edit") { Enabled = !pending };
+            var edit = new FlatButton(ButtonKind.Secondary, "Edit") { Enabled = !pending };
             edit.Click += (_, _) => Edit(item);
-            var sellers = new FlatButton(ButtonKind.Chip);
+            var sellers = new FlatButton(ButtonKind.Secondary);
             AddSellers(sellers, status => RefreshItem(item, false, status));
             SelectSeller(sellers, item);
-            var live = new FlatButton(ButtonKind.Chip, "Live Search ↗");
+            var live = new FlatButton(ButtonKind.Secondary, "Live Search ↗");
             live.Click += (_, _) => OpenSearch(true);
-            var trade = new FlatButton(ButtonKind.Accent, "⌂ Open Trade ↗");
+            var trade = new FlatButton(ButtonKind.Primary, "Open Trade ↗");
             trade.Click += (_, _) => OpenSearch(false);
-            line.Add(Pair(trade, live));
-            line.Add(Pair(sellers, Ui.Row(refresh, edit)));
-            rows.Add(line);
+            var tips = new ToolTip();
+            tips.SetToolTip(trade, "Choose Travel to Hideout on an Instant Buyout listing on the trade site.");
+            tips.SetToolTip(live, "Activate Live Search on the trade site and keep the tab open for alerts.");
+            tips.SetToolTip(name, item.Name);
+            line.Disposed += (_, _) => tips.Dispose();
+            line.Add(WatchActions(36, 12, trade, live));
+            line.Add(WatchActions(30, 8, sellers, refresh, edit));
+            var card = new Card
+            {
+                Dock = DockStyle.Top, AutoSize = true, BackColor = WindowTheme.Rail,
+                Edge = item.Hit ? WindowTheme.UpText : WindowTheme.Border, RimLight = false,
+                Padding = new Padding(this.Px(12)), Margin = new Padding(0, this.Px(6), 0, this.Px(6))
+            };
+            card.Controls.Add(line);
+            rows.Add(card);
         }
         if (items.Any(i => i.Target > 0))
         {
-            var settings = new FlatButton(ButtonKind.Chip, "Notification settings ↗");
+            var settings = new FlatButton(ButtonKind.Ghost, "Notification settings ↗");
             settings.Click += (_, _) =>
             {
                 try { Process.Start(new ProcessStartInfo("ms-settings:notifications") { UseShellExecute = true }); }
@@ -444,11 +498,11 @@ internal sealed class HomePage : Panel
                 rows.Add(Detail("Windows notifications are off. Enable them for price alerts."));
                 var dismiss = new FlatButton(ButtonKind.Chip, "Hide reminder");
                 dismiss.Click += (_, _) => { data.HideAlertReminder = true; Save(); RenderList(); };
-                rows.Add(Ui.Row(settings, dismiss));
+                rows.Add(settings);
+                rows.Add(dismiss);
             }
             else rows.Add(settings);
         }
-        if (items.Count > 0) rows.Add(Detail("Confirm Travel to Hideout on an Instant Buyout listing on the trade site. For live alerts, activate Live Search and keep the tab open."));
         FitLabels(watchCard);
         rows.ResumeLayout();
         ImagesChanged();

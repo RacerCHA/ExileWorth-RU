@@ -148,6 +148,11 @@ export class StatIndex {
     if (poe2 && /^#% increased Gold found in (?:Map|this Area)$/i.test(key)) {
       plain.push(key + ' (Gold Piles)');
     }
+    // Rolled tablet counts can correspond to a presence-only trade stat.
+    // Keep numeric templates first so a supported minimum takes precedence.
+    if (poe2 && /^(?:Map|Area) contains # additional Rare Chests?$/i.test(key)) {
+      plain.push(key.replace(/# additional Rare Chests?$/i, 'an additional Rare Chest'));
+    }
     const tribute =
       poe2 &&
       /^(?:Rerolling|Deferring) Favours at Ritual Altars in (?:Map|Area) costs #% reduced Tribute$/i.test(

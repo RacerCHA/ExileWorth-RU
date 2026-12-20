@@ -250,6 +250,16 @@ it('keeps all four tablet rolls and converts reduced Tribute to a signed maximum
         label: 'Explicit',
         entries: [
           {
+            id: 'explicit.stat_231864447',
+            text: 'Map contains an additional Rare Chest',
+            type: 'explicit',
+          },
+          {
+            id: 'explicit.stat_4255069232',
+            text: '#% increased Rarity of Items dropped by Map Bosses',
+            type: 'explicit',
+          },
+          {
             id: 'explicit.stat_1276056105',
             text: '#% increased Gold found in Map (Gold Piles)',
             type: 'explicit',
@@ -296,6 +306,14 @@ it('keeps all four tablet rolls and converts reduced Tribute to a signed maximum
   );
   for (const [name, base, ...mods] of [
     [
+      'Voidtouched Secrets',
+      'Overseer Tablet',
+      '35% increased Rarity of Items dropped by Map Bosses',
+      'Map contains 2 additional Rare Chests',
+      '34% increased Gold found in Map',
+      '38% increased Quantity of Waystones found in Map',
+    ],
+    [
       'Cyclopean Instigation',
       'Overseer Tablet',
       '35% increased Gold found in Map',
@@ -332,10 +350,43 @@ it('keeps all four tablet rolls and converts reduced Tribute to a signed maximum
       rows.map((r) => ({ ...r, selected: true, min: r.value === 22 ? 20 : r.value })),
       { game: 'poe2' },
     );
+    expect(query.query.stats[0]?.filters).toHaveLength(4);
+    if (name === 'Voidtouched Secrets') {
+      expect(query.query.stats[0]?.filters).toContainEqual({
+        id: 'explicit.stat_231864447',
+      });
+      continue;
+    }
     expect(query.query.stats[0]?.filters).toContainEqual(
       base === 'Ritual Tablet'
         ? { id: 'explicit.stat_2282052746', value: { max: -20 } }
         : { id: 'explicit.stat_1276056105', value: { min: 35 } },
     );
   }
+});
+
+it('prefers a numeric Rare Chest filter when the catalogue supports one', () => {
+  const stats = new StatIndex(
+    [
+      {
+        label: 'Explicit',
+        entries: [
+          {
+            id: 'presence',
+            text: 'Map contains an additional Rare Chest',
+            type: 'explicit',
+          },
+          {
+            id: 'count',
+            text: 'Map contains # additional Rare Chests',
+            type: 'explicit',
+          },
+        ],
+      },
+    ],
+    { game: 'poe2' },
+  );
+  expect(
+    stats.match({ type: 'explicit', text: 'Map contains 2 additional Rare Chests' }),
+  ).toMatchObject({ id: 'count', values: [2] });
 });

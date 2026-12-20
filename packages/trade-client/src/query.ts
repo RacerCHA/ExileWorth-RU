@@ -579,6 +579,10 @@ export function buildFilters(
       attackSpeed,
       label: modifier.text,
       value: match.values[0] ?? null,
+      ...(match.values.length === 0 &&
+      /^(?:Map|Area) contains \d+ additional /i.test(modifier.text)
+        ? { tooltip: 'Trade checks for this modifier without a minimum count.' }
+        : {}),
       ...(unique && modifier.range
         ? { tooltip: 'Roll range ' + modifier.range.min + '–' + modifier.range.max }
         : {}),
