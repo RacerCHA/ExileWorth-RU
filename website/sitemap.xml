@@ -32,4 +32,9 @@
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/trades-1600.webp</image:loc></image:image>
   </url>
   <url><loc>https://wild-butterfly.github.io/ExileWorth/privacy/</loc></url>
+  <url>
+    <loc>https://wild-butterfly.github.io/ExileWorth/guides/poe2-expedition-price-checker/</loc>
+    <lastmod>2026-12-20</lastmod>
+    <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-runeshape-price-check-windows.webp</image:loc></image:image>
+  </url>
 </urlset>

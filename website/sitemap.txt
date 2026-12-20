@@ -6,5 +6,6 @@ https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/
 https://wild-butterfly.github.io/ExileWorth/guides/windows/
 https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/
 https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/
+https://wild-butterfly.github.io/ExileWorth/guides/poe2-expedition-price-checker/
 https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/
 https://wild-butterfly.github.io/ExileWorth/privacy/
