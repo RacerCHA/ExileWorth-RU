@@ -3,6 +3,7 @@ import { parseItemText } from '@vaaluation/item-parser';
 import {
   buildQuery,
   StatIndex,
+  relaxWeakest,
   TradeClient,
   type TradeQuery,
 } from '@vaaluation/trade-client';
@@ -345,11 +346,22 @@ it('keeps all four tablet rolls and converts reduced Tribute to a signed maximum
     if (!parsed.ok) throw new Error(parsed.message);
     const rows = windowsFilters(parsed.item, stats).filter((r) => r.kind === 'stat');
     expect(rows.map((r) => r.label).sort()).toEqual(mods.sort());
-    const query = buildQuery(
-      parsed.item,
-      rows.map((r) => ({ ...r, selected: true, min: r.value === 22 ? 20 : r.value })),
-      { game: 'poe2' },
-    );
+    expect(rows.every((row) => row.selected)).toBe(true);
+    expect(relaxWeakest(rows)).toBeNull();
+    const query = buildQuery(parsed.item, rows, { game: 'poe2' });
+    const editedRows = rows.map((row, index) => ({
+      ...row,
+      selected: index !== 0,
+      min: row.value === 22 ? 20 : row.min,
+    }));
+    if (base === 'Ritual Tablet') {
+      expect(
+        buildQuery(parsed.item, editedRows, { game: 'poe2' }).query.stats[0]?.filters,
+      ).toContainEqual({ id: 'explicit.stat_2282052746', value: { max: -20 } });
+    }
+    expect(
+      buildQuery(parsed.item, editedRows, { game: 'poe2' }).query.stats[0]?.filters,
+    ).toHaveLength(3);
     expect(query.query.stats[0]?.filters).toHaveLength(4);
     if (name === 'Voidtouched Secrets') {
       expect(query.query.stats[0]?.filters).toContainEqual({
@@ -359,10 +371,48 @@ it('keeps all four tablet rolls and converts reduced Tribute to a signed maximum
     }
     expect(query.query.stats[0]?.filters).toContainEqual(
       base === 'Ritual Tablet'
-        ? { id: 'explicit.stat_2282052746', value: { max: -20 } }
+        ? { id: 'explicit.stat_2282052746', value: { max: -22 } }
         : { id: 'explicit.stat_1276056105', value: { min: 35 } },
     );
   }
+});
+
+it('preselects a magic Precursor Tablet roll without changing ordinary gear', () => {
+  const stats = new StatIndex(
+    [
+      {
+        label: 'Explicit',
+        entries: [
+          {
+            id: 'explicit.stat_1468737867',
+            text: 'Map contains an additional Shrine',
+            type: 'explicit',
+          },
+        ],
+      },
+    ],
+    { game: 'poe2' },
+  );
+  const parsed = parseItemText(
+    [
+      'Item Class: Precursor Tablets',
+      'Rarity: Magic',
+      'Overseer Tablet of Worship',
+      '--------',
+      'Item Level: 76',
+      '--------',
+      'Map contains an additional Shrine',
+    ].join('\n'),
+  );
+  if (!parsed.ok || parsed.item.kind !== 'equipment')
+    throw new Error('Expected a tablet');
+  const item = parsed.item;
+  const selected = (itemClass: string) =>
+    windowsFilters({ ...item, itemClass }, stats).find((row) => row.kind === 'stat')
+      ?.selected;
+  expect(selected(item.itemClass)).toBe(true);
+  expect(selected('Tablet')).toBe(true);
+  expect(selected('Rings')).toBe(false);
 });
 
 it('prefers a numeric Rare Chest filter when the catalogue supports one', () => {

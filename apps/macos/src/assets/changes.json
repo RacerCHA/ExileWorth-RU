@@ -14,7 +14,7 @@
   "changes": [
     "Choose Open Trade on a watched item to see matching listings. For Instant Buyout, select Travel to Hideout on the trade site.",
     "Price alerts now show the seller and asking price. Turn on sound in the Watchlist to hear when a listing meets your target.",
-    "PoE 2 tablet searches now recognize increased Gold, reduced Tribute for Ritual rerolls and additional Rare Chests. The overlay shows the chest count, but trade can only check whether the modifier is present.",
+    "Magic and rare PoE 2 tablets start with all recognized modifiers checked, including Gold, Ritual reroll costs and additional Rare Chests. Untick a modifier to see more listings. The overlay shows the chest count, but trade can only check whether the modifier is present.",
     "Total Elemental Resistance now shows the Fire, Cold and Lightning breakdown below the total. Select Chaos Resistance separately."
   ],
   "mac": "Improved item copying for Control + E price checks. Open Accessibility and Screen Recording settings directly from the sidebar.",

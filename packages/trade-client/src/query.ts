@@ -511,6 +511,13 @@ export function buildFilters(
     (catalogueItem || normalItem) && /^Viscera$/i.test(item.itemClass);
   const preselectAllowed =
     !catalogueItem && (item.rarity === 'rare' || item.rarity === 'magic');
+  // Like maps, tablets are priced by the combination of rolls. Keep those
+  // filters intact until the player chooses to broaden the search.
+  const tablet =
+    game === 'poe2' &&
+    item.kind === 'equipment' &&
+    preselectAllowed &&
+    knownTradeCategory(game, item.itemClass, item.baseType) === 'map.tablet';
   const local = usesLocalStats(item);
   const staff =
     game === 'poe2' &&
@@ -628,6 +635,7 @@ export function buildFilters(
         catalogueItem ||
         normalItem ||
         isMap ||
+        tablet ||
         (unique &&
           !item.modifiers.some((mod) => mod.range) &&
           candidate.value !== null) ||
@@ -647,6 +655,7 @@ export function buildFilters(
         ...(candidate.exact ? { exact: true } : {}),
         ...(candidate.attackSpeed ||
         isMap ||
+        tablet ||
         unique ||
         cluster ||
         catalogueItem ||
