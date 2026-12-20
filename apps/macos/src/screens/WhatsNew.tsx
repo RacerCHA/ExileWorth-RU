@@ -70,7 +70,7 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
       <Text style={s.heading}>{notes.title}</Text>
       <Text style={s.body}>{notes.summary}</Text>
       <View style={s.history}>
-        <Text style={s.heading}>Price checks</Text>
+        <Text style={s.heading}>Highlights</Text>
         {notes.changes.map((change) => (
           <Text key={change} style={s.body}>
             • {change}
@@ -118,7 +118,7 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
         <Text style={s.body}>{notes.partial}</Text>
       </View>
       <View style={s.history}>
-        <Text style={s.kicker}>PREVIOUS UPDATE · POE 1 &amp; POE 2</Text>
+        <Text style={s.kicker}>WATCHLIST GUIDE · POE 1 &amp; POE 2</Text>
         <Text style={s.heading}>{notes.watchlist.title}</Text>
         <Text style={s.body}>{notes.watchlist.intro}</Text>
         {notes.watchlist.steps.map((step, i) => (

@@ -109,7 +109,7 @@ internal sealed class ReleaseNews : Panel
         content.Add(Ui.Section("Reading the results", null, Line(notes.Pricing), Line(notes.Partial)));
         var watch = notes.Watchlist;
         content.Add(Ui.Section(watch.Title, watch.Intro,
-            [Ui.Eyebrow("Previous update · PoE 1 & PoE 2"),
+            [Ui.Eyebrow("Watchlist guide · PoE 1 & PoE 2"),
              .. watch.Steps.Select((step, i) => Line($"{i+1}.  {step}")), Line(watch.Live)]));
         content.Add(Ui.Section("Windows settings", null, binding,
             Line("Pin on open with Ctrl + Alt + E (Alt + Shift + E if your check uses Ctrl + Alt + E). Show or hide with Ctrl + Shift + Space."),

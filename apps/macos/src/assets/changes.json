@@ -1,7 +1,7 @@
 {
-  "id": "price-check-speed-3",
-  "title": "Faster price checks and editable filters",
-  "summary": "Match the right rarity, adjust rolls and see the last asking price while a recent search refreshes.",
+  "id": "watchlist-trade-tablets-1",
+  "title": "Watchlist shortcuts and better tablet searches",
+  "summary": "Open saved searches from your Watchlist and see more PoE 2 tablet modifiers in price checks.",
   "caption": "In this example, Saqawal’s Rune of the Sky leads at 15.41 ex. Best Seen highlights the highest total among the rewards priced so far.",
   "steps": [
     "Select PoE 2 and your league. Open Runeshape Combinations in the English client. Hover over a reward, use your price check shortcut, then click the pin.",
@@ -12,26 +12,40 @@
   "display": "If Fullscreen hides the overlay or returns a blank scan, try Windowed Fullscreen or Windowed.",
   "partial": "A partial scan can miss a higher offer. Check names, levels and quantities. Uncover any hidden rows and scroll back to retry, or enter rewards under Currency → Runeshapes.",
   "changes": [
-    "Normal Heavy Belts now match other normal Heavy Belts. Open ⚙ Item filters to change rarity, identification, corruption, mirroring and other conditions. Choose Any to clear a condition.",
-    "Scroll inside the overlay to edit item level, quality, sockets and unique rolls. If level 82 has no matches, try 81 or untick Item level and search again.",
-    "In PoE 2, Runic Ward and Total Augment Sockets start unchecked. Tick either one to include its value in the search. Gem socket filters are unchanged.",
-    "Combine resistances replaces individual minimums with one editable total for fire, cold and lightning. Chaos is excluded. Tick the total to apply it.",
-    "In PoE 2, tick Total Attributes to match any mix of Strength, Dexterity and Intelligence. A roll of +5 to all Attributes contributes 15.",
-    "Check another item to move on from a slow search. While a search refreshes, a cached first ask shows the lowest previous listing and its age. Trade limits still apply."
+    "Choose Open Trade on a watched item to see matching listings. For Instant Buyout, select Travel to Hideout on the trade site.",
+    "Price alerts now show the seller and asking price. Turn on sound in the Watchlist to hear when a listing meets your target.",
+    "PoE 2 tablet searches now recognize increased Gold, reduced Tribute for Ritual rerolls and additional Rare Chests. The overlay shows the chest count, but trade can only check whether the modifier is present.",
+    "Total Elemental Resistance now shows the Fire, Cold and Lightning breakdown below the total. Select Chaos Resistance separately."
   ],
-  "mac": "Turn on Open at login in Settings to reopen the main window when you launch either game. The overlay shows the first ten offers while more load.",
-  "windows": "Turn on Start with Windows in Settings to open the main window when you launch either game. Prices appear in the listing currency when conversion rates are still loading.",
+  "mac": "Improved item copying for Control + E price checks. Open Accessibility and Screen Recording settings directly from the sidebar.",
+  "windows": "Each watched item now groups its price and target together, with larger Open Trade and Live Search buttons.",
   "watchlist": {
     "title": "Watchlist price alerts",
     "intro": "Track a trade search in PoE or PoE 2 and get a desktop alert when a listing meets your target.",
     "steps": [
       "Select your game and league. In Home → Watchlist, choose + Add item and paste the full trade search URL with filters. You can also choose Watch item after a desktop price check.",
-      "Choose Check price if prompted. Enter your maximum price in the currency shown and select Save. A target of 348 Divine Orbs includes listings at 348 or less in that currency.",
-      "Allow notifications and keep ExileWorth running. Choose Standard (5 minutes) or Fast (1 minute). Searches run one at a time, at least 30 seconds apart. Trade limits can delay checks."
+      "Choose Check price if prompted. Enter an optional maximum price in the currency shown, then choose Save to watchlist.",
+      "Allow notifications and keep ExileWorth running. Choose a 5-minute or 1-minute refresh interval. Trade limits can delay checks.",
+      "Select Open Trade to view matching listings on the trade site. For Instant Buyout, choose Travel to Hideout on the listing."
     ],
     "live": "For new listings between checks, open Live Search. Sign in on the trade site, set your maximum price there, activate the search and keep the tab open. Your Watchlist target stays in ExileWorth."
   },
   "previous": [
+    {
+      "version": "Windows 0.1.45 · Mac 0.1.31",
+      "title": "Faster price checks and editable filters",
+      "summary": "Match the right rarity, adjust rolls and see the last asking price while a recent search refreshes.",
+      "changes": [
+        "Normal Heavy Belts now match other normal Heavy Belts. Open ⚙ Item filters to change rarity, identification, corruption, mirroring and other conditions. Choose Any to clear a condition.",
+        "Scroll inside the overlay to edit item level, quality, sockets and unique rolls. If level 82 has no matches, try 81 or untick Item level and search again.",
+        "In PoE 2, Runic Ward and Total Augment Sockets start unchecked. Tick either one to include its value in the search. Gem socket filters are unchanged.",
+        "Combine resistances replaces individual minimums with one editable total for fire, cold and lightning. Chaos is excluded. Tick the total to apply it.",
+        "In PoE 2, tick Total Attributes to match any mix of Strength, Dexterity and Intelligence. A roll of +5 to all Attributes contributes 15.",
+        "Check another item to move on from a slow search. While a search refreshes, a cached first ask shows the lowest previous listing and its age. Trade limits still apply."
+      ],
+      "mac": "Turn on Open at login in Settings to reopen the main window when you launch either game. The overlay shows the first ten offers while more load.",
+      "windows": "Turn on Start with Windows in Settings to open the main window when you launch either game. Prices appear in the listing currency when conversion rates are still loading."
+    },
     {
       "version": "Windows 0.1.43 · Mac 0.1.29",
       "title": "Runeshape prices update as you scroll",
