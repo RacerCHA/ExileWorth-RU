@@ -37,7 +37,7 @@ describe('shared editable price filters', () => {
   });
 
   it.each(['poe1', 'poe2'] as const)(
-    'offers both independent minimums on Eagle Pendant in %s',
+    'keeps elemental and Chaos minimums independent in %s',
     (game) => {
       const stats = new StatIndex(
         [
@@ -82,30 +82,38 @@ describe('shared editable price filters', () => {
       }
       const item = pendant();
       const rows = buildPriceFilters(item, stats);
-      expect(rows.slice(0, 3).map((r) => [r.label, r.selected])).toEqual([
+      expect(rows.slice(0, 2).map((r) => [r.label, r.selected])).toEqual([
         ['Total Attributes: 15', false],
-        ['Total Resistances: 0%', false],
         ['Total Elemental Resistance: 0%', false],
       ]);
       const edited = rows.map((r, i) => ({
         ...r,
-        selected: i === 1 || i === 2,
-        min: i === 1 ? 65 : 45,
+        selected: i === 1,
+        min: 45,
       }));
       expect(
         buildQuery(item, applyMinimumPreset(edited, 10), { game }).query.stats[0]
           ?.filters,
-      ).toEqual([
-        { id: 'pseudo.pseudo_total_resistance', value: { min: 65 } },
-        { id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 45 } },
-      ]);
+      ).toEqual([{ id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 45 } }]);
       const rolled = pendant(
         '\n+10% to all Elemental Resistances\n+14% to Chaos Resistance',
       );
       const totals = buildPriceFilters(rolled, stats);
-      expect(totals.slice(0, 3).map((r) => r.value)).toEqual([15, 44, 30]);
-      expect(totals[1]?.combinedKeys).toHaveLength(2);
-      expect(totals[2]?.combinedKeys).toHaveLength(1);
+      expect(totals.some((r) => r.statId === 'pseudo.pseudo_total_resistance')).toBe(
+        false,
+      );
+      expect(totals[1]).toMatchObject({
+        value: 30,
+        tooltip: '10% fire + 10% cold + 10% lightning',
+      });
+      const selected = totals.map((r) => ({
+        ...r,
+        selected: r.statId === 'explicit.2' || r.key === 'combined:elemental-resistance',
+      }));
+      expect(buildQuery(rolled, selected, { game }).query.stats[0]?.filters).toEqual([
+        { id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 30 } },
+        { id: 'explicit.2', value: { min: 14 } },
+      ]);
     },
   );
 });

@@ -979,7 +979,7 @@ internal sealed class ModifierView : ScrollList
     {
         foreach (var (row, field) in inputs)
         {
-            int top = TopOf(row);
+            int top = TopOf(row) + (HeightOf(row) - RowHeight) / 2;
             field.Visible = top >= 0 && top + RowHeight <= Height;
             field.SetBounds(Width - this.Px(87), top + this.Px(2), this.Px(72), RowHeight - this.Px(4));
         }
@@ -1002,12 +1002,16 @@ internal sealed class ModifierView : ScrollList
     public int ItemCount => items.Count;
 
     protected override int Count => items.Count;
+    private static bool HasBreakdown(Modifier row) =>
+        row.Key == "combined:elemental-resistance" && row.Tooltip != null;
+    protected override int HeightOf(int index) =>
+        RowHeight + (HasBreakdown(items[index].Modifier) ? this.Px(14) : 0);
     protected override int RowHeight => this.Px(compact ? 24 : 30);
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        string? tooltip = HoverIndex >= 0 ? items[HoverIndex].Modifier.Tooltip : null;
+        string? tooltip = HoverIndex >= 0 && !HasBreakdown(items[HoverIndex].Modifier) ? items[HoverIndex].Modifier.Tooltip : null;
         if (modifierTip.GetToolTip(this) != tooltip) modifierTip.SetToolTip(this, tooltip);
     }
 
@@ -1048,6 +1052,16 @@ internal sealed class ModifierView : ScrollList
             ]);
         }
         else WindowTheme.FillRounded(g, box, this.Px(4), WindowTheme.Sunken, WindowTheme.BorderStrong);
+        if (HasBreakdown(modifier))
+        {
+            int left = box.Right + this.Px(10), right = chip.Right - this.Px(94);
+            WindowTheme.Text(g, modifier.Label, WindowTheme.Sans(compact ? 8.5f : 9f),
+                Rectangle.FromLTRB(left, chip.Top, right, chip.Top + RowHeight - this.Px(4)),
+                enabled ? WindowTheme.Body : WindowTheme.Muted);
+            WindowTheme.Text(g, modifier.Tooltip!, WindowTheme.Sans(8f),
+                Rectangle.FromLTRB(left, chip.Top + RowHeight - this.Px(5), right, chip.Bottom), WindowTheme.Secondary);
+            return;
+        }
         WindowTheme.Text(g, modifier.Key.StartsWith("property:") ? $"{modifier.Label}: {modifier.Value:0.##}" : modifier.Label, WindowTheme.Sans(compact ? 8.5f : 9f),
             Rectangle.FromLTRB(box.Right + this.Px(10), chip.Top, chip.Right - this.Px(modifier.Value is null ? 8 : 94), chip.Bottom),
             enabled ? WindowTheme.Body : WindowTheme.Muted);

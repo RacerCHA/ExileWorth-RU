@@ -109,7 +109,7 @@ function addAttributeTotal(
   });
 }
 
-/** Offer editable resistance totals even on identified gear with no resistance rolls. */
+/** Offer an editable elemental total even on identified gear with no resistance rolls. */
 export function buildPriceFilters(
   item: ParsedItem,
   stats: StatIndex,
@@ -123,12 +123,11 @@ export function buildPriceFilters(
   const category = knownTradeCategory(stats.game, item.itemClass, item.baseType);
   const gear =
     item.identified && /^(accessory|armour|weapon|jewel)\./.test(category ?? '');
-  const totals = { Fire: 0, Cold: 0, Lightning: 0, Chaos: 0 };
+  const totals = { Fire: 0, Cold: 0, Lightning: 0 };
   const elementalKeys: string[] = [];
-  const allKeys: string[] = [];
+
   for (const [index, modifier] of item.modifiers.entries()) {
-    if (!/(?:Fire|Cold|Lightning|Elemental|Chaos).*Resistanc/i.test(modifier.text))
-      continue;
+    if (!/(?:Fire|Cold|Lightning|Elemental).*Resistanc/i.test(modifier.text)) continue;
     const match = modifier.text.match(
       /^([+-]?\d+(?:\.\d+)?)% to (all Elemental|(?:Fire|Cold|Lightning|Chaos)(?: and (?:Fire|Cold|Lightning|Chaos))?) Resistances?$/i,
     );
@@ -138,59 +137,29 @@ export function buildPriceFilters(
     if (!source) return filters;
     const group = match[2]!.toLowerCase();
     for (const element of Object.keys(totals) as (keyof typeof totals)[]) {
-      if (
-        (group === 'all elemental' && element !== 'Chaos') ||
-        group.includes(element.toLowerCase())
-      )
+      if (group === 'all elemental' || group.includes(element.toLowerCase()))
         totals[element] += Number(match[1]);
     }
-    allKeys.push(source.key);
+
     if (!group.includes('chaos')) elementalKeys.push(source.key);
   }
-  if (!gear && !allKeys.length) return filters;
+  if (!gear && !elementalKeys.length) return filters;
   const elemental = totals.Fire + totals.Cold + totals.Lightning;
   const breakdown = `${totals.Fire}% fire + ${totals.Cold}% cold + ${totals.Lightning}% lightning`;
-  const rows: SelectableFilter[] = [];
-  function offer(
-    key: string,
-    name: string,
-    text: string,
-    value: number,
-    keys: string[],
-    tooltip: string,
-  ) {
-    const stat = stats.match({ text, type: 'explicit' });
-    if (!stat?.id.startsWith('pseudo.')) return;
-    rows.push({
-      key,
-      kind: 'stat',
-      statId: stat.id,
-      label: name + ': ' + value + '%',
-      value,
-      min: value,
-      max: null,
-      selected: false,
-      weight: 50,
-      combinedKeys: keys,
-      tooltip,
-    });
-  }
-  offer(
-    'combined:resistance',
-    'Total Resistances',
-    '+1% total Resistance',
-    elemental + totals.Chaos,
-    allKeys,
-    breakdown + ' + ' + totals.Chaos + '% chaos. Match any mix of all four resistances.',
-  );
-  offer(
-    'combined:elemental-resistance',
-    'Total Elemental Resistance',
-    '+1% total Elemental Resistance',
-    elemental,
-    elementalKeys,
-    breakdown + '. Match any mix of these three elements. Chaos is excluded.',
-  );
-  filters.splice(filters[0]?.key === 'combined:attributes' ? 1 : 0, 0, ...rows);
+  const stat = stats.match({ text: '+1% total Elemental Resistance', type: 'explicit' });
+  if (stat?.id !== 'pseudo.pseudo_total_elemental_resistance') return filters;
+  filters.splice(filters[0]?.key === 'combined:attributes' ? 1 : 0, 0, {
+    key: 'combined:elemental-resistance',
+    kind: 'stat',
+    statId: stat.id,
+    label: 'Total Elemental Resistance: ' + elemental + '%',
+    value: elemental,
+    min: elemental,
+    max: null,
+    selected: false,
+    weight: 50,
+    combinedKeys: elementalKeys,
+    tooltip: breakdown,
+  });
   return filters;
 }

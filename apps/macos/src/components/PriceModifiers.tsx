@@ -256,14 +256,23 @@ export function PriceModifiers({
                   },
                 ]}
               />
-              <Text
-                numberOfLines={1}
-                style={[styles.label, !filter.selected && styles.dim]}
-              >
-                {filter.kind === 'property' && filter.value !== null
-                  ? `${filter.label}: ${filter.value}`
-                  : filter.label}
-              </Text>
+              {filter.key === 'combined:elemental-resistance' ? (
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.total, !filter.selected && styles.dim]}>
+                    {filter.label}
+                  </Text>
+                  <Text style={styles.breakdown}>{filter.tooltip}</Text>
+                </View>
+              ) : (
+                <Text
+                  numberOfLines={1}
+                  style={[styles.label, !filter.selected && styles.dim]}
+                >
+                  {filter.kind === 'property' && filter.value !== null
+                    ? `${filter.label}: ${filter.value}`
+                    : filter.label}
+                </Text>
+              )}
             </Pressable>
             {filter.value !== null ? (
               <MinimumInput
@@ -273,7 +282,7 @@ export function PriceModifiers({
                 onChange={(min) => edit(filter, true, min)}
               />
             ) : null}
-            {filter.tooltip ? (
+            {filter.tooltip && filter.key !== 'combined:elemental-resistance' ? (
               <Text
                 style={styles.info}
                 accessibilityLabel={filter.tooltip}
@@ -358,6 +367,8 @@ const styles = StyleSheet.create({
     borderColor: borders.checkbox,
   },
   label: { flex: 1, fontFamily: fonts.sans, fontSize: 12, color: palette.primary },
+  total: { fontFamily: fonts.sans, fontSize: 12, color: palette.primary },
+  breakdown: { fontFamily: fonts.sans, fontSize: 11, color: palette.secondary },
   dim: { color: palette.muted },
   input: {
     width: 64,
