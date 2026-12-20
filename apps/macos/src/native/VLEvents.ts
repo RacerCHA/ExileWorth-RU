@@ -103,12 +103,17 @@ export function onShowTrades(handler: () => void): () => void {
 
 /** Fired when permission state may have changed (the app became active). */
 export function onPermissionsChanged(
-  handler: (status: { accessibility: string; inputMonitoring: string }) => void,
+  handler: (status: {
+    accessibility: string;
+    inputMonitoring: string;
+    screenRecording?: string;
+  }) => void,
 ): () => void {
   const subscription = emitter.addListener('vl:permissions', (payload: unknown) => {
     const status = payload as {
       accessibility?: unknown;
       inputMonitoring?: unknown;
+      screenRecording?: unknown;
     } | null;
     if (
       status !== null &&
@@ -118,6 +123,9 @@ export function onPermissionsChanged(
       handler({
         accessibility: status.accessibility,
         inputMonitoring: status.inputMonitoring,
+        ...(typeof status.screenRecording === 'string'
+          ? { screenRecording: status.screenRecording }
+          : {}),
       });
     }
   });

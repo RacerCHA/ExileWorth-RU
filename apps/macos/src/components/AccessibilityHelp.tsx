@@ -52,6 +52,30 @@ export function AccessibilityCard({
   );
 }
 
+export function ScreenRecordingCard({ status }: { status: PermissionState | undefined }) {
+  const granted = status === 'granted';
+  return (
+    <Pressable
+      testID="screen-recording-card"
+      accessibilityRole="button"
+      accessibilityLabel="Open Screen & System Audio Recording settings"
+      accessibilityHint="Screen access is optional for PoE 2 Runeshape scanning"
+      onPress={() => openSystemSettings('screenRecording')}
+      style={({ pressed }) => [
+        styles.card,
+        styles.screenCard,
+        granted && styles.ready,
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Text style={styles.link}>Screen Recording ↗</Text>
+      <Text style={[styles.body, granted && styles.green]}>
+        {granted ? '✓ Access granted' : 'Optional for Runeshape'}
+      </Text>
+    </Pressable>
+  );
+}
+
 export function AccessibilityRestart() {
   const [pending, setPending] = React.useState(false);
   const [failed, setFailed] = React.useState(false);
@@ -143,6 +167,12 @@ const styles = StyleSheet.create({
     borderColor: '#75403b',
     borderWidth: 1,
     borderRadius: 10,
+  },
+  screenCard: {
+    marginTop: 7,
+    paddingVertical: 8,
+    backgroundColor: glass.border,
+    borderColor: glass.border,
   },
   ready: { backgroundColor: '#14251e', borderColor: '#305442' },
   heading: { fontSize: 13, fontWeight: '600', color: '#ffb5a2' },

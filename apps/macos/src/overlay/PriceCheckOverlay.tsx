@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { openSystemSettings } from '../native/VLPermissions';
 import { parseItemText } from '@vaaluation/item-parser';
 import { gameLabel, itemStateSuffix } from '@vaaluation/shared-types';
 import type { Game, ListingStatus, ParsedItem } from '@vaaluation/shared-types';
@@ -225,6 +226,7 @@ export function PriceCheckOverlay({
   useEffect(() => {
     if (itemGame !== null && itemGame === game) setItemGame(null);
   }, [itemGame, game]);
+  const [showScreenLink, setShowScreenLink] = useState(false);
   const [parseError, setParseError] = useState<string | null>(null);
   const [filters, setFilters] = useState<SelectableFilter[]>([]);
   const [state, setState] = useState<SearchState>({ status: 'idle' });
@@ -254,6 +256,9 @@ export function PriceCheckOverlay({
       needsScreenAccess,
     }: ItemCopiedPayload) => {
       setRewards(lines ?? []);
+      setShowScreenLink(
+        !text && (!!needsScreenAccess || !!scanIssue?.includes('Screen Recording')),
+      );
       const parsed = parseItemText(text);
       setItemGame(copiedFrom);
       setSwitchedTo(switched ? copiedFrom : null);
@@ -655,11 +660,30 @@ export function PriceCheckOverlay({
                 <Text style={styles.itemMeta}>{estimate.panel.status}</Text>
               </View>
             ) : (
-              <Text style={styles.empty}>
-                {readingRewards
-                  ? (leagueError ?? 'Checking Runeshape offers…')
-                  : (parseError ?? 'Hover an item in Path of Exile and press Ctrl+E.')}
-              </Text>
+              <View>
+                <Text style={styles.empty}>
+                  {readingRewards
+                    ? (leagueError ?? 'Checking Runeshape offers…')
+                    : (parseError ?? 'Hover an item in Path of Exile and press Ctrl+E.')}
+                </Text>
+                {showScreenLink && !readingRewards && (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Open Screen & System Audio Recording settings"
+                    onPress={() => openSystemSettings('screenRecording')}
+                  >
+                    <Text
+                      style={{
+                        color: palette.primary,
+                        padding: spacing.md,
+                        textDecorationLine: 'underline',
+                      }}
+                    >
+                      Screen Recording settings ↗
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
             )
           ) : (
             <View style={styles.mods}>

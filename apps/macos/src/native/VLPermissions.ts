@@ -5,6 +5,7 @@ export type PermissionState = 'granted' | 'denied' | 'notRequired';
 export interface PermissionStatus {
   accessibility: PermissionState;
   inputMonitoring: PermissionState;
+  screenRecording?: PermissionState;
 }
 
 interface VLPermissionsNative {
@@ -13,7 +14,12 @@ interface VLPermissionsNative {
   requestAccessibility(): Promise<PermissionStatus>;
   resetAccessibility(): Promise<PermissionStatus>;
   openSystemSettings(
-    pane: 'accessibility' | 'inputMonitoring' | 'privacy' | 'notifications',
+    pane:
+      | 'accessibility'
+      | 'screenRecording'
+      | 'inputMonitoring'
+      | 'privacy'
+      | 'notifications',
   ): void;
 }
 
@@ -44,7 +50,8 @@ export function resetAccessibility(): Promise<PermissionStatus> {
 }
 
 export function openSystemSettings(
-  pane: 'accessibility' | 'inputMonitoring' | 'privacy' | 'notifications',
+  pane:
+    'accessibility' | 'screenRecording' | 'inputMonitoring' | 'privacy' | 'notifications',
 ): void {
   native.openSystemSettings(pane);
 }

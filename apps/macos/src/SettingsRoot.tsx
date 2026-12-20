@@ -22,7 +22,11 @@ import { usePermissions } from './hooks/usePermissions';
 import { useLoginItem } from './hooks/useLoginItem';
 import { useUpdates } from './hooks/useUpdates';
 import { UpdateBanner } from './components/UpdateBanner';
-import { AccessibilityCard, AccessibilityRestart } from './components/AccessibilityHelp';
+import {
+  AccessibilityCard,
+  AccessibilityRestart,
+  ScreenRecordingCard,
+} from './components/AccessibilityHelp';
 import { Mark } from './components/Mark';
 import { AboutScreen } from './screens/AboutScreen';
 import { LogsScreen } from './screens/LogsScreen';
@@ -158,6 +162,7 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
             }
           />
           {status?.accessibility === 'denied' && <AccessibilityRestart />}
+          <ScreenRecordingCard status={status?.screenRecording} />
         </View>
       </View>
 

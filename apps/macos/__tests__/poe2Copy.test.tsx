@@ -4,6 +4,8 @@ import { TradeClient, StatIndex, BaseTypeIndex } from '@vaaluation/trade-client'
 import type { Game, ListingStatus } from '@vaaluation/shared-types';
 import type { ItemCopiedPayload } from '../src/native/VLEvents';
 // jest.mock below is hoisted above these imports, so the overlay sees the mocks.
+import { openSystemSettings } from '../src/native/VLPermissions';
+jest.mock('../src/native/VLPermissions', () => ({ openSystemSettings: jest.fn() }));
 import { PriceCheckOverlay } from '../src/overlay/PriceCheckOverlay';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -311,9 +313,18 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     expect(screenText(tree)).toContain('tooltip');
     expect(screenText(tree)).toContain('Only Runeshape scans');
     act(() =>
+      tree.root
+        .findByProps({
+          accessibilityLabel: 'Open Screen & System Audio Recording settings',
+        })
+        .props.onPress(),
+    );
+    expect(openSystemSettings).toHaveBeenCalledWith('screenRecording');
+    act(() =>
       mockCopy.handler!({ text: ring, persistent: false, game: 'poe2', switched: false }),
     );
     await flush();
+    expect(screenText(tree)).not.toContain('Screen Recording settings');
     expect(screenText(tree)).not.toContain('No item was copied');
     expect(screenText(tree)).toContain('Vortex Loop');
   });

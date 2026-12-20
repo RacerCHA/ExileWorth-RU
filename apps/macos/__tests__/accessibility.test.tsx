@@ -1,7 +1,10 @@
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { OnboardingScreen } from '../src/screens/OnboardingScreen';
-import { AccessibilityCard } from '../src/components/AccessibilityHelp';
+import {
+  AccessibilityCard,
+  ScreenRecordingCard,
+} from '../src/components/AccessibilityHelp';
 import {
   openSystemSettings,
   restartApp,
@@ -65,6 +68,19 @@ it.each(['granted', 'denied', undefined] as const)(
     act(() => button.props.onPress());
     expect(openSystemSettings).toHaveBeenCalledWith('accessibility');
     expect(resetAccessibility).not.toHaveBeenCalled();
+    act(() => tree.unmount());
+  },
+);
+
+it.each(['granted', 'denied'] as const)(
+  'opens screen privacy settings with access %s',
+  (status) => {
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(<ScreenRecordingCard status={status} />);
+    });
+    act(() => tree.root.findByProps({ testID: 'screen-recording-card' }).props.onPress());
+    expect(openSystemSettings).toHaveBeenLastCalledWith('screenRecording');
     act(() => tree.unmount());
   },
 );

@@ -148,6 +148,26 @@ export function SettingsScreen() {
         {status !== null && status.accessibility !== 'granted' ? (
           <AccessibilityHelp />
         ) : null}
+        <Pressable
+          style={styles.row}
+          accessibilityRole="button"
+          accessibilityLabel="Open Screen & System Audio Recording settings"
+          onPress={() => openSystemSettings('screenRecording')}
+        >
+          <View style={styles.labelBlock}>
+            <Text style={styles.label}>Screen &amp; System Audio Recording ↗</Text>
+            <Text style={styles.hint}>
+              Only needed to read PoE 2 Runeshape rewards. A scan captures one image of
+              the game window without audio. Regular price checks work without this
+              permission.
+            </Text>
+          </View>
+          <Text
+            style={status?.screenRecording === 'granted' ? styles.granted : styles.label}
+          >
+            {status?.screenRecording === 'granted' ? 'Granted' : 'Open settings ↗'}
+          </Text>
+        </Pressable>
         <View style={styles.row}>
           <View style={styles.labelBlock}>
             <Text style={styles.label}>Input Monitoring</Text>

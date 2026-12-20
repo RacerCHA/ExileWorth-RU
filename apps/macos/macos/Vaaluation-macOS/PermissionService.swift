@@ -2,8 +2,7 @@ import AppKit
 import ApplicationServices
 import Foundation
 
-/// Reports macOS privacy-permission state. ExileWorth's design needs only
-/// Accessibility (to post the single item-copy keystroke, Milestone 4).
+/// Item copy needs Accessibility. Only optional Runeshape scans need screen access.
 /// Global hotkeys use Carbon and need no permission at all, so Input
 /// Monitoring is reported as "notRequired" — the UI explains rather than asks.
 enum PermissionService {
@@ -24,6 +23,7 @@ enum PermissionService {
   static func statusDictionary() -> [String: String] {
     [
       "accessibility": accessibilityStatus().rawValue,
+      "screenRecording": CGPreflightScreenCaptureAccess() ? "granted" : "denied",
       "inputMonitoring": inputMonitoringStatus().rawValue,
     ]
   }
@@ -71,6 +71,8 @@ enum PermissionService {
     switch pane {
     case "accessibility":
       urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+    case "screenRecording":
+      urlString = "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
     case "notifications":
       let id = Bundle.main.bundleIdentifier ?? ""
       urlString = "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=\(id)"
