@@ -1,0 +1,294 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <script defer src="../../analytics.js?v=2"></script>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PoE &amp; PoE 2 Item Price Alerts and Live Search | ExileWorth</title>
+    <meta
+      name="description"
+      content="Track a saved trade search on Windows or Mac. Set a Watchlist buy target, get desktop notifications and decide when to use Path of Exile Live Search."
+    />
+    <meta name="author" content="wild-butterfly" />
+    <meta
+      name="google-site-verification"
+      content="2EwRL0ML-hXd7nE0qeoocyJdXS6FfZHdXkP7_79-Cck"
+    />
+    <meta name="theme-color" content="#110d10" />
+    <meta name="robots" content="index, follow, max-image-preview:large" />
+    <link
+      rel="canonical"
+      href="https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/"
+    />
+    <link rel="icon" href="../../assets/app-icon.png" type="image/png" />
+    <link rel="stylesheet" href="../../styles.css" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="ExileWorth" />
+    <meta
+      property="og:title"
+      content="PoE &amp; PoE 2 Item Price Alerts and Live Search | ExileWorth"
+    />
+    <meta
+      property="og:description"
+      content="Track a saved trade search on Windows or Mac. Set a Watchlist buy target, get desktop notifications and decide when to use Path of Exile Live Search."
+    />
+    <meta
+      property="og:url"
+      content="https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/"
+    />
+    <meta
+      property="og:image"
+      content="https://wild-butterfly.github.io/ExileWorth/assets/poe-watchlist-price-alert.webp"
+    />
+    <meta property="og:image:width" content="1254" />
+    <meta property="og:image:height" content="1254" />
+    <meta
+      property="og:image:alt"
+      content="Example Watchlist notification for a Mageblood listing below the buy target"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="PoE &amp; PoE 2 Item Price Alerts and Live Search | ExileWorth"
+    />
+    <meta
+      name="twitter:description"
+      content="Track a saved trade search on Windows or Mac. Set a Watchlist buy target, get desktop notifications and decide when to use Path of Exile Live Search."
+    />
+    <meta
+      name="twitter:image"
+      content="https://wild-butterfly.github.io/ExileWorth/assets/poe-watchlist-price-alert.webp"
+    />
+
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "BreadcrumbList",
+            "itemListElement": [
+              {
+                "@type": "ListItem",
+                "position": 1,
+                "name": "Home",
+                "item": "https://wild-butterfly.github.io/ExileWorth/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 2,
+                "name": "Guides",
+                "item": "https://wild-butterfly.github.io/ExileWorth/guides/"
+              },
+              {
+                "@type": "ListItem",
+                "position": 3,
+                "name": "Item price alerts",
+                "item": "https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/"
+              }
+            ]
+          },
+          {
+            "@context": "https://schema.org",
+            "@type": "TechArticle",
+            "@id": "https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/#article",
+            "mainEntityOfPage": "https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/",
+            "headline": "How to set item price alerts in PoE 1 and PoE 2",
+            "description": "Track a saved trade search on Windows or Mac. Set a Watchlist buy target, get desktop notifications and decide when to use Path of Exile Live Search.",
+            "inLanguage": "en",
+            "image": "https://wild-butterfly.github.io/ExileWorth/assets/poe-watchlist-price-alert.webp",
+            "keywords": [
+              "PoE item price alert",
+              "PoE 2 trade alerts",
+              "Watchlist",
+              "Live Search",
+              "price drop notifications"
+            ],
+            "about": {
+              "@type": "SoftwareApplication",
+              "@id": "https://wild-butterfly.github.io/ExileWorth/#app",
+              "name": "ExileWorth",
+              "url": "https://wild-butterfly.github.io/ExileWorth/"
+            },
+            "author": {
+              "@type": "Person",
+              "name": "wild-butterfly",
+              "url": "https://github.com/wild-butterfly"
+            }
+          }
+        ]
+      }
+    </script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header">
+      <nav class="nav shell" aria-label="Main navigation">
+        <a class="brand" href="../../" aria-label="ExileWorth home">
+          <img src="../../assets/app-icon.png" alt="" width="42" height="42" />
+          <span>ExileWorth</span>
+        </a>
+        <button
+          class="menu-button"
+          type="button"
+          aria-expanded="false"
+          aria-controls="nav-links"
+        >
+          Menu
+        </button>
+        <div class="nav-links" id="nav-links">
+          <a href="../../#features">Features</a>
+          <a href="../../#how-it-works">How it works</a>
+          <a href="../../#install">Install</a>
+          <a href="../">Guides</a>
+          <a href="https://github.com/wild-butterfly/ExileWorth">GitHub</a>
+        </div>
+      </nav>
+    </header>
+
+    <main id="main" class="shell guide">
+      <nav class="breadcrumbs" aria-label="Breadcrumb">
+        <a href="../../">Home</a> / <a href="../">Guides</a> /
+        <span>Item price alerts</span>
+      </nav>
+      <article>
+        <header class="guide-heading">
+          <p class="eyebrow">ExileWorth guide · Watchlist</p>
+          <h1>How to set item price alerts in PoE 1 and PoE 2</h1>
+
+          <p class="lede">
+            Waiting for a cheaper item? ExileWorth can send a desktop notification when a
+            matching listing reaches your buy target. Save a search in the Watchlist on
+            Windows or Mac, then keep playing while the app checks your league.
+          </p>
+        </header>
+        <nav class="guide-toc" aria-label="On this page">
+          <strong>On this page</strong>
+          <ul>
+            <li><a href="#setup">Set a buy target</a></li>
+            <li><a href="#live-search">Watchlist or Live Search?</a></li>
+            <li><a href="#missing">Troubleshoot a missing alert</a></li>
+          </ul>
+        </nav>
+        <section id="setup">
+          <h2>How do I get notified when an item drops in price?</h2>
+          <ol>
+            <li>
+              Open <a href="../../#install">ExileWorth</a> and select the game and league
+              where you want to buy.
+            </li>
+            <li>
+              After a desktop price check, choose <strong>Watch item</strong>. If you
+              already have a search on the official trade site, use
+              <strong>Home → Watchlist → + Add item</strong> and paste the full search
+              URL, including its filters.
+            </li>
+            <li>
+              Check the currency next to the target. The first priced listing sets that
+              currency. Enter the most you would pay and save the search.
+            </li>
+            <li>
+              Keep ExileWorth running and your computer awake. Check
+              <strong>Auto-checked</strong> for the time of the last successful automatic
+              search.
+            </li>
+          </ol>
+          <h3>A Mageblood for 348 Divine Orbs or less</h3>
+          <p>
+            With a target of 348 Divine Orbs in PoE 1, a matching listing at 347 or 348
+            qualifies. One at 349 is above the limit. A listing priced in Chaos Orbs won’t
+            trigger that Divine Orb alert, even if the exchange rate makes it cheaper.
+          </p>
+          <figure class="guide-shot">
+            <a class="game-shot" href="../../assets/poe-watchlist-price-alert.webp"
+              ><img
+                src="../../assets/poe-watchlist-price-alert.webp"
+                alt="Example Mac notification for Mageblood at 347 Divine Orbs against a target of 348"
+                width="1254"
+                height="1254"
+                loading="lazy"
+            /></a>
+            <figcaption>
+              Illustrative Watchlist alert on Mac. The target is a maximum price for this
+              search.
+            </figcaption>
+          </figure>
+        </section>
+        <section id="live-search">
+          <h2>Should I use Watchlist or Live Search?</h2>
+          <p>
+            <strong>Watchlist</strong> works well when you want to check several saved
+            searches while playing. Standard checks every five minutes. Fast can check as
+            often as once a minute. ExileWorth checks one search at a time, at least 30
+            seconds apart. A long list or trade site limits can delay a check.
+          </p>
+          <p>
+            <strong>Live Search</strong> is useful for items that sell between checks.
+            Open it from the Watchlist, sign in on the official trade site, set the
+            maximum price there and activate the search. Keep the browser tab open. Your
+            ExileWorth target stays on your device.
+          </p>
+        </section>
+        <section id="missing">
+          <h2>Why didn’t I get a price alert?</h2>
+          <ul>
+            <li>
+              Open the saved search and check the league, currency and filters. A normal
+              Heavy Belt won’t match a search for a magic belt.
+            </li>
+            <li>
+              Check the last automatic check time. A listing can appear and sell between
+              checks.
+            </li>
+            <li>
+              Allow desktop notifications for ExileWorth and check whether Focus or Do Not
+              Disturb is active.
+            </li>
+          </ul>
+          <p>
+            Waiting for a buyer to message you about an item you listed? Enable the
+            <a href="../trade-overlay/#whisper">trade whisper overlay</a> to see incoming
+            requests. For item values, use the
+            <a href="../price-check/">in-game item price checker</a>.
+          </p>
+        </section>
+      </article>
+      <aside class="related-guides" aria-label="Related guides">
+        <h2>More guides</h2>
+        <ul>
+          <li><a href="../trade-overlay/">PoE and PoE 2 trade overlay setup</a></li>
+          <li><a href="../windows/">Install ExileWorth on Windows</a></li>
+          <li><a href="../install/">Install ExileWorth on Mac</a></li>
+          <li>
+            <a href="../price-check/">PoE price checker guide for Mac and Windows</a>
+          </li>
+          <li><a href="../mac-price-checker/">PoE price checkers for Mac compared</a></li>
+        </ul>
+      </aside>
+    </main>
+    <footer>
+      <div class="shell footer-inner">
+        <div>
+          <a class="brand" href="../../">
+            <img src="../../assets/app-icon.png" alt="" width="34" height="34" />
+            <span>ExileWorth</span>
+          </a>
+          <p>Path of Exile price checking for Mac and Windows.</p>
+        </div>
+        <div class="footer-links">
+          <a href="../../privacy/">Website privacy</a>
+          <button type="button" class="analytics-settings">Analytics choices</button>
+          <a href="../../#install">Download</a>
+          <a href="../">Guides</a>
+          <a href="https://github.com/wild-butterfly/ExileWorth/issues">Support</a>
+          <a href="https://github.com/wild-butterfly/ExileWorth">Source</a>
+        </div>
+      </div>
+      <p class="disclaimer shell">
+        ExileWorth is not affiliated with or endorsed by Grinding Gear Games. Path of
+        Exile is a trademark of Grinding Gear Games.
+      </p>
+    </footer>
+    <script src="../../script.js"></script>
+  </body>
+</html>

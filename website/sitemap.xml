@@ -2,7 +2,7 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://wild-butterfly.github.io/ExileWorth/</loc>
-    <lastmod>2026-12-19</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe-watchlist-price-alert.webp</image:loc></image:image>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-mac-1680.webp</image:loc></image:image>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/price-check-detail.webp</image:loc></image:image>
@@ -10,11 +10,11 @@
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/trades-1600.webp</image:loc></image:image>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-runeshape-price-check-windows.webp</image:loc></image:image>
   </url>
-  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/</loc><lastmod>2026-12-19</lastmod></url>
+  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/</loc><lastmod>2026-12-20</lastmod></url>
   <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/install/</loc><lastmod>2026-12-17</lastmod></url>
   <url>
     <loc>https://wild-butterfly.github.io/ExileWorth/guides/price-check/</loc>
-    <lastmod>2026-12-17</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/price-check-detail.webp</image:loc></image:image>
   </url>
   <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/</loc><lastmod>2026-12-14</lastmod></url>
@@ -24,11 +24,11 @@
     <lastmod>2026-12-14</lastmod>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-mac-1680.webp</image:loc></image:image>
   </url>
-  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/</loc><lastmod>2026-12-19</lastmod><image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/runeshapes.png</image:loc></image:image><image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-runeshape-price-check-windows.webp</image:loc></image:image>
+  <url><loc>https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/</loc><lastmod>2026-12-20</lastmod><image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/runeshapes.png</image:loc></image:image><image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-runeshape-price-check-windows.webp</image:loc></image:image>
   </url>
   <url>
     <loc>https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/</loc>
-    <lastmod>2026-12-14</lastmod>
+    <lastmod>2026-12-20</lastmod>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/trades-1600.webp</image:loc></image:image>
   </url>
   <url><loc>https://wild-butterfly.github.io/ExileWorth/privacy/</loc></url>
@@ -36,5 +36,10 @@
     <loc>https://wild-butterfly.github.io/ExileWorth/guides/poe2-expedition-price-checker/</loc>
     <lastmod>2026-12-20</lastmod>
     <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe2-runeshape-price-check-windows.webp</image:loc></image:image>
+  </url>
+  <url>
+    <loc>https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/</loc>
+    <lastmod>2026-12-20</lastmod>
+    <image:image><image:loc>https://wild-butterfly.github.io/ExileWorth/assets/poe-watchlist-price-alert.webp</image:loc></image:image>
   </url>
 </urlset>

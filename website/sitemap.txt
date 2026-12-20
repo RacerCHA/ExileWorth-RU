@@ -2,6 +2,7 @@ https://wild-butterfly.github.io/ExileWorth/
 https://wild-butterfly.github.io/ExileWorth/guides/
 https://wild-butterfly.github.io/ExileWorth/guides/install/
 https://wild-butterfly.github.io/ExileWorth/guides/price-check/
+https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/
 https://wild-butterfly.github.io/ExileWorth/guides/troubleshooting/
 https://wild-butterfly.github.io/ExileWorth/guides/windows/
 https://wild-butterfly.github.io/ExileWorth/guides/mac-price-checker/

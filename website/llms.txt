@@ -10,12 +10,24 @@
 
 Runes, Expedition Sagas and currency use 24-hour Currency Exchange estimates. Skill and support gems use trade listings. Check the detected level for skill gems such as Explosive Transmutation.
 
-## How does the inventory price checker estimate item value?
+## How can I set an item price alert for PoE or PoE 2?
 
-ExileWorth checks one hovered item at a time. It compares asking prices in the selected league. Rare gear uses the equipment category and selected stats. Unique items use the name and selected rolls. Maps and waystones use tier filters. Currency, essences and other supported commodities use Bulk Item Exchange. The trade overlay also supports replies to buyers.
+[ExileWorth Watchlist](https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/) checks saved trade searches on Mac and Windows. Paste a trade URL or select Watch item after a desktop price check. A matching listing at or below the target in the saved currency can trigger a desktop notification. Fast checks as often as once a minute and Standard every five minutes, subject to trade limits. Live Search opens the official trade site in a browser and requires separate activation.
+
+## How do I get trade whisper notifications in game?
+
+The [PoE 1 and PoE 2 trade overlay](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/) reads new buyer whispers from the local game log when enabled. Invite the buyer, send a saved reply or request a trade with one click per command. Instant Buyout can complete without a whisper.
+
+## How does the in-game item price checker estimate item value?
+
+ExileWorth checks one hovered item at a time. It compares asking prices in the selected league. Normal and magic Heavy Belts use separate rarity filters. For an unidentified Heart of the Well Diamond, check Identified is set to No. Rare gear uses the equipment category and selected stats. Unique items use the name and selected rolls. Maps and waystones use tier filters. Currency, essences and other supported commodities use Bulk Item Exchange. The trade overlay also supports replies to buyers.
 
 - [How to price check rare and unique gear](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#item-value)
 - [PoE 2 staff, amulet and waystone examples](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#examples)
+
+## Can I track PoE currency prices over time?
+
+[Currency Exchange history](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#currency-history) shows completed trades for the selected league. Choose a pricing currency and compare 24-hour volume with 24-hour, 7-day or 30-day charts. Equipment price checks show current asking prices.
 
 ## Does ExileWorth support Path of Exile 2?
 

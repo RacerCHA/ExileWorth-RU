@@ -55,13 +55,13 @@ For identified uniques, ExileWorth selects numeric rolls, prioritizing up to thr
 
 ## Features
 
-| Tool                                                                                                                   | In the game                                                                                        |
-| ---------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
-| [Price Check](https://wild-butterfly.github.io/ExileWorth/guides/price-check/)                                         | Compare listings by rarity, rolls, price currency and seller type. Each game remembers its league. |
-| [Expedition Runeshape Combinations](https://wild-butterfly.github.io/ExileWorth/guides/poe2-expedition-price-checker/) | Pin the panel and scroll through rewards to find the most valuable stack.                          |
-| [Watchlist](https://wild-butterfly.github.io/ExileWorth/#watchlist)                                                    | Set a price target or open a live search on the trade site.                                        |
-| [Trades](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/)                                            | Invite a buyer, trade and send a saved reply from the overlay.                                     |
-| [Currency](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#currency-history)                           | Review completed trades, 24-hour volume and price history over 24 hours, 7 days or 30 days.        |
+| Tool                                                                                                                   | In the game                                                                                                  |
+| ---------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| [In-game item price checker](https://wild-butterfly.github.io/ExileWorth/guides/price-check/)                          | Compare rare gear, normal bases and unique rolls. Filter by identification, corruption, quality and sockets. |
+| [Expedition Runeshape Combinations](https://wild-butterfly.github.io/ExileWorth/guides/poe2-expedition-price-checker/) | Pin the panel and scroll through rewards to find the most valuable stack.                                    |
+| [Item price alerts](https://wild-butterfly.github.io/ExileWorth/guides/item-price-alerts/)                             | Save a Watchlist search for desktop alerts at your target price or open Live Search on the trade site.       |
+| [Trade overlay](https://wild-butterfly.github.io/ExileWorth/guides/trade-overlay/)                                     | See buyer whispers in game, invite a player, request a trade or send a quick reply.                          |
+| [Currency Exchange history](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#currency-history)          | Review completed trades, 24-hour volume and price history over 24 hours, 7 days or 30 days.                  |
 
 <details>
 <summary><strong>Screenshots and examples</strong></summary>
