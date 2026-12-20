@@ -2,11 +2,55 @@ import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { colors, glass, radii, spacing, typography } from '@vaaluation/ui';
 import {
+  type PermissionState,
   openSystemSettings,
   requestAccessibility,
   resetAccessibility,
   restartApp,
 } from '../native/VLPermissions';
+
+export function AccessibilityCard({
+  status,
+  shortcut,
+}: {
+  status?: PermissionState | undefined;
+  shortcut: string | null;
+}) {
+  const granted = status === 'granted';
+  const denied = status === 'denied';
+  const title = granted
+    ? 'Accessibility on'
+    : denied
+      ? 'Access needed'
+      : 'Checking access…';
+  return (
+    <Pressable
+      testID="accessibility-card"
+      accessibilityRole="button"
+      accessibilityLabel={title + '. Open Accessibility settings'}
+      accessibilityHint="Opens the macOS privacy permission for controlling apps"
+      onPress={() => openSystemSettings('accessibility')}
+      style={({ pressed }) => [
+        styles.card,
+        granted && styles.ready,
+        pressed && { opacity: 0.7 },
+      ]}
+    >
+      <Text style={[styles.heading, granted && styles.green]}>
+        {granted ? '✓ ' : ''}
+        {title}
+      </Text>
+      <Text style={styles.body}>
+        {denied
+          ? 'Allow ExileWorth to copy items.'
+          : shortcut
+            ? shortcut + ' on hover'
+            : 'Price shortcut disabled'}
+      </Text>
+      <Text style={styles.link}>Accessibility settings ↗</Text>
+    </Pressable>
+  );
+}
 
 export function AccessibilityRestart() {
   const [pending, setPending] = React.useState(false);
@@ -50,7 +94,8 @@ export function AccessibilityHelp() {
     <View style={styles.box} testID="accessibility-help">
       <Text style={styles.body}>
         Click Allow Access, then switch on ExileWorth in System Settings → Privacy &amp;
-        Security → Accessibility.
+        Security → Device Control and Data Access (called Accessibility on earlier
+        versions).
       </Text>
       <View style={styles.row}>
         <Pressable
@@ -91,6 +136,18 @@ export function AccessibilityHelp() {
 }
 
 const styles = StyleSheet.create({
+  card: {
+    padding: 12,
+    gap: 4,
+    backgroundColor: '#2b191b',
+    borderColor: '#75403b',
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  ready: { backgroundColor: '#14251e', borderColor: '#305442' },
+  heading: { fontSize: 13, fontWeight: '600', color: '#ffb5a2' },
+  green: { color: '#99e3b5' },
+  link: { fontSize: 12, fontWeight: '500', color: colors.textPrimary, marginTop: 3 },
   box: { gap: spacing.sm, marginTop: spacing.sm },
   body: { fontSize: typography.sizeCaption, lineHeight: 16, color: colors.textSecondary },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginTop: spacing.xs },

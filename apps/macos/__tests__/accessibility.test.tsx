@@ -1,7 +1,12 @@
 import React from 'react';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { OnboardingScreen } from '../src/screens/OnboardingScreen';
-import { restartApp, resetAccessibility } from '../src/native/VLPermissions';
+import { AccessibilityCard } from '../src/components/AccessibilityHelp';
+import {
+  openSystemSettings,
+  restartApp,
+  resetAccessibility,
+} from '../src/native/VLPermissions';
 
 let mockChange: (status: { accessibility: string; inputMonitoring: string }) => void;
 jest.mock('../src/native/VLEvents', () => ({
@@ -15,6 +20,7 @@ jest.mock('../src/native/VLPermissions', () => ({
     accessibility: 'denied',
     inputMonitoring: 'notRequired',
   }),
+  openSystemSettings: jest.fn(),
   restartApp: jest.fn(),
   resetAccessibility: jest.fn(),
 }));
@@ -45,3 +51,20 @@ it('offers restart without resetting permission and clears help on a grant', asy
   expect(JSON.stringify(tree.toJSON())).toContain('Granted');
   act(() => tree.unmount());
 });
+
+it.each(['granted', 'denied', undefined] as const)(
+  'opens Accessibility directly from the sidebar with status %s',
+  (status) => {
+    let tree!: ReactTestRenderer;
+    act(() => {
+      tree = renderer.create(<AccessibilityCard status={status} shortcut="⌃E" />);
+    });
+    const button = tree.root.findByProps({ testID: 'accessibility-card' });
+    expect(button.props.disabled).toBeFalsy();
+    jest.mocked(openSystemSettings).mockClear();
+    act(() => button.props.onPress());
+    expect(openSystemSettings).toHaveBeenCalledWith('accessibility');
+    expect(resetAccessibility).not.toHaveBeenCalled();
+    act(() => tree.unmount());
+  },
+);

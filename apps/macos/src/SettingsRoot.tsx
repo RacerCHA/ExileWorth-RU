@@ -22,9 +22,8 @@ import { usePermissions } from './hooks/usePermissions';
 import { useLoginItem } from './hooks/useLoginItem';
 import { useUpdates } from './hooks/useUpdates';
 import { UpdateBanner } from './components/UpdateBanner';
-import { AccessibilityRestart } from './components/AccessibilityHelp';
+import { AccessibilityCard, AccessibilityRestart } from './components/AccessibilityHelp';
 import { Mark } from './components/Mark';
-import { requestAccessibility } from './native/VLPermissions';
 import { AboutScreen } from './screens/AboutScreen';
 import { LogsScreen } from './screens/LogsScreen';
 import { OnboardingScreen } from './screens/OnboardingScreen';
@@ -92,8 +91,6 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
     );
   }
 
-  const armed = status?.accessibility === 'granted';
-
   return (
     <View style={styles.root}>
       <View style={styles.rail}>
@@ -151,35 +148,15 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
           </Pressable>
         ) : null}
 
-        <View style={[styles.statusCard, !armed && styles.statusCardOff]}>
-          <Pressable
-            disabled={status?.accessibility !== 'denied'}
-            accessibilityRole={armed ? undefined : 'button'}
-            onPress={() => {
-              if (armed) return;
-              requestAccessibility().catch(() => {});
-            }}
-          >
-            <View style={styles.statusHead}>
-              <View style={[styles.dot, !armed && styles.dotOff]} />
-              <Text style={[styles.statusTitle, !armed && styles.statusTitleOff]}>
-                {!status
-                  ? 'Checking access…'
-                  : armed
-                    ? 'Overlay armed'
-                    : 'Permission needed'}
-              </Text>
-            </View>
-            {status && (
-              <Text style={styles.statusMeta}>
-                {armed
-                  ? settings.hotkeys.priceCheck
-                    ? `${formatCombo(settings.hotkeys.priceCheck)} on hover · chat log watched`
-                    : 'Price shortcut disabled'
-                  : 'Allow Accessibility…'}
-              </Text>
-            )}
-          </Pressable>
+        <View style={styles.statusCard}>
+          <AccessibilityCard
+            status={status?.accessibility}
+            shortcut={
+              settings.hotkeys.priceCheck
+                ? formatCombo(settings.hotkeys.priceCheck)
+                : null
+            }
+          />
           {status?.accessibility === 'denied' && <AccessibilityRestart />}
         </View>
       </View>
@@ -361,14 +338,7 @@ function makeStyles(theme: Theme) {
     },
     navKey: { fontFamily: fonts.mono, fontSize: scale.label, color: palette.faint },
     navKeyActive: { color: '#ffc2c8' },
-    statusCard: {
-      margin: spacing.xl,
-      padding: spacing.xl,
-      borderRadius: radii.card,
-      backgroundColor: alpha(theme.accent, 0.16),
-      borderWidth: 1,
-      borderColor: alpha(theme.accent, 0.32),
-    },
+    statusCard: { margin: spacing.xl },
     updateCard: {
       marginHorizontal: spacing.xl,
       marginBottom: -spacing.md,
@@ -387,35 +357,6 @@ function makeStyles(theme: Theme) {
       fontSize: scale.label,
       color: theme.actionText,
       opacity: 0.85,
-      marginTop: 3,
-    },
-    statusCardOff: {
-      backgroundColor: alpha(theme.accent, 0.07),
-      borderColor: alpha(theme.accent, 0.18),
-    },
-    statusHead: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
-    dot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: '#cf1f2d',
-      shadowColor: '#cf1f2d',
-      shadowOpacity: 0.8,
-      shadowRadius: 8,
-      shadowOffset: { width: 0, height: 0 },
-    },
-    dotOff: { backgroundColor: theme.accent },
-    statusTitle: {
-      fontFamily: fonts.sans,
-      fontSize: scale.caption,
-      fontWeight: '600',
-      color: palette.primary,
-    },
-    statusTitleOff: { color: palette.primary },
-    statusMeta: {
-      fontFamily: fonts.mono,
-      fontSize: scale.label,
-      color: palette.muted,
       marginTop: 3,
     },
     main: { flex: 1, backgroundColor: 'rgba(14,11,13,0.94)' },

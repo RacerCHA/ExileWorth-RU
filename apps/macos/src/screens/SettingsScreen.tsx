@@ -35,6 +35,7 @@ import {
   cancelCapture,
   captureNextKeyCombo,
 } from '../native/VLHotkeys';
+import { openSystemSettings } from '../native/VLPermissions';
 import { AccessibilityHelp } from '../components/AccessibilityHelp';
 import { copySteamLaunchOption } from '../native/VLClipboard';
 
@@ -125,17 +126,25 @@ export function SettingsScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <Section title="Permissions">
-        <View style={styles.row}>
+        <Pressable
+          style={styles.row}
+          accessibilityRole="button"
+          accessibilityLabel="Open Accessibility settings"
+          onPress={() => openSystemSettings('accessibility')}
+        >
           <View style={styles.labelBlock}>
-            <Text style={styles.label}>Accessibility</Text>
+            <Text style={styles.label}>Accessibility ↗</Text>
             <Text style={styles.hint}>
-              Needed to send the single item-copy keystroke to Path of Exile.
+              Opens Device Control and Data Access or Accessibility in Privacy &amp;
+              Security. This lets ExileWorth copy the item under your cursor.
             </Text>
           </View>
-          {status?.accessibility === 'granted' ? (
-            <Text style={styles.granted}>Granted</Text>
-          ) : null}
-        </View>
+          <Text
+            style={status?.accessibility === 'granted' ? styles.granted : styles.label}
+          >
+            {status?.accessibility === 'granted' ? 'Granted' : 'Open settings ↗'}
+          </Text>
+        </Pressable>
         {status !== null && status.accessibility !== 'granted' ? (
           <AccessibilityHelp />
         ) : null}
