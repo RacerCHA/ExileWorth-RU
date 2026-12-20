@@ -156,7 +156,12 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
       expect(mockCalls.filter((c) => c.method === 'search')).toHaveLength(1);
       expect(screenText(tree)).toContain('Heavy Belt');
       act(() =>
-        mockCopy.handler!({ text: ring, persistent: false, game: 'poe2', switched: false }),
+        mockCopy.handler!({
+          text: ring,
+          persistent: false,
+          game: 'poe2',
+          switched: false,
+        }),
       );
       await flush();
       expect(takeScan).toHaveBeenCalledTimes(2);

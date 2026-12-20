@@ -67,8 +67,8 @@ For identified uniques, ExileWorth selects numeric rolls, prioritizing up to thr
 <details>
 <summary><strong>Screenshots and examples</strong></summary>
 
-| [PoE 2 item filters](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#filters)                                                                                                  | [PoE 2 Runeshape reward scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)                                             |
-| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [PoE 2 item filters](https://wild-butterfly.github.io/ExileWorth/guides/price-check/#filters)                                                                                              | [PoE 2 Runeshape reward scanner](https://wild-butterfly.github.io/ExileWorth/guides/poe2-price-checker/#runeshapes)                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [![PoE 2 Eagle Pendant price check in ExileWorth showing 8 divine orbs across 107 listings](website/assets/eagle-pendant-price-check.webp)](website/assets/eagle-pendant-price-check.webp) | [![Runeshape rewards across five scans with Saqawal’s Rune of the Sky highlighted](apps/macos/src/assets/runeshapes.png)](apps/macos/src/assets/runeshapes.png) |
 
 This Eagle Pendant search matches amulets with at least **35% increased Spell Damage**, **+138 to maximum Life** and **+3 to Level of all Spell Skills**. Leave Strength unchecked to include amulets with other attributes.

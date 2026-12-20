@@ -1,11 +1,9 @@
-Price checks now compare items of the same rarity. Normal Heavy Belts are priced separately from magic, rare and unique versions.
+PoE 2 magic and rare tablets now start with all recognized modifiers checked. Searches recognize Gold, Ritual reroll costs and additional Rare Chests. Trade matches the presence of Rare Chests regardless of count. Untick a modifier to broaden your search.
 
-Open ⚙ Item filters and scroll without resizing the overlay. Change rarity, identification, corruption, mirroring and other conditions, or choose Any to clear a condition. Adjust quality, sockets and unique rolls. If level 82 has no matches, try 81 or untick Item level.
+Save a Watchlist search with an optional price target. Alerts show the seller and asking price, with an optional sound. Open Trade takes you to matching listings, where you can choose Travel to Hideout for Instant Buyout.
 
-In PoE 2, Runic Ward and Total Augment Sockets start unchecked. Tick either one to include its value in the search. Gem socket filters are unchanged.
+Total Elemental Resistance shows the Fire, Cold and Lightning breakdown alongside Total Attributes on eligible gear. Choose Chaos Resistance separately.
 
-Combine resistances lets you search for any mix of fire, cold and lightning resistance. Chaos is excluded. In PoE 2, Total Attributes matches a combined minimum across Strength, Dexterity and Intelligence.
+On Mac, Control + E more reliably copies the hovered item. Open Accessibility and Screen Recording settings directly from the sidebar.
 
-Price checks reuse local item and modifier catalogs. You can move on to another item during a slow search. A cached first ask shows the previous lowest listing and its age while a matching search refreshes. Trade service delays and rate limits still apply.
-
-To reopen ExileWorth when you launch either game, enable Start with Windows or Open at login on Mac.
+On Windows, Watchlist cards group the current price and target together, with larger Open Trade and Live Search buttons.
