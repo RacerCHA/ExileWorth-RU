@@ -109,6 +109,10 @@ updates (`packages/updates`), so keep them exactly.
   `website/appcast.xml`. Publish the GitHub release first, then push the
   appcast to main so GitHub Pages serves it.
 
+GitHub Pages deploys from `main` when the website changes. After a Windows-only
+release without website changes, run `gh workflow run pages.yml --ref main`
+to refresh the download links. Release tags cannot deploy to this environment.
+
 ## Conventions
 
 - Strict TypeScript; discriminated unions over optional-field bags.

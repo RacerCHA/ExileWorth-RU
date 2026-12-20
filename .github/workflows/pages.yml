@@ -13,8 +13,7 @@ on:
       - docs/screenshots/**
       - docs/social-preview.jpg
       - .github/workflows/pages.yml
-  release:
-    types: [published]
+  # The github-pages environment only accepts deployments from main.
   workflow_dispatch:
 
 permissions:
