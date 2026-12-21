@@ -1,4 +1,4 @@
-import type { QuickEstimate } from './pricing';
+import type { craftItem, QuickEstimate } from './pricing';
 import {
   countedMoney,
   findMoney,
@@ -8,9 +8,17 @@ import {
 
 export const bindings = ['R4', 'L4', 'R5', 'L5', 'L4 + R4', 'Выкл.'] as const;
 export type Binding = (typeof bindings)[number];
+const tabKeys = ['L4', 'R4', 'L5', 'R5', 'Выкл.'] as const;
+export type TabBinding = (typeof tabKeys)[number];
+export function tabBindings(bind: Binding) {
+  return tabKeys.filter(
+    (key) => key === 'Выкл.' || (bind !== 'Выкл.' && !bind.includes(key)),
+  );
+}
 export const times = [5, 10, 20, 30, 0] as const;
 export type Settings = {
   bind: Binding;
+  tabBind: TabBinding;
   hold: boolean;
   closeB: boolean;
   auto: boolean;
@@ -29,8 +37,11 @@ export function settings(
   } catch {
     /* Ignore incompatible plugin versions. */
   }
+  const bind = saved.bind && bindings.includes(saved.bind) ? saved.bind : 'R4';
+  const available = tabBindings(bind);
   return {
-    bind: saved.bind && bindings.includes(saved.bind) ? saved.bind : 'R4',
+    bind,
+    tabBind: available.find((key) => key === saved.tabBind) ?? available[0] ?? 'Выкл.',
     hold: saved.hold === true,
     closeB: saved.closeB === true,
     auto: saved.auto !== false,
@@ -64,23 +75,26 @@ export function fromSteam(ulButtons: number, ulUpperButtons: number): Pad {
 
 export class Trigger {
   private down = false;
+  private tabDown = false;
   private cancel = false;
   private held = false;
   press(state: Pad, config: Settings, visible: boolean, canOpen: boolean) {
-    const active = Boolean(
-      {
-        'L4 + R4': state.l4 && state.r4,
-        L4: state.l4,
-        L5: state.l5,
-        R4: state.r4,
-        R5: state.r5,
-        'Выкл.': false,
-      }[config.bind],
-    );
+    const buttons = {
+      'L4 + R4': state.l4 && state.r4,
+      L4: state.l4,
+      L5: state.l5,
+      R4: state.r4,
+      R5: state.r5,
+      'Выкл.': false,
+    };
+    const active = buttons[config.bind];
+    const tab = buttons[config.tabBind];
     const pressed = active && !this.down;
     const released = !active && this.down;
     const back = state.b && !this.cancel;
+    const switchTab = tab && !this.tabDown;
     this.down = active;
+    this.tabDown = tab;
     this.cancel = state.b;
     if (released && this.held) {
       this.held = false;
@@ -93,6 +107,7 @@ export class Trigger {
       this.held = config.hold;
       return 'capture';
     }
+    if (switchTab && visible) return 'tab';
   }
 }
 
@@ -151,7 +166,14 @@ export interface View {
   status: string;
   warning: boolean;
 }
+export type CraftPlan = Partial<Awaited<ReturnType<typeof craftItem>>> & {
+  reason: string;
+};
+export type Tab = 'price' | 'craft';
 export type Panel = {
+  tab?: Tab;
+  tabBind?: string;
+  verdict?: NonNullable<CraftPlan['verdict']>;
   title: string;
   price: string;
   amount: string;
@@ -184,9 +206,7 @@ function range(q: QuickEstimate, denominator = 1) {
     high = number((q.high ?? q.low) / denominator);
   return low === high ? low : low + '–' + high;
 }
-export function panel(view: View, config: Settings, fromPad: boolean): Panel {
-  const { item, trade, status, warning } = view;
-  const q = item?.estimate;
+function controls(config: Settings, fromPad: boolean) {
   const hold = config.hold && fromPad;
   const timer = hold
     ? ''
@@ -198,7 +218,16 @@ export function panel(view: View, config: Settings, fromPad: boolean): Panel {
     : config.bind === 'Выкл.'
       ? 'Скрыть через Decky'
       : config.bind + ' · скрыть';
-  const footer = close + timer;
+  return {
+    footer: close + timer,
+    tabBind: config.tabBind === 'Выкл.' ? '' : config.tabBind,
+  };
+}
+
+export function panel(view: View, config: Settings, fromPad: boolean): Panel {
+  const { item, trade, status, warning } = view;
+  const q = item?.estimate;
+  const { footer, tabBind } = controls(config, fromPad);
   const rows: Row[] = [];
   if (!item || !q)
     return {
@@ -310,6 +339,8 @@ export function panel(view: View, config: Settings, fromPad: boolean): Panel {
           ? 'ПРИМЕРНАЯ ЦЕНА'
           : 'ПРЕДВАРИТЕЛЬНО';
   return {
+    tab: 'price',
+    tabBind,
     title: item.name,
     price: amount ? amount + ' ' + unit : 'Нет цены',
     amount,
@@ -326,5 +357,76 @@ export function panel(view: View, config: Settings, fromPad: boolean): Panel {
     ...(score != null ? { score } : {}),
     left: config.left,
     warning: warning && !local,
+  };
+}
+
+export function craftTitle(plan: CraftPlan) {
+  if (plan.reasonCode === 'unsupported') return 'Крафт недоступен';
+  switch (plan.verdict) {
+    case 'go':
+      return 'Можно улучшать';
+    case 'risk':
+      return 'Крафт с риском';
+    case 'stop':
+      return 'Остановитесь';
+    case 'unknown':
+      return 'Выгода неясна';
+    default:
+      return 'Считаю…';
+  }
+}
+
+export function craftPanel(
+  item: Result,
+  config: Settings,
+  fromPad: boolean,
+  plan: CraftPlan,
+): Panel {
+  const rows: Row[] = [];
+  const cost = (label: string, value: number) =>
+    rows.push(localRow({ label, value: number(value) + ' ex' }));
+  const chance = (label: string, value: number) =>
+    rows.push({ label, value: number(value * 100) + '%' });
+  if (plan.firstCost != null) cost('Цена шага', plan.firstCost);
+  if (plan.firstChance != null) chance('Шанс на первом шаге', plan.firstChance);
+  if (plan.chance != null && (plan.stepCount !== 1 || plan.firstChance == null)) {
+    const count = plan.stepCount;
+    chance(
+      count
+        ? 'Шанс за ' + count + ' ' + (count === 1 ? 'шаг' : count > 4 ? 'шагов' : 'шага')
+        : 'Шанс цели за план',
+      plan.chance,
+    );
+  }
+  if (plan.cost != null && (plan.stepCount !== 1 || plan.firstCost == null))
+    cost('Макс. расход', plan.cost);
+  if (plan.estimate != null) cost('Средняя выгода', plan.estimate);
+  if (plan.expensive != null && plan.threshold != null) {
+    const threshold = number(plan.threshold);
+    rows.push({
+      label: 'Шанс цены ≥ ' + threshold + ' ' + countedMoney('ex', threshold),
+      iconLeft: true,
+      icon: moneyInfo('ex').icon,
+      value: number(plan.expensive * 100) + '%',
+    });
+  }
+  return {
+    ...controls(config, fromPad),
+    tab: 'craft',
+    title: item.name,
+    itemIcon: item.icon ?? '',
+    price: craftTitle(plan),
+    amount: '',
+    unit: plan.next ?? '',
+    priceIcon: plan.next ? moneyInfo(plan.nextId ?? plan.next).icon : '',
+    badge: 'МОДЕЛЬ КРАФТА',
+    subtitle: plan.target ? 'Цель · ' + plan.target : '',
+    message: plan.reason,
+    ...(plan.verdict ? { verdict: plan.verdict } : {}),
+    rows,
+    offers: [],
+    offerLabel: '',
+    left: config.left,
+    warning: plan.verdict === 'stop' || plan.verdict === 'unknown',
   };
 }

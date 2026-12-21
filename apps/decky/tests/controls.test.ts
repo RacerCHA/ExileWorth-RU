@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   formatOffers,
+  type Panel,
+  type CraftPlan,
   type Prices,
   fromSteam,
   panel,
@@ -142,7 +144,19 @@ const mock = vi.hoisted(() => ({
   start_pad: vi.fn(async () => true),
   stop_pad: vi.fn(async () => {}),
   capture_item: vi.fn(async () => ({ ok: true, text: 'item' })),
-  show_hud: vi.fn(async () => true),
+  show_hud: vi.fn<(model: Panel) => Promise<boolean>>(async () => true),
+  craftItem: vi.fn(async (): Promise<CraftPlan> => ({
+    verdict: 'risk',
+    reason: 'Проверьте вещь после первого шага.',
+    next: 'Сфера возвышения',
+    nextId: 'exalted',
+    target: 'Максимум маны',
+    stepCount: 3,
+    firstChance: 0.02,
+    chance: 0.07,
+    firstCost: 1,
+    cost: 3,
+  })),
   hide_hud: vi.fn(async () => {}),
   checkTrade: vi.fn(async (): Promise<Prices> => {
     throw Error('Лимит GGG');
@@ -161,7 +175,7 @@ vi.mock('../src/pricing', () => ({
   estimateItem: async () => item,
   checkTrade: mock.checkTrade,
   cancelTrade: vi.fn(),
-  craftItem: vi.fn(),
+  craftItem: mock.craftItem,
   defaultLeague: 'Test',
   leagues: ['Test'],
 }));
@@ -252,6 +266,141 @@ describe('Deck runtime', () => {
     expect(app.visible).toBe(false);
     expect(mock.capture_item).toHaveBeenCalledTimes(1);
     expect(mock.show_hud).toHaveBeenCalledTimes(1);
+  });
+  const tap = async (buttons = 512) => {
+    pad(fromSteam(0, buttons));
+    pad(up);
+    await vi.advanceTimersByTimeAsync(0);
+  };
+  const last = () => mock.show_hud.mock.calls.at(-1)?.[0];
+
+  it('keeps the craft tab on a late trade response, then restores price without recapture', async () => {
+    let finish!: (result: Prices) => void;
+    mock.checkTrade.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    app.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await tap(1024);
+    expect(last()).toMatchObject({ tab: 'price', tabBind: 'L4' });
+    await tap();
+    expect(last()).toMatchObject({
+      tab: 'craft',
+      verdict: 'risk',
+      unit: 'Сфера возвышения',
+      priceIcon: 'exalted',
+      offers: [],
+    });
+    expect(last()?.rows.map((r) => r.value)).toEqual([
+      '1 сфера возвышения',
+      '2%',
+      '7%',
+      '3 сферы возвышения',
+    ]);
+    const frames = mock.show_hud.mock.calls.length;
+    finish({
+      price: { amount: '20', currency: 'exalted' },
+      total: 1,
+      offers: [{ label: 'Торговец', value: '20' }],
+      unitPrice: false,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.show_hud).toHaveBeenCalledTimes(frames);
+    await tap();
+    expect(last()).toMatchObject({
+      tab: 'price',
+      amount: '20',
+      offers: [{ label: 'Торговец' }],
+    });
+    await tap();
+    expect(last()?.tab).toBe('craft');
+    await tap(1024);
+    expect(app.visible).toBe(false);
+    expect(mock.craftItem).toHaveBeenCalledTimes(1);
+    expect(mock.capture_item).toHaveBeenCalledTimes(1);
+    expect(mock.checkTrade).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not reopen a dismissed tab or reuse an earlier item’s unfinished plan', async () => {
+    let finish!: (result: CraftPlan) => void;
+    mock.craftItem.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    );
+    app.update({ auto: false });
+    app.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await tap(1024);
+    await tap();
+    expect(last()?.price).toBe('Считаю…');
+    await tap(1024);
+    expect(app.visible).toBe(false);
+    mock.capture_item.mockResolvedValueOnce({ ok: true, text: 'new item' });
+    await tap(1024);
+    expect(last()?.tab).toBe('price');
+    await tap();
+    const before = last();
+    finish({ verdict: 'stop', reason: 'Старая вещь' });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.craftItem).toHaveBeenLastCalledWith('new item', 'Test');
+    expect(last()).toBe(before);
+    expect(app.craft?.verdict).toBe('risk');
+    expect(mock.checkTrade).not.toHaveBeenCalled();
+  });
+
+  it('resets the timeout at tab switch and still hides on release in hold mode', async () => {
+    app.update({ auto: false, seconds: 5 });
+    app.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    await tap(1024);
+    await vi.advanceTimersByTimeAsync(4500);
+    await tap();
+    await vi.advanceTimersByTimeAsync(600);
+    expect(app.visible).toBe(true);
+    await vi.advanceTimersByTimeAsync(4400);
+    expect(app.visible).toBe(false);
+    app.update({ hold: true, bind: 'L4' });
+    expect(app.config.tabBind).toBe('R4');
+    await vi.advanceTimersByTimeAsync(0);
+    pad(fromSteam(0, 512));
+    await vi.advanceTimersByTimeAsync(0);
+    pad(fromSteam(0, 1536));
+    pad(fromSteam(0, 512));
+    await vi.advanceTimersByTimeAsync(6500);
+    expect(last()).toMatchObject({ tab: 'craft', tabBind: 'R4', footer: 'Отпустите L4' });
+    expect(app.visible).toBe(true);
+    pad(up);
+    expect(app.visible).toBe(false);
+  });
+
+  it('allows both tabs from Decky with buttons disabled and explains unsupported currency', async () => {
+    app.update({ bind: 'Выкл.', auto: false });
+    app.mount();
+    await app.capture('manual', 'item');
+    app.showFromMenu('craft');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(last()).toMatchObject({ tab: 'craft', tabBind: '' });
+    app.showFromMenu('price');
+    expect(last()?.tab).toBe('price');
+    await app.capture('manual', 'currency');
+    app.view.item = { ...item, estimate: { ...item.estimate, basis: 'exchange' } };
+    app.showFromMenu('craft');
+    expect(last()).toMatchObject({
+      tab: 'craft',
+      price: 'Крафт недоступен',
+      rows: [],
+      unit: '',
+    });
+    expect(mock.craftItem).toHaveBeenCalledTimes(1);
+    expect(mock.capture_item).not.toHaveBeenCalled();
+    expect(mock.checkTrade).not.toHaveBeenCalled();
+    app.update({ bind: 'R4' });
+    expect(app.config.tabBind).toBe('L4');
   });
   it('never sends a copy shortcut in another game', async () => {
     store.MainRunningAppID = 1;

@@ -1,4 +1,4 @@
-"""Non-interactive price panel for SteamOS Gaming Mode.
+"""Non-interactive price and craft panels for SteamOS Gaming Mode.
 
 Cairo/Xlib live in a short-lived child. An X11 connection error must not kill
 Decky's RPC process. The child owns no keyboard or mouse input and exits on EOF.
@@ -16,31 +16,38 @@ from pathlib import Path
 
 def _clean(value):
     """Bound the wire format, including on malformed RPC calls."""
-    def short(text):
-        return " ".join(str(text or "").replace("\0", "").split())[:128]
+    def short(text, limit=128):
+        return " ".join(str(text or "").replace("\0", "").split())[:limit]
 
     if not isinstance(value, dict):
         raise ValueError("Invalid HUD")
     def icon(key):
         return key if isinstance(key, str) and re.fullmatch("[a-z0-9-]{1,64}", key) else ""
 
+    craft = value.get("tab") == "craft"
+
     def rows(name, limit):
         raw = value.get(name)
         return [
             [short(row.get("label")), short(row.get("value")), icon(row.get("icon")),
-             row.get("factor") is True, row.get("iconLeft") is True]
+             not craft and row.get("factor") is True, row.get("iconLeft") is True]
             for row in (raw[:limit] if isinstance(raw, list) else []) if isinstance(row, dict)
         ]
 
-    fields = ("title", "price", "badge", "subtitle", "footer", "message", "amount", "unit", "offerLabel")
+    fields = ("title", "price", "badge", "subtitle", "footer", "amount", "unit", "offerLabel")
     panel = {key: short(value.get(key)) for key in fields}
+    panel["message"] = short(value.get("message"), 180 if craft else 128)
+    panel["tab"] = value.get("tab") if value.get("tab") in ("price", "craft") else ""
+    key, verdict = value.get("tabBind"), value.get("verdict")
+    panel["tabBind"] = key if key in ("L4", "L5", "R4", "R5") else ""
+    panel["verdict"] = verdict if craft and verdict in ("go", "risk", "stop", "unknown") else ""
     panel["itemIcon"] = icon(value.get("itemIcon"))
     panel["priceIcon"] = icon(value.get("priceIcon"))
     panel["rows"] = sorted(rows("rows", 6), key=lambda row: row[3])
-    panel["offers"] = rows("offers", 3)
-    panel["more"] = isinstance(value.get("offers"), list) and len(value["offers"]) > 3
+    panel["offers"] = [] if craft else rows("offers", 3)
+    panel["more"] = not craft and isinstance(value.get("offers"), list) and len(value["offers"]) > 3
     score = value.get("score")
-    panel["score"] = score if type(score) is int and 0 <= score <= 100 else None
+    panel["score"] = score if not craft and type(score) is int and 0 <= score <= 100 else None
     panel["left"] = value.get("left") is True
     panel["warning"] = value.get("warning") is True
     return panel
@@ -303,17 +310,9 @@ class _Panel:
         c["set_operator"](ctx, 2)
         score, rows = data["score"], data["rows"]
         offers = data["offers"]
+        craft = data["tab"] == "craft"
         card_w = 398
-        card_h = 160 + 29 * len(rows) + (52 if score is not None else 0)
-        if any(row[3] for row in rows):
-            card_h += 30
-        if offers:
-            card_h += 34 + 29 * len(offers)
-        if data["message"]:
-            card_h += 30
         zoom = min(height / 760, width / 1080)
-        x = 20 * zoom if data["left"] else width - (card_w + 20) * zoom
-        c["translate"](ctx, x, (height - card_h * zoom) / 2)
         c["scale"](ctx, zoom, zoom)
 
         def ink(color, alpha=1):
@@ -329,16 +328,34 @@ class _Panel:
             c["close_path"](ctx)
             c["fill"](ctx)
 
-        def text(value, x0, base, size, color, space, bold=False, right=False):
-            ink(color)
+        def font(size, bold):
             c["select_font_face"](ctx, b"DejaVu Sans", 0, int(bold))
             c["set_font_size"](ctx, size)
-            extents = (D * 6)()
 
-            def extent(s):
-                c["text_extents"](ctx, s.encode(), extents)
-                return extents[4]
+        extents = (D * 6)()
 
+        def extent(s):
+            c["text_extents"](ctx, s.encode(), extents)
+            return extents[4]
+
+        def wrap(value, limit):
+            if not value:
+                return []
+            if limit == 1:
+                return [value]
+            font(14, False)
+            lines = [""]
+            for word in value.split():
+                candidate = (lines[-1] + " " + word).lstrip()
+                if lines[-1] and len(lines) < limit and extent(candidate) > 360:
+                    lines.append(word)
+                else:
+                    lines[-1] = candidate
+            return lines
+
+        def text(value, x0, base, size, color, space, bold=False, right=False):
+            ink(color)
+            font(size, bold)
             if extent(value) > space:
                 lo, hi = 0, len(value)
                 while lo < hi:
@@ -355,23 +372,63 @@ class _Panel:
 
         white, blue, dim, muted = 0xF5FAFF, 0x78C7FF, 0xB7C7DC, 0x90A9C6
         accent = 0xFFCA7D if data["warning"] else blue
+        if craft:
+            accent = {"go": 0x81E9C2, "risk": 0xFFCA7D, "unknown": 0xFFCA7D,
+                      "stop": 0xFFAAA2}.get(data["verdict"], accent)
+        subtitle = wrap(data["subtitle"], 2 if craft else 1)
+        message = wrap(data["message"], 6 if craft else 1)
+        step = craft and data["unit"]
+        tabs = 44 if data["tab"] else 0
+        card_h = 104 + tabs + 19 * len(subtitle) + (72 if step else 0) + 36
+        card_h += 29 * len(rows) + (52 if score is not None else 0)
+        if any(row[3] for row in rows):
+            card_h += 30
+        if offers:
+            card_h += 34 + 29 * len(offers)
+        if message:
+            card_h += 11 + 19 * len(message)
+        x = 20 if data["left"] else width / zoom - card_w - 20
+        # The tab strip stays put when a shorter result arrives or the user
+        # switches views. Leave room below for the longest price panel.
+        top = (height / zoom - max(card_h, 620 if tabs else 0)) / 2
+        c["translate"](ctx, x, top)
         end = card_w - 19
         rect(0, 0, card_w, card_h, 18, 0x477699, 0.85)
         rect(1, 1, card_w - 2, card_h - 2, 17, 0x091627, 0.98)
         rect(18, 16, 5, 15, 2, blue)
         text("CHApoe", 30, 29, 15, blue, 95, True)
-        text(data["badge"], end, 29, 13, accent, 246, True, True)
-        indent = self._icon(ctx, data["itemIcon"], 18, 37, 27)
-        text(data["title"], 18 + indent, 59, 20, white, 360 - indent, True)
-        if data["amount"] and data["unit"]:
+        text(data["badge"], end, 29, 13, blue if craft else accent, 246, True, True)
+        if tabs:
+            rect(18, 40, 178, 32, 9, 0x1A314C)
+            rect(107 if craft else 18, 40, 89, 32, 9, blue)
+            text("Цена", 40, 61, 15, dim if craft else 0x091627, 62, True)
+            text("Крафт", 124, 61, 15, 0x091627 if craft else dim, 66, True)
+            if data["tabBind"]:
+                rect(216, 43, 36, 26, 6, 0xD5EAFF)
+                text(data["tabBind"], 223, 61, 15, 0x091627, 27, True)
+                text("Сменить вкладку", end, 61, 13, dim, 122, False, True)
+            else:
+                text("Через Decky", end, 61, 14, dim, 163, False, True)
+        indent = self._icon(ctx, data["itemIcon"], 18, 37 + tabs, 27)
+        text(data["title"], 18 + indent, 59 + tabs, 20, white, 360 - indent, True)
+        if not craft and data["amount"] and data["unit"]:
             amount = data["amount"]
-            start = 25 + text(amount, 18, 92, 24 if len(amount) <= 8 else 18, accent, 172, True)
-            start += self._icon(ctx, data["priceIcon"], start, 69, 28)
-            text(data["unit"], start, 90, 15, accent, end - start, True)
+            start = 25 + text(amount, 18, 92 + tabs, 24 if len(amount) <= 8 else 18, accent, 172, True)
+            start += self._icon(ctx, data["priceIcon"], start, 69 + tabs, 28)
+            text(data["unit"], start, 90 + tabs, 15, accent, end - start, True)
         else:
-            text(data["price"], 18, 92, 26, accent, 360, True)
-        text(data["subtitle"], 19, 114, 14, dim, 360)
-        y = 124
+            text(data["price"], 18, 92 + tabs, 24 if craft else 26, accent, 360, True)
+        y = 104 + tabs
+        for value in subtitle:
+            text(value, 19, y + 11, 14, dim, 360)
+            y += 19
+        if step:
+            rect(18, y + 2, 362, 61, 9, 0x173654)
+            indent = self._icon(ctx, data["priceIcon"], 28, y + 13, 39)
+            label = "В расчёте" if data["verdict"] == "unknown" else "Следующий шаг"
+            text(label + " · 1 шт.", 30 + indent, y + 24, 14, blue, 340 - indent)
+            text(step, 30 + indent, y + 48, 17, white, 340 - indent, True)
+            y += 72
         if score is not None:
             text("Ценность предмета", 19, y + 20, 15, white, 260, True)
             text(str(score) + "%", end, y + 20, 17, blue, 86, True, True)
@@ -405,8 +462,11 @@ class _Panel:
             for row in offers:
                 line(row, y)
                 y += 29
-        if data["message"]:
-            text(data["message"], 19, y + 19, 14, accent, 360)
+        if message and craft:
+            rect(17, y + 3, 364, 2, 1, 0x293F59)
+        for value in message:
+            text(value, 19, y + (24 if craft else 19), 14, dim if craft else accent, 360)
+            y += 19
         text(data["footer"], 19, card_h - 13, 13, muted, 360)
 
 

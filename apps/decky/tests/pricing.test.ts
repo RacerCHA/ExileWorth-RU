@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { moneyInfo } from '../../windows/src/currencyArt';
 import { TradeClient } from '@vaaluation/trade-client';
-import { panel, settings } from '../src/panel';
+import { craftPanel, panel, settings } from '../src/panel';
 import data from '../../windows/src/quick-data.json';
 import { createPricing, defaultLeague as league } from '../src/pricing';
 
@@ -172,7 +172,29 @@ describe('Decky pricing', () => {
   it('uses the local craft model and gives context for the chance', async () => {
     const { request, prices } = fixture();
     const report = await prices.craftItem(ring, league);
-    if (report.chance != null) expect(report.target).toBeTruthy();
+    const card = craftPanel(
+      {
+        name: 'Гнев ветра',
+        estimate: { basis: 'model', reason: '', source: '', confidence: 'low' },
+      },
+      settings(null, [league], league),
+      true,
+      report,
+    );
+    expect(card).toMatchObject({
+      tab: 'craft',
+      verdict: 'unknown',
+      unit: 'Сфера возвышения',
+      priceIcon: 'exalted',
+    });
+    expect(card.subtitle).toContain('Цель');
+    expect(card.rows.filter((row) => row.value.endsWith('%'))).toHaveLength(2);
+    expect(card.rows.find((row) => row.label === 'Макс. расход')?.icon).toBe('exalted');
+    expect(card.rows.find((row) => row.label === 'Средняя выгода')).toBeUndefined();
+    const blocked = await prices.craftItem(bow, league);
+    expect(blocked.verdict).toBe('stop');
+    expect(blocked.next).toBeUndefined();
+    expect(blocked.reason).not.toContain('в настройках');
     expect(report.reason).not.toContain('По рынку');
     expect(request).not.toHaveBeenCalled();
   });

@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { callable } from '@decky/api';
 import { Focusable } from '@decky/ui';
 import { countedMoney, localizeMoney, moneyInfo } from '../../windows/src/currencyArt';
-import { number, panel, localRow, type Row } from './panel';
+import { craftTitle, number, panel, localRow, type Row } from './panel';
 import type { Runtime } from './runtime';
 
 export const blue = '#79c8ff';
@@ -212,15 +212,16 @@ export function Details({ app }: { app: Pick<Runtime, 'config' | 'view' | 'pad'>
   );
 }
 
-const verdicts = {
-  go: ['Можно улучшать', '#81e9c2'],
-  risk: ['Крафт с риском', warm],
-  unknown: ['Выгода неясна', warm],
-  stop: ['Остановитесь', '#ffaaa2'],
+const verdictColors = {
+  go: '#81e9c2',
+  risk: warm,
+  unknown: warm,
+  stop: '#ffaaa2',
 } as const;
 
 export function Craft({ plan }: { plan: NonNullable<Runtime['craft']> }) {
-  const [title, color] = plan.verdict ? verdicts[plan.verdict] : ['Крафт', blue];
+  const title = craftTitle(plan);
+  const color = plan.verdict ? verdictColors[plan.verdict] : blue;
   const chance = (n: number) => number(n * 100) + '%';
   const cost = (label: string, n: number) =>
     localRow({ label, value: number(n) + ' ex' });
@@ -233,7 +234,9 @@ export function Craft({ plan }: { plan: NonNullable<Runtime['craft']> }) {
         </div>
         {plan.next && (
           <div style={section}>
-            <div style={{ fontSize: 12, color: gray }}>Следующий шаг · 1 шт.</div>
+            <div style={{ fontSize: 12, color: gray }}>
+              {plan.verdict === 'unknown' ? 'В расчёте' : 'Следующий шаг'} · 1 шт.
+            </div>
             <div style={{ fontSize: 16 }}>
               <Icon id={moneyInfo(plan.nextId ?? plan.next).icon} size={23} />
               {plan.next}

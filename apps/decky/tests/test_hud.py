@@ -1,4 +1,4 @@
-"""Price HUD smoke checks. X11 verification runs only on the CI virtual display."""
+"""In-game HUD smoke checks. X11 verification runs only on the CI virtual display."""
 import asyncio
 import base64
 import ctypes as C
@@ -17,6 +17,8 @@ from chapoe_hud import Hud, _Panel, _clean, _func, I, P, S
 PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 SAMPLE = {
+    "tab": "price",
+    "tabBind": "L4",
     "title": "Кольцо с аметистом",
     "amount": "18",
     "price": "18 сфер возвышения",
@@ -42,6 +44,27 @@ SAMPLE = {
     ],
     "footer": "R4 · скрыть · 10 с",
 }
+CRAFT = {
+    "tab": "craft",
+    "tabBind": "L4",
+    "title": SAMPLE["title"],
+    "price": "Крафт с риском",
+    "verdict": "risk",
+    "unit": "Сфера возвышения",
+    "priceIcon": "exalted",
+    "badge": "МОДЕЛЬ КРАФТА",
+    "subtitle": "Цель · сопротивление молнии",
+    "rows": [
+        {"label": "Цена шага", "value": "1 сфера возвышения", "icon": "exalted"},
+        {"label": "Шанс на шаге", "value": "4,3%"},
+        {"label": "Шанс за весь план", "value": "11,3%"},
+        {"label": "Макс. расход", "value": "3 сферы возвышения", "icon": "exalted"},
+        {"label": "Средняя выгода", "value": "+5 сфер возвышения", "icon": "exalted"},
+        {"label": "Шанс цены ≥ 50 сфер", "value": "1,8%"},
+    ],
+    "message": "Сначала используйте одну сферу. Затем проверьте предмет заново, чтобы уточнить расчёт.",
+    "footer": SAMPLE["footer"],
+}
 
 
 class HUD(unittest.IsolatedAsyncioTestCase):
@@ -57,6 +80,19 @@ class HUD(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sample["offers"][2][2], "divine")
         self.assertEqual(sample["itemIcon"], "")
         self.assertTrue(sample["rows"][-1][3])
+
+    def test_tab_boundaries(self):
+        blank = _clean({"tab": [], "tabBind": "X5", "verdict": ["go"]})
+        self.assertEqual((blank["tab"], blank["tabBind"], blank["verdict"]), ("", "", ""))
+        price = _clean(dict(SAMPLE, verdict="go"))
+        self.assertEqual((price["tab"], price["tabBind"], price["verdict"]), ("price", "L4", ""))
+        craft = _clean(dict(SAMPLE, tab="craft", tabBind="R5", verdict="stop", message="Ч" * 250))
+        self.assertEqual((craft["tab"], craft["tabBind"], craft["verdict"]), ("craft", "R5", "stop"))
+        self.assertIsNone(craft["score"])
+        self.assertFalse(any(row[3] for row in craft["rows"]))
+        self.assertEqual(craft["offers"], [])
+        self.assertFalse(craft["more"])
+        self.assertEqual(len(craft["message"]), 180)
 
     async def test_updates_only_the_current_result(self):
         ready = asyncio.Event()
@@ -74,11 +110,12 @@ class HUD(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(await hud.show({**SAMPLE, "images": {"divine": "do not trust"}}))
             self.assertIsNone(json.loads(child.stdin.write.call_args.args[0])["images"]["divine"])
             self.assertEqual(child.stdin.write.call_count, 1)
-            other = {"title": "Другая вещь", "itemIcon": "exalted"}
+            other = dict(CRAFT, title="Другая вещь")
             await hud.show(other)
             ready.set()
             await asyncio.wait_for(hud._loading, 1)
             updated = json.loads(child.stdin.write.call_args.args[0])
+            self.assertEqual(updated["tab"], "craft")
             self.assertEqual(updated["title"], other["title"])
             self.assertEqual(updated["images"], {"exalted": PIXEL})
             self.assertEqual(child.stdin.write.call_count, 3)
@@ -111,10 +148,31 @@ class HUD(unittest.IsolatedAsyncioTestCase):
             if os.environ.get("CHAPOE_TEST_HUD_RENDER"):
                 filename = os.fsencode(os.environ["CHAPOE_TEST_HUD_RENDER"])
                 self.assertEqual(_func(lib, "cairo_surface_write_to_png", I, P, S)(surface, filename), 0)
+            price_top = next(y for y in range(h) if alpha(1040, y))
             with_icons = C.string_at(ptr, w * h * 4)
             panel.icons.clear()
             panel.paint(surface, w, h, _clean(SAMPLE))
             self.assertNotEqual(with_icons, C.string_at(ptr, w * h * 4))
+            draw = panel.c["show_text"] = Mock(wraps=panel.c["show_text"])
+
+            def rendered(**change):
+                draw.reset_mock()
+                panel.paint(surface, w, h, _clean(dict(CRAFT, **change)))
+                return " ".join(call.args[1].decode() for call in draw.call_args_list)
+
+            craft = rendered()
+            for value in ("Цена", "Крафт", "L4", "Следующий шаг", CRAFT["unit"], "4,3%", CRAFT["message"]):
+                self.assertIn(value, craft)
+            self.assertIn("R5", rendered(tabBind="R5"))
+            self.assertIn("Через Decky", rendered(tabBind=""))
+            self.assertNotIn("Следующий шаг", rendered(unit="", verdict="stop", rows=[]))
+            self.assertEqual(next(y for y in range(h) if alpha(1040, y)), price_top)
+            largest = rendered(subtitle="долгое " * 18, message="слово " * 30, verdict="unknown")
+            self.assertIn("В расчёте", largest)
+            self.assertNotIn("Следующий шаг", largest)
+            self.assertEqual(alpha(1040, 0), 0)
+            self.assertEqual(alpha(1040, 799), 0)
+            self.assertGreater(alpha(1040, 410), 245)
             panel.paint(surface, w, h, _clean({"left": True, "title": "Я" * 255}))
             self.assertGreater(alpha(60, 410), 245)
             self.assertEqual(alpha(1160, 410), 0)
@@ -127,6 +185,8 @@ class HUD(unittest.IsolatedAsyncioTestCase):
         try:
             self.assertTrue(await hud.show(SAMPLE))
             child = hud._child
+            self.assertTrue(await hud.show(CRAFT))
+            self.assertIs(child, hud._child)
             self.assertTrue(await hud.show(dict(SAMPLE, amount="21")))
             self.assertIs(child, hud._child)
         finally:

@@ -8,7 +8,7 @@ import {
   PanelSectionRow,
   ToggleField,
 } from '@decky/ui';
-import { bindings, times, type Binding } from './panel';
+import { bindings, tabBindings, times, type Binding, type TabBinding } from './panel';
 import {
   Details,
   Craft,
@@ -257,6 +257,16 @@ function Menu({ app }: { app: Runtime }) {
             </ButtonItem>
           </PanelSectionRow>
         )}
+        {app.active && item && (
+          <PanelSectionRow>
+            <ButtonItem
+              layout="below"
+              onClick={() => app.showFromMenu(app.tab === 'craft' ? 'price' : 'craft')}
+            >
+              {app.tab === 'craft' ? 'Цена поверх игры' : 'Крафт поверх игры'}
+            </ButtonItem>
+          </PanelSectionRow>
+        )}
         {app.craft && (
           <PanelSectionRow>
             <Craft plan={app.craft} />
@@ -296,9 +306,18 @@ function Menu({ app }: { app: Runtime }) {
         {prefs.bind !== 'Выкл.' && (
           <>
             <PanelSectionRow>
+              <DropdownItem
+                label="Цена ↔ Крафт"
+                description="Переключает вкладку открытого оверлея. Освободите кнопку в Steam Input."
+                selectedOption={prefs.tabBind}
+                rgOptions={tabBindings(prefs.bind).map((data) => ({ data, label: data }))}
+                onChange={(v) => app.update({ tabBind: v.data as TabBinding })}
+              />
+            </PanelSectionRow>
+            <PanelSectionRow>
               <ToggleField
                 label="Только пока держу"
-                description="Отпустите кнопку, чтобы скрыть цену."
+                description="Отпустите кнопку оценки, чтобы скрыть оверлей."
                 checked={prefs.hold}
                 onChange={(hold) => app.update({ hold })}
               />
@@ -313,7 +332,7 @@ function Menu({ app }: { app: Runtime }) {
             </PanelSectionRow>
           </>
         )}
-        {!prefs.hold && (
+        {(!prefs.hold || prefs.bind === 'Выкл.') && (
           <PanelSectionRow>
             <DropdownItem
               label="Скрытие"

@@ -1,6 +1,6 @@
 """Pack only the Decky runtime and licenses, in a reproducible order."""
 import json
-from xml.etree import ElementTree
+import re
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
@@ -11,7 +11,9 @@ manifest = json.loads((DECK / 'plugin.json').read_text('utf-8'))
 version = package['version']
 name = manifest['name']
 assert name == 'CHApoe Overlay' and not manifest['flags']
-assert version == ElementTree.parse(ROOT / 'apps/windows/native/Vaaluation.Windows.csproj').findtext('.//Version')
+# A stable release may target Decky alone. Match the plugin updater's version format.
+assert package['name'] == 'chapoe-decky' and package['type'] == 'module' and manifest['api_version'] == 1
+assert re.fullmatch(r'(?:0|[1-9]\d{0,6})(?:\.(?:0|[1-9]\d{0,6})){2}', version, re.ASCII)
 target = ROOT / 'dist' / f'CHApoe-Overlay-{version}-Decky.zip'
 target.parent.mkdir(exist_ok=True)
 runtime = [

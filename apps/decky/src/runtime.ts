@@ -8,9 +8,12 @@ import {
 import { Navigation, Router } from '@decky/ui';
 import {
   Trigger,
+  craftPanel,
   fromSteam,
   panel,
   settings,
+  type Tab,
+  type CraftPlan,
   type Pad,
   type Settings,
   type View,
@@ -72,8 +75,8 @@ function activeApp() {
 export class Runtime {
   config = read();
   view: View = initial;
-  craft?:
-    (Partial<Awaited<ReturnType<typeof craftItem>>> & { reason: string }) | undefined;
+  craft?: CraftPlan | undefined;
+  tab: Tab = 'price';
   diagnostic = '';
   pad = 'Запустите Path of Exile 2';
   visible = false;
@@ -151,7 +154,12 @@ export class Runtime {
   }
   update(change: Partial<Settings>) {
     const was = this.config;
-    this.config = { ...this.config, ...change };
+    const next = { ...was, ...change };
+    if (was.bind === 'Выкл.' && change.bind && !change.tabBind) {
+      // Re-enable both shortcuts when leaving the menu-only mode.
+      next.tabBind = 'L4';
+    }
+    this.config = settings(JSON.stringify(next), leagues, defaultLeague);
     try {
       localStorage.setItem(STORAGE, JSON.stringify(this.config));
     } catch {
@@ -162,7 +170,11 @@ export class Runtime {
       this.view = initial;
       this.last = '';
       this.craft = undefined;
-    } else if (was.bind !== this.config.bind || was.hold !== this.config.hold) {
+    } else if (
+      was.bind !== this.config.bind ||
+      was.tabBind !== this.config.tabBind ||
+      was.hold !== this.config.hold
+    ) {
       this.hide();
       this.stopController();
       if (this.active) void this.startController();
@@ -253,12 +265,29 @@ export class Runtime {
     const result = this.trigger.press(pad, this.config, this.visible, !insideMenu());
     if (result === 'hide') this.hide();
     if (result === 'capture') void this.capture('pad');
+    if (result === 'tab' && this.view.item)
+      this.selectTab(this.tab === 'craft' ? 'price' : 'craft');
+  }
+
+  showFromMenu(tab: Tab) {
+    if (!this.view.item || !this.active || this.disposed) return;
+    Navigation.CloseSideMenus();
+    this.sourceButton = false;
+    this.visible = true;
+    this.selectTab(tab);
+  }
+
+  private selectTab(tab: Tab) {
+    this.tab = tab;
+    if (tab === 'craft' && !this.craft) void this.plan();
+    else this.paint();
   }
 
   hide() {
     this.generation++;
     this.frame++;
     this.visible = false;
+    this.tab = 'price';
     clearTimeout(this.due);
     cancelTrade();
     this.toast?.dismiss();
@@ -272,7 +301,10 @@ export class Runtime {
     this.changed();
     if (!this.visible || this.disposed) return;
     const frame = ++this.frame;
-    const model = panel(this.view, this.config, this.sourceButton);
+    const model =
+      this.tab === 'craft' && this.view.item && this.craft
+        ? craftPanel(this.view.item, this.config, this.sourceButton, this.craft)
+        : panel(this.view, this.config, this.sourceButton);
     clearTimeout(this.due);
     const held = this.sourceButton && this.config.hold;
     const seconds =
@@ -292,8 +324,10 @@ export class Runtime {
           this.toast = toaster.toast({
             title: model.title,
             body:
-              model.price +
-              (model.score == null ? '' : ' · ценность ' + model.score + '%'),
+              model.tab === 'craft'
+                ? [model.price, model.unit].filter(Boolean).join(' · ')
+                : model.price +
+                  (model.score == null ? '' : ' · ценность ' + model.score + '%'),
             subtext: model.message || model.subtitle,
             playSound: false,
             showNewIndicator: false,
@@ -325,6 +359,7 @@ export class Runtime {
     cancelTrade();
     this.last = '';
     this.craft = undefined;
+    this.tab = 'price';
     this.view = { status: 'Копирую описание…', warning: false };
     this.sourceButton = mode === 'pad';
     this.visible = mode === 'pad' || mode === 'menu';
@@ -365,11 +400,18 @@ export class Runtime {
     }
   }
 
+  // A late price or plan updates the menu but never replaces the other
+  // tab, reopens a dismissed HUD or extends its timeout.
+  private refreshTab(tab: Tab) {
+    if (this.tab === tab) this.paint();
+    else this.changed();
+  }
+
   async compare() {
     if (!this.last || !this.view.item) return;
     const generation = ++this.generation;
     this.view = { item: this.view.item, status: 'Уточняю цену на GGG…', warning: false };
-    this.paint();
+    this.refreshTab('price');
     try {
       const trade = await checkTrade(this.last, this.config.league);
       if (generation !== this.generation) return;
@@ -378,21 +420,32 @@ export class Runtime {
       if (generation !== this.generation) return;
       this.view = { ...this.view, status: errorMessage(e), warning: true };
     }
-    this.paint();
+    this.refreshTab('price');
   }
 
   async plan() {
     if (!this.last) return;
-    const text = this.last;
+    if (this.view.item?.estimate.basis === 'exchange') {
+      this.craft = {
+        verdict: 'unknown',
+        reasonCode: 'unsupported',
+        reason:
+          'Для валюты и биржевых материалов крафт не рассчитывается. Выберите экипировку.',
+      };
+      this.refreshTab('craft');
+      return;
+    }
     const pending = { reason: 'Рассчитываю улучшение…' };
     this.craft = pending;
-    this.changed();
+    this.refreshTab('craft');
+    let plan: CraftPlan;
     try {
-      const report = await craftItem(text, this.config.league);
-      if (this.craft === pending) this.craft = report;
+      plan = await craftItem(this.last, this.config.league);
     } catch (e) {
-      if (this.craft === pending) this.craft = { reason: errorMessage(e) };
+      plan = { verdict: 'unknown', reason: errorMessage(e) };
     }
-    this.changed();
+    if (this.craft !== pending || this.disposed) return;
+    this.craft = plan;
+    this.refreshTab('craft');
   }
 }

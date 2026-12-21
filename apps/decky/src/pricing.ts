@@ -225,16 +225,20 @@ export function createPricing(
         ...quick.context(league, true),
         mode: 'quick',
       });
-      const step = report.steps?.[0];
+      const steps = report.steps ?? [];
+      const step = steps[0];
       return {
         verdict: report.verdict,
+        reasonCode: report.reasonCode,
         reason: report.reason.includes('По рынку')
-          ? 'Проверьте объявления через «Уточнить на GGG». Выгода пока не подтверждена.'
-          : localizeMoney(report.reason),
+          ? 'Выгода пока не подтверждена. Сравните цены на вкладке «Цена» или нажмите «Уточнить на GGG» в Decky.'
+          : localizeMoney(report.reason.replace(' Смените цель в настройках.', '')),
         ...(report.target ? { target: report.target } : {}),
         ...(report.chance != null ? { chance: report.chance } : {}),
-        ...(step && (report.verdict === 'go' || report.verdict === 'risk')
+        // A simulation without reliable prices is a preview, not a recommendation.
+        ...(step && report.verdict !== 'stop'
           ? {
+              stepCount: steps.length,
               next: step.orb,
               nextId: step.id,
               firstCost: step.cost,
