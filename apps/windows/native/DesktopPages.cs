@@ -5,7 +5,7 @@ namespace ExileWorth.Windows;
 
 internal sealed partial class DesktopPages : IDisposable
 {
-    private const string RepositoryUrl = "https://github.com/wild-butterfly/ExileWorth";
+    private const string RepositoryUrl = "https://github.com/RacerCHA/ExileWorth-RU";
 
     private readonly Worker tradeWorker = new();
     private readonly Func<string?> preferred;
@@ -471,10 +471,12 @@ internal sealed partial class DesktopPages : IDisposable
             ShowUpdates();
         };
         ShowUpdates();
+        var ruReleases = new FlatButton(ButtonKind.Primary, "Обновления ExileWorth RU ↗");
+        ruReleases.Click += (_, _) => Process.Start(new ProcessStartInfo($"{RepositoryUrl}/releases/latest") { UseShellExecute = true });
         stack.Add(Ui.Section("Обновления",
             $"Установлена русская сборка ExileWorth {Program.Version}. Проверка показывает версию оригинального проекта на GitHub. " +
             "Установка английских обновлений из приложения отключена, чтобы сохранить русскую версию.",
-            updateText, Ui.Row(updateNow, checkNow, releaseNotes),
+            ruReleases, updateText, Ui.Row(updateNow, checkNow, releaseNotes),
             SwitchRow(autoCheck, "Автоматически проверять версию оригинала",
                 "Приложение запрашивает версию для Windows на GitHub при запуске, при открытии из трея и каждые 15 минут. Данные аккаунта не передаются.", topMargin: 12)));
 
@@ -493,7 +495,7 @@ internal sealed partial class DesktopPages : IDisposable
         var issue = new FlatButton(ButtonKind.Ghost, "Сообщить об ошибке ↗");
         github.Click += (_, _) => Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
         issue.Click += (_, _) => Process.Start(new ProcessStartInfo($"{RepositoryUrl}/issues/new/choose") { UseShellExecute = true });
-        stack.Add(Ui.Section("Справка", $"ExileWorth {Program.Version} · русская сборка для Windows. Ссылки ведут на страницу оригинала.",
+        stack.Add(Ui.Section("Справка", $"ExileWorth {Program.Version} · русская сборка для Windows. Исходный проект разработан wild-butterfly.",
             Ui.Row(github, issue)));
 
         feedback.Margin = new Padding(2, 4, 0, 0);

@@ -91,15 +91,15 @@ function conflict(m: Mod, blocked: Set<string>) {
   return m.groups.some((g) => blocked.has(g));
 }
 
-function baseTags(item: EquipmentItem) {
+function baseName(item: EquipmentItem) {
   const name = item.baseType;
-  if (Object.hasOwn(catalogue.bases, name)) return catalogue.bases[name];
+  if (Object.hasOwn(catalogue.bases, name)) return name;
   if (item.rarity !== 'magic') return null;
   const padded = ' ' + name + ' ';
   const base = Object.keys(catalogue.bases)
     .filter((b) => padded.includes(' ' + b + ' '))
     .sort((a, b) => b.length - a.length)[0];
-  return base ? catalogue.bases[base] : null;
+  return base ?? null;
 }
 
 export interface CraftPlan {
@@ -131,8 +131,9 @@ export function prepareCraft(
     item.influences.length
   )
     return 'Стоп. Для этого состояния предмета безопасного расчёта нет. Проверьте опознание, осквернение и особые свойства.';
-  const tags = new Set(baseTags(item));
-  if (!tags.size || !item.itemLevel)
+  const base = baseName(item);
+  const tags = new Set(base ? catalogue.bases[base] : null);
+  if (!base || !tags.size || !item.itemLevel)
     return 'Не удалось определить базу или уровень предмета. Скопируйте полное описание экипировки.';
   let prefixes = 0,
     suffixes = 0;
@@ -163,6 +164,17 @@ export function prepareCraft(
         return signature(line) === signature(mod.text);
       });
     });
+    // With advanced copy, an unannotated continuation belongs to the
+    // preceding affix. A new named affix cannot be part of a hybrid.
+    if (
+      row.annotation &&
+      explicit[i + 1] &&
+      !explicit[i + 1]!.annotation &&
+      matches.some((m) => m.text.includes('\n'))
+    ) {
+      for (let index = matches.length - 1; index >= 0; index--)
+        if (!matches[index]!.text.includes('\n')) matches.splice(index, 1);
+    }
     const first = matches[0];
     if (
       !first ||
@@ -217,6 +229,7 @@ export function prepareCraft(
         (m) =>
           m.groups.includes(group) &&
           !m.text.includes('\n') &&
+          !/Allies|Minions|Companions|in your Presence/i.test(m.text) &&
           pattern.test(m.text) &&
           (steps.includes('regal') ||
             steps.includes('exalted') ||
@@ -227,7 +240,7 @@ export function prepareCraft(
     const weakest = top.at(-1);
     if (!weakest) continue;
     return {
-      item,
+      item: { ...item, baseType: base },
       tags,
       pool,
       blocked,
@@ -258,6 +271,7 @@ export function simulateCraft(plan: CraftPlan, count = 12000) {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
+  const targets = [...plan.target];
   const pool = plan.pool;
   const initialWeights = pool.map((m) => weight(m, plan.tags));
   const accumulated = new Float64Array(pool.length);
@@ -277,7 +291,8 @@ export function simulateCraft(plan: CraftPlan, count = 12000) {
       }
       if (!total) break;
       attempts[step]!++;
-      const draw = random() * total;
+      // Stratify the initial draw so rare outcomes of that roll are represented.
+      const draw = (step === 0 ? (run + random()) / count : random()) * total;
       let index = 0;
       while (accumulated[index]! <= draw) index++;
       const next = pool[index]!;
@@ -286,9 +301,9 @@ export function simulateCraft(plan: CraftPlan, count = 12000) {
         break;
       }
       next.groups.forEach((g) => blocked.add(g));
-      if ([...plan.target].every((m) => conflict(m, blocked))) break;
       if (next.prefix) p++;
       else s++;
+      if (targets.every((m) => conflict(m, blocked) || (m.prefix ? p : s) >= 3)) break;
       if (next.tags.length) {
         tags ??= new Set(plan.tags);
         for (const tag of next.tags) tags.add(tag);

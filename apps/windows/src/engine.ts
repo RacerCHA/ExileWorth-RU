@@ -27,6 +27,8 @@ const LISTING_CURRENCIES = new Set(['alch', 'chaos', 'divine', 'exalted']);
 export class PriceCheckEngine {
   private item: ReturnType<typeof parseItemText> | null = null;
   private filters: WindowsFilter[] = [];
+  private strictPreset = false;
+  private missingTiers = false;
 
   constructor(private readonly client: TradeClient) {}
 
@@ -93,8 +95,6 @@ export class PriceCheckEngine {
       this.client.getBaseTypeIndex(),
     ]);
     const game = this.client.game;
-    let strict = false;
-    let missingTiers = false;
     if (text !== null || this.filters.length === 0) {
       const preset = pricePreset(
         item,
@@ -102,8 +102,8 @@ export class PriceCheckEngine {
         game === 'poe2' && !enabled ? options : undefined,
       );
       this.filters = preset.rows;
-      strict = preset.strict;
-      missingTiers = preset.missingTiers;
+      this.strictPreset = preset.strict;
+      this.missingTiers = preset.missingTiers;
     }
     const requested = enabled === null ? null : new Set(enabled);
     let filters = this.filters;
@@ -158,7 +158,7 @@ export class PriceCheckEngine {
     // Relax only automatic searches; honor a manually chosen filter set exactly.
     for (
       let attempt = 0;
-      !strict && enabled === null && search.total === 0 && attempt < 2;
+      !this.strictPreset && enabled === null && search.total === 0 && attempt < 2;
       attempt++
     ) {
       const next = relaxWeakest(filters);
@@ -192,7 +192,7 @@ export class PriceCheckEngine {
       listings,
       typical: await this.typical(selected, listings),
       itemName,
-      missingTiers,
+      missingTiers: enabled === null && this.missingTiers,
       skippedRolls: skippedRussianRolls(item, filters),
       filters: filters.map(
         ({

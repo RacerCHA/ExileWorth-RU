@@ -45,6 +45,14 @@ jobs:
           $env:EXILEWORTH_OCR_ARCHIVE = Join-Path $env:RUNNER_TEMP 'ocr.zip'
           Invoke-WebRequest 'https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.46/ExileWorth-0.1.46-Windows-x64.zip' -OutFile $env:EXILEWORTH_OCR_ARCHIVE
           npm run package:windows
+      - name: Render price, craft and settings with fixture data
+        run: dotnet run --project apps/windows/test/forms/FormsCheck.csproj -c Release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Windows-forms
+          path: dist/*.png
+          retention-days: 7
       - name: Compile setup
         shell: pwsh
         run: |

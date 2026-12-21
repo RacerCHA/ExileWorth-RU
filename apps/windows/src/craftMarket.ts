@@ -51,15 +51,29 @@ export async function craftReport(
   const budget = options.budget ?? 10,
     threshold = options.threshold ?? 50;
   const simulation = simulateCraft(plan);
-  let rates = new Map<string, CurrencyRate>();
-  const currencies = [
-    ...new Set(['chaos', 'divine', ...plan.steps.filter((id) => id !== 'exalted')]),
-  ];
-  try {
-    rates = await client.currencyRates(league, currencies, 'exalted');
-  } catch {
-    /* Report missing rates explicitly. Exalted is still usable. */
+  const rates = new Map<string, CurrencyRate>();
+  // The exchange returns only one page per batch. Do not mix cheap crafting
+  // currency with divine orbs, or the latter can disappear from that page.
+  async function loadRates(ids: string[]) {
+    if (!ids.length) return;
+    try {
+      for (const [id, value] of await client.currencyRates(league, ids, 'exalted'))
+        rates.set(id, value);
+    } catch {
+      /* Leave unavailable rates unknown. */
+    }
+    if (ids.length > 1)
+      for (const id of ids) {
+        if (rates.has(id)) continue;
+        try {
+          const quote = await client.currencyRate(league, id, 'exalted');
+          if (quote) rates.set(id, quote);
+        } catch {
+          /* Missing prices are surfaced in the report. */
+        }
+      }
   }
+  await loadRates(plan.steps.filter((id) => id !== 'exalted'));
   const rate = (c: string) => (c === 'exalted' ? 1 : rates.get(c)?.median);
   const steps: string[] = [];
   let expected = 0,
@@ -119,7 +133,7 @@ export async function craftReport(
       '.',
     limit,
     'Проверяйте вещь заново после каждого шага. Стоп при успехе, слабом тире той же группы или заполнении нужной стороны.',
-    'Модель по весам RePoE, 12 000 попыток. Только обычные сферы, без знамений.',
+    'Модель RePoE · 12 000 попыток. У доступных записей свойств и тиров одинаковый вес. Шансы в игре могут отличаться. Только обычные сферы, без знамений.',
   ];
   const rareChance = chance - magicChance;
   const market: string[] = [];
@@ -128,15 +142,19 @@ export async function craftReport(
     expensive = 0;
   let complete = true;
   try {
+    await loadRates(['chaos', 'divine']);
     const stats = await client.getStatIndex();
-    const target = stats.match({ type: 'explicit', text: plan.text });
-    if (!target || target.values[0] === undefined || target.inverted)
-      throw new Error('target');
+    // Use the ordinary price checker's local/global and staff disambiguation.
+    const target = windowsFilters(
+      { ...item, modifiers: [{ type: 'explicit', text: plan.text }] },
+      stats,
+    ).find((row) => row.key.startsWith('0:explicit.'));
+    if (!target || target.value === null || target.inverted) throw new Error('target');
     const anchors = windowsFilters(item, stats)
       .filter(
         (row) =>
           /^\d+:explicit\./.test(row.key) &&
-          row.statId !== target.id &&
+          row.statId !== target.statId &&
           row.value !== null &&
           row.value > 0 &&
           !row.inverted &&
@@ -148,7 +166,7 @@ export async function craftReport(
       id: row.statId,
       value: { min: Math.floor(row.value! * 0.8) },
     }));
-    const after = [...filters, { id: target.id, value: { min: target.values[0] } }];
+    const after = [...filters, { id: target.statId, value: { min: target.value } }];
     async function quote(rarity: string, modifiers: StatFilter[]) {
       const search = await client.search(
         league,
@@ -175,6 +193,11 @@ export async function craftReport(
       const offers = toPricedListings(
         await client.fetchListings(search.result, search.id, false, check),
       );
+      const unpriced = offers.filter((offer) => !rate(offer.currency));
+      if (unpriced.length) {
+        complete = false;
+        market.push('Не удалось пересчитать в ex объявлений: ' + unpriced.length + '.');
+      }
       const sellers = new Set<string>();
       return offers
         .flatMap((offer) => {

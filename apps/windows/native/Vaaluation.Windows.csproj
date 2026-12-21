@@ -16,6 +16,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+    <InternalsVisibleTo Include="FormsCheck" />
     <EmbeddedResource Include="runeshapes.png" LogicalName="Release.runeshapes.png" />
     <EmbeddedResource Include="../../macos/src/assets/changes.json" LogicalName="Release.changes.json" />
     <EmbeddedResource Include="../../macos/src/assets/classes/*.png" LogicalName="HomeArt.%(Filename).png" />

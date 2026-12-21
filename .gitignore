@@ -46,3 +46,5 @@ npm-debug.log*
 
 /apps/windows/test/desktop/bin/
 /apps/windows/test/desktop/obj/
+/apps/windows/test/forms/bin/
+/apps/windows/test/forms/obj/

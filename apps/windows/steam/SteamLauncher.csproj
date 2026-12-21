@@ -4,7 +4,7 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0</TargetFramework>
     <AssemblyName>ExileWorthSteam</AssemblyName>
-    <Version>0.1.46</Version>
+    <Version>0.2.0</Version>
     <ApplicationIcon>../native/ExileWorth.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

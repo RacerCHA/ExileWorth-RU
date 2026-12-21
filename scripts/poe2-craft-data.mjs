@@ -1,11 +1,13 @@
 // Inputs: https://repoe-fork.github.io/poe2/ (see apps/windows/REPOE-LICENSE.txt).
 import { readFile, writeFile } from 'node:fs/promises';
+import { argv } from 'node:process';
+import { URL } from 'node:url';
+import { log } from 'node:console';
 import { join } from 'node:path';
 
 async function source(file) {
-  if (process.argv[2])
-    return JSON.parse(await readFile(join(process.argv[2], file), 'utf8'));
-  const r = await fetch('https://repoe-fork.github.io/poe2/' + file);
+  if (argv[2]) return JSON.parse(await readFile(join(argv[2], file), 'utf8'));
+  const r = await globalThis.fetch('https://repoe-fork.github.io/poe2/' + file);
   if (!r.ok) throw new Error(file + ' ' + r.status);
   return r.json();
 }
@@ -50,4 +52,4 @@ await writeFile(
   new URL('../apps/windows/src/craft-data.json', import.meta.url),
   JSON.stringify({ bases, mods }) + '\n',
 );
-console.log(Object.keys(bases).length, 'bases,', mods.length, 'modifiers');
+log(Object.keys(bases).length, 'bases,', mods.length, 'modifiers');

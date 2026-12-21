@@ -68,6 +68,19 @@ internal sealed class ReleaseNews : Panel
     {
         using var data = Resource("changes.json");
         notes = JsonSerializer.Deserialize<Notes>(data, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
+        notes = notes with
+        {
+            Id = "exileworth-ru-0.2.0",
+            Title = "ExileWorth RU 0.2.0 для Windows",
+            Summary = "Гибкий оверлей, правила поиска, кнопки геймпада и планирование крафта в PoE 2.",
+            Changes = [
+                "Тяните за нижние углы оверлея. Размер и положение сохраняются. Двойной щелчок по заголовку сбрасывает их.",
+                "В настройках оценки можно сразу выбрать все свойства или ограничить их по тиру отдельно для каждой редкости.",
+                "Вкладка «Крафт» для экипировки PoE 2 показывает порядок действий, затраты и модельный шанс нужного свойства.",
+                "Назначьте до шести клавиш или кнопок на каждую команду. View / Back на XInput переключает видимость оверлея."
+            ],
+            Windows = "После каждого изменения предмета заново проверьте его и оставшийся бюджет."
+        };
         using var source = Resource("runeshapes.png");
         using var original = Image.FromStream(source);
         screenshot = new Bitmap(original);
