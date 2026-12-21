@@ -18,16 +18,16 @@ internal static class BulkChecks
         var save = Find("Сохранить");
         var list = Find("Мои цены");
         var clear = Find("Очистить");
-        // Main is an STA with no Application.Run loop. Let async button handlers
-        // resume on the form thread until the worker has answered.
-        void WaitForReply()
+        // Use the ordinary modal WinForms loop. Re-entrant DoEvents calls can
+        // block completions and starve the worker when multiple forms repaint.
+        async Task WaitForReply(string phase)
         {
+            Console.WriteLine("Bulk: " + phase);
             var elapsed = Stopwatch.StartNew();
             while (!list.Enabled)
             {
-                if (elapsed.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException("Bulk worker");
-                Application.DoEvents();
-                Thread.Sleep(10);
+                if (elapsed.Elapsed > TimeSpan.FromSeconds(20)) throw new TimeoutException("Bulk worker: " + phase);
+                await Task.Delay(10);
             }
         }
         void Expect(params string[] labels)
@@ -36,16 +36,15 @@ internal static class BulkChecks
                 if (table.AccessibleDescription?.Contains(text) != true)
                     throw new Exception($"Missing {text} in bulk quotes: {table.AccessibleDescription}");
         }
-        try
+        async Task Exercise()
         {
-            form.Show();
-            WaitForReply();
+            await WaitForReply("initial list");
             if (input.TextLength != 0 || !input.Multiline || save.Enabled || clear.Enabled || !Find("Открыть TFT").Visible)
                 throw new Exception("Unexpected initial bulk state.");
             const string sample = "WTS 100 Chaos Orb = 4 div\r\nWTB 25 Сфера хаоса по 12 ex\r\n100 chaos";
             input.Text = sample;
             preview.PerformClick();
-            WaitForReply();
+            await WaitForReply("import");
             if (!save.Enabled || form.Changed || clear.Enabled || table.Height < 210)
                 throw new Exception("Incomplete or prematurely saved bulk preview.");
             Expect("Продажа · TFT", "Покупка · TFT", "100 ×", "25 ×", "4 div", "300 ex", "0,04 div / шт.", "12 ex / шт.");
@@ -67,27 +66,36 @@ internal static class BulkChecks
             input.Text = "100 chaos";
             if (save.Enabled) throw new Exception("Edited text can bypass bulk preview.");
             preview.PerformClick();
-            WaitForReply();
+            await WaitForReply("calculator");
             if (save.Enabled) throw new Exception("Calculator result treated as an offer.");
             input.Text = sample;
             preview.PerformClick();
-            WaitForReply();
+            await WaitForReply("re-import");
             save.PerformClick();
-            WaitForReply();
+            await WaitForReply("save");
             if (!form.Changed || save.Enabled || !clear.Enabled) throw new Exception("Bulk save did not complete.");
             list.PerformClick();
-            WaitForReply();
+            await WaitForReply("saved prices");
             Expect("4 div", "300 ex");
             if (table.AccessibleDescription!.Split('\n').Length != 2) throw new Exception("Wrong saved offer count.");
 
             Console.WriteLine("PASS: bulk preview, calculator, saving, price comparison and both themes");
         }
-        finally
+        Exception? failure = null;
+        form.Shown += async (_, _) =>
         {
-            WindowTheme.ApplyTheme(theme);
-            if (form.Changed)
-                Task.Run(() => worker.SendAsync<BulkResult>(new { action = "bulk", game = "poe2",
-                    preferred = league, command = "clear", text = "" })).GetAwaiter().GetResult();
-        }
+            try
+            {
+                await Exercise();
+                var cleared = await worker.SendAsync<BulkResult>(new { action = "bulk", game = "poe2",
+                    preferred = league, command = "clear", text = "" });
+                if (cleared.Stored != 0) throw new Exception("Test league was not cleared.");
+            }
+            catch (Exception error) { failure = error; }
+            finally { form.DialogResult = DialogResult.OK; }
+        };
+        form.ShowDialog();
+        WindowTheme.ApplyTheme(theme);
+        if (failure != null) throw new Exception("Bulk dialog check failed", failure);
     }
 }

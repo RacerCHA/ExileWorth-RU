@@ -16,6 +16,7 @@ internal static class FormsCheck
 
     private static void Render(Control control, string name)
     {
+        Console.WriteLine("Rendering " + name);
         control.PerformLayout();
         using var buffer = new Bitmap(control.Width, control.Height);
         control.DrawToBitmap(buffer, control.ClientRectangle);
@@ -25,6 +26,11 @@ internal static class FormsCheck
     [STAThread]
     public static void Main()
     {
+        Application.SetUnhandledExceptionMode(UnhandledExceptionMode.ThrowException);
+        using var timeout = new System.Threading.Timer(_ => {
+            Console.Error.WriteLine("Windows form tests timed out.");
+            Environment.Exit(1);
+        }, null, TimeSpan.FromSeconds(100), Timeout.InfiniteTimeSpan);
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
@@ -55,7 +61,7 @@ internal static class FormsCheck
         Render(pages.Settings, "settings");
         var scroller = controls.OfType<Panel>().First(c=>c.AutoScroll && c.Contains(useAll));
         scroller.AutoScrollPosition = new Point(0, Math.Max(0, useAll.PointToScreen(Point.Empty).Y - scroller.PointToScreen(Point.Empty).Y - 122));
-        scroller.ScrollControlIntoView(auto);
+        scroller.AutoScrollPosition = new Point(0, Math.Max(0, -scroller.AutoScrollPosition.Y + auto.PointToScreen(Point.Empty).Y - scroller.PointToScreen(Point.Empty).Y - 92));
         Render(pages.Settings, "price-settings");
         var best = controls.OfType<Button>().Single(c=>c.AccessibleName=="От T1 до порога для всех редкостей");
         best.PerformClick();
@@ -66,7 +72,7 @@ internal static class FormsCheck
         var update = controls.OfType<Button>().Single(c=>c.Text=="Обновить с GitHub");
         if (!update.Enabled || !controls.OfType<Toggle>().Any(c=>c.AccessibleName=="Автообновление с GitHub" && c.Checked))
             throw new Exception("Unavailable GitHub update controls.");
-        scroller.ScrollControlIntoView(update);
+        scroller.AutoScrollPosition = new Point(0, Math.Max(0, -scroller.AutoScrollPosition.Y + update.PointToScreen(Point.Empty).Y - scroller.PointToScreen(Point.Empty).Y - 134));
         Render(pages.Settings, "github-settings");
         useAll.PerformClick();
         form.Hide();
@@ -87,8 +93,8 @@ internal static class FormsCheck
             using var output = File.Create(Path.Combine(AppContext.BaseDirectory, name));
             input.CopyTo(output);
         }
+        using (var bulkWorker = new Worker()) BulkChecks.Verify(bulkWorker, Render);
         using var worker = new Worker();
-        BulkChecks.Verify(worker, Render);
         var preview = Task.Run(() => worker.SendAsync<ItemPreview>(
             new { action = "preview", game = "poe2", text = copy, options = state.Options })).GetAwaiter().GetResult();
         var rows = preview.Filters.Where(f=>f.Key.Contains(":explicit.")).ToArray();
@@ -146,7 +152,7 @@ internal static class FormsCheck
         Render(overlay,"tiers");
         Button Find(string caption) => Children(overlay).OfType<Button>().Single(b=>b.Text == caption && b.Visible);
         overlay.Present(price with { Listings = [], Total = 0, Typical = null, CooldownSeconds = 580,
-            Meta = "Лимит торговли · автопоиск через 9:40", LimitExplanation = "Сайт торговли временно ограничил запросы." }, "");
+            Meta = "Торговля на паузе · 9:40", LimitExplanation = "Сайт торговли временно ограничил запросы." }, "");
         var modifiers = Children(overlay).OfType<ModifierView>().Single();
         if (Find("9:40").Enabled || !modifiers.Enabled || rows.Any(r=>!modifiers.Selected.Contains(r.Key)))
             throw new Exception("Local filters unavailable during cooldown");

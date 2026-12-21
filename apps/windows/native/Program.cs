@@ -4,7 +4,7 @@ namespace ExileWorth.Windows;
 
 internal static class Program
 {
-    public static string Version => Application.ProductVersion.Split('+')[0];
+    public static string Version { get; } = typeof(Program).Assembly.GetName().Version!.ToString(3);
 
     /// <summary>Passed by the Steam launch option (Settings → Startup).</summary>
     public const string WithGameArgument = "--with-game";
