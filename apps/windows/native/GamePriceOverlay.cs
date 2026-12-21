@@ -171,9 +171,8 @@ internal sealed class GamePriceOverlay : Form
         g.DrawLine(pen, 0, 3, 0, 10);
         return image;
     }
-    private static readonly Bitmap FreePin = PinIcon(false), FixedPin = PinIcon(true);
+    private Bitmap freePin = PinIcon(false), fixedPin = PinIcon(true);
     private readonly FlatButton pin = new(ButtonKind.Icon, "") {
-        Icon = FreePin,
         TabStop = false, AccessibleName = "Закрепить оверлей", Anchor = AnchorStyles.Right, Margin = Padding.Empty
     };
     public bool CombiningPages => pin.Selected;
@@ -200,7 +199,7 @@ internal sealed class GamePriceOverlay : Form
         autoPin = false;
         if (!value) { scrollPause.Stop(); ComparisonRevision++; }
         pin.Selected = value;
-        pin.Icon = value ? FixedPin : FreePin;
+        pin.Icon = value ? fixedPin : freePin;
         pin.AccessibleName = value ? "Открепить оверлей" : "Закрепить оверлей";
     }
 
@@ -391,6 +390,7 @@ internal sealed class GamePriceOverlay : Form
         tabs.Controls.Add(priceTab, 1, 0);
         tabs.Controls.Add(tradeTab, 2, 0);
         tabs.Controls.Add(craftTab, 3, 0);
+        pin.Icon = freePin;
         tabs.Controls.Add(pin, 5, 0);
         tabs.Controls.Add(close, 6, 0);
         strip.Controls.Add(tabs, 0, 0);
@@ -804,6 +804,11 @@ internal sealed class GamePriceOverlay : Form
         if (IsHandleCreated) WindowTheme.ApplyPopupFrame(Handle);
         WindowTheme.Repaint(this);
         WindowTheme.Repaint(launcher);
+        freePin.Dispose();
+        fixedPin.Dispose();
+        freePin = PinIcon(false);
+        fixedPin = PinIcon(true);
+        pin.Icon = pinned ? fixedPin : freePin;
         if (rewards.TextLength > 0) ApplyRewardColors();
     }
 
@@ -954,7 +959,7 @@ internal sealed class GamePriceOverlay : Form
         presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
         temporarilyHidden = false;
         autoPin = !pin.Selected;
-        pin.Icon = FixedPin;
+        pin.Icon = fixedPin;
         pin.AccessibleName = "Открепить оверлей";
         // Preserve the user's panel if it is already open. Only a separate, unsolicited
         // popup (or the Trades launcher) should cover as little of the game as possible.
@@ -1046,6 +1051,7 @@ internal sealed class GamePriceOverlay : Form
             rewards.Select(0, 0);
             rewards.ScrollToCaret();
         }
+        listings.Preview = view.AwaitingSearch && !view.Busy && view.CooldownSeconds == 0 ? view.Estimate : null;
         listings.Exchange = view.Exchange;
         listings.ExchangeUnit = view.ExchangeUnit;
         int headerHeight = header.MeasuredHeight;
@@ -1059,7 +1065,8 @@ internal sealed class GamePriceOverlay : Form
         if (!ReferenceEquals(listings.Listings, view.Listings)) listings.Listings = view.Listings;
         string placeholder = view.LimitExplanation ?? (view.Busy ? "Поиск…" :
             view.AwaitingSearch && view.Estimate is { } preview ? preview.Hint : message);
-        if (!ReferenceEquals(shownFilters, view.Filters)) tip.SetToolTip(header, view.Estimate?.Describe());
+        string? hint = view.Typical is null ? view.Estimate?.Describe() : null;
+        if (hint != tip.GetToolTip(header)) tip.SetToolTip(header, hint);
         // Keep unsearched ticks until a new result replaces the modifiers.
         if (!ReferenceEquals(shownFilters, view.Filters))
         {
@@ -1097,7 +1104,7 @@ internal sealed class GamePriceOverlay : Form
         properties.Enabled = !view.Busy && modifiers.HasValidMinimums;
         preset.Enabled = !view.Busy;
         if (view.Busy) presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
-        currency.Visible = sellers.Visible = !view.Exchange;
+        currency.Visible = sellers.Visible = !view.Exchange && !(view.AwaitingSearch && view.Estimate?.Basis == "exchange");
         currency.Enabled = sellers.Enabled = !view.Busy && cooldownSeconds == 0;
         if (selectedCurrency != view.Currency)
         {
@@ -1254,6 +1261,8 @@ internal sealed class GamePriceOverlay : Form
     {
         if (disposing)
         {
+            freePin.Dispose();
+            fixedPin.Dispose();
             scrollPause.Dispose();
             tip.Dispose();
             StopWatchingInput();

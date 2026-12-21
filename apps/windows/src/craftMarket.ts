@@ -427,6 +427,8 @@ export async function craftReport(
       stats,
     ).find((row) => row.key.startsWith('0:explicit.'));
     if (!target || target.value === null || target.inverted) throw new Error('target');
+    // Keep the third high-impact affix on both sides. A two-stat search can
+    // underprice a good three-stat base enough to suggest an unnecessary roll.
     const anchors = windowsFilters(item, stats)
       .filter(
         (row) =>
@@ -438,10 +440,10 @@ export async function craftReport(
           row.option === undefined,
       )
       .sort((a, b) => b.weight - a.weight)
-      .slice(0, 2);
+      .slice(0, 3);
     const filters: StatFilter[] = anchors.map((row) => ({
       id: row.statId,
-      value: { min: Math.ceil(row.value! * 0.8) },
+      value: { min: Math.ceil(row.value! * 0.9) },
     }));
     const after = [...filters, { id: target.statId, value: { min: target.value } }];
     async function quote(rarity: string, modifiers: StatFilter[]) {
@@ -496,7 +498,7 @@ export async function craftReport(
       'Лига · ' + league,
       'Отдельный поиск аналогов. Та же база, ' +
         (anchors.length
-          ? 'от 80% значений · ' + anchors.map((a) => a.label).join(', ')
+          ? 'от 90% значений · ' + anchors.map((a) => a.label).join(', ')
           : 'без дополнительных свойств') +
         '.',
       'До 10 дешёвых объявлений. Минимум 3 разных продавца, по одной самой низкой цене. При промахе цена считается неизменной.',

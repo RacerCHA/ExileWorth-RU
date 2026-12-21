@@ -658,6 +658,48 @@ internal sealed class ListingView : ScrollList
         CurrencyIcons.Changed += Invalidate;
     }
 
+    public QuickEstimate? Preview { get; set; }
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if (Preview is not { } preview || Count != 0)
+        {
+            base.OnPaint(e);
+            return;
+        }
+        var g = e.Graphics;
+        g.Clear(BackColor);
+        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        int pad = this.Px(10), width = Width - 2 * pad, y = this.Px(7);
+        if (width <= 0) return;
+        int row = this.Px(30), gap = this.Px(6);
+        var facts = preview.Facts();
+        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+            TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
+        if (facts.Length > 0 && Height > (facts.Length + 3) * row)
+        {
+            var head = preview.DivineRate is not null || preview.ChaosRate is not null ? "ПО КУРСУ БИРЖИ" : "ПОПУЛЯРНОСТЬ БИЛДА";
+            TextRenderer.DrawText(g, head, WindowTheme.Sans(8, FontStyle.Bold), new Rectangle(pad,y,width,row),
+                WindowTheme.AccentSoftText, flags);
+            y += row;
+            foreach (var (caption, value) in facts)
+            {
+                var cell = new Rectangle(this.Px(2), y, Width - this.Px(6), row);
+                WindowTheme.FillRounded(g, cell, this.Px(6), WindowTheme.Raised);
+                var number = WindowTheme.Sans(9f, FontStyle.Bold);
+                int right = Math.Min(width * 3 / 5, TextRenderer.MeasureText(g,value,number,Size.Empty,flags).Width + gap);
+                TextRenderer.DrawText(g, caption, WindowTheme.Sans(9f), new Rectangle(pad, y, width - gap - right, row),
+                    WindowTheme.Secondary, flags);
+                TextRenderer.DrawText(g, value, number, new Rectangle(Width - pad - right, y, right, row),
+                    WindowTheme.Foreground, flags | TextFormatFlags.Right);
+                y += row + gap;
+            }
+            y += gap;
+        }
+        TextRenderer.DrawText(g, preview.Hint, WindowTheme.Sans(9.5f),
+            new Rectangle(pad, y, width, Math.Max(0, Height - y)), WindowTheme.Secondary,
+            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+    }
+
     public bool ShowLevel { get; init; } = true;
     public bool Exchange { get; set; }
     /// <summary>The currency exchange rows are priced in: chaos on PoE 1, exalted on PoE 2.</summary>

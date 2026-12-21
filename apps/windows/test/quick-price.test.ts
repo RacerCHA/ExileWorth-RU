@@ -67,6 +67,9 @@ describe('PoE 2 local estimates', () => {
     });
     expect(quote.low).toBeCloseTo(2 * rates.rate(league, 'divine')!);
     expect(quote.sample).toBeGreaterThan(1);
+    expect(quote.divineRate).toEqual(quote.unit);
+    expect(quote.chaosRate).toBeGreaterThan(0);
+    expect(quick.quote(stack, 'Unknown League').divineRate).toBeUndefined();
     expect(quick.quote(stack, 'Unknown League').low).toBeUndefined();
     expect(rates.leagues().selected).toEqual(league);
   });

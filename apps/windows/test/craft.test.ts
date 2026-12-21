@@ -62,6 +62,11 @@ function market(prices = [100, 120, 125], extra: Record<string, number> = {}) {
               { type: 'explicit', text: '+#% to Chaos Resistance', id: 'explicit.chaos' },
               { type: 'explicit', text: '+# to maximum Life', id: 'explicit.life' },
               { type: 'explicit', text: '+#% to Fire Resistance', id: 'explicit.fire' },
+              {
+                type: 'explicit',
+                text: '+#% to Lightning Resistance',
+                id: 'explicit.lightning',
+              },
             ],
           },
         ],
@@ -149,6 +154,16 @@ describe('craft planner', () => {
     expect(report.expensive).toBe(0);
     expect(search).toHaveBeenCalledTimes(2);
     const payload = search.mock.calls[1]![1].query;
+    const before = search.mock.calls[0]![1].query.stats[0]!.filters;
+    expect(before).toHaveLength(3);
+    expect(before).toEqual(
+      expect.arrayContaining([
+        { id: 'explicit.life', value: { min: 74 } },
+        { id: 'explicit.fire', value: { min: 28 } },
+        { id: 'explicit.lightning', value: { min: 21 } },
+      ]),
+    );
+    expect(payload.stats[0]!.filters.slice(0, 3)).toEqual(before);
     expect(payload.type).toBe('Amethyst Ring');
     expect(payload.status.option).toBe('online');
     expect(payload.stats[0]!.filters).toContainEqual({

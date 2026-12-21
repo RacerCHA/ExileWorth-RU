@@ -88,6 +88,11 @@ internal static class FormsCheck
         var quick = price with { Listings = [], Total = 0, Typical = null, Estimate = preview.Estimate, AwaitingSearch = true };
         overlay.Present(quick, "«Поиск» уточнит цену по текущим предложениям.");
         Render(overlay, "quick-gear");
+        var observed = new QuickEstimate("listings", "Объявления за 24 ч · близких вещей 8", "сопротивления, здоровье, мана",
+            "medium", 20, 32, Score: preview.Estimate.Score, Sample: 8, DivineRate: 310, ChaosRate: 11);
+        if (observed.Facts().Length != 2 || !observed.Amount.Contains("20–32")) throw new Exception("Missing range");
+        overlay.Present(quick with { Estimate = observed }, "«Поиск» уточнит цену по текущим предложениям.");
+        Render(overlay, "quick-listings");
         var bow = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
             text = "Item Class: Bows\nRarity: Rare\nDoom Arc\nCrude Bow\n--------\nItem Level: 82\n--------\n+4 to Level of all Projectile Skills\n15% increased Attack Speed\n120% increased Physical Damage" })).GetAwaiter().GetResult();
         overlay.Present(quick with { Title = bow.ItemName, Filters = bow.Filters, Estimate = bow.Estimate }, "«Поиск» уточнит цену по текущим предложениям.");
@@ -97,7 +102,7 @@ internal static class FormsCheck
         if (stack.Equipment || !stack.WaitForSearch(null)) throw new Exception("Exchange preview triggers unwanted trade");
         // CI can run after the built-in hourly snapshot expires.
         var quote = stack.Estimate?.Basis == "exchange" ? stack.Estimate :
-            new QuickEstimate("exchange", "Биржа GGG · тест", "Цена по объёму сделок", "high", 620, 620, 310, Quantity: 2, Sample: 1200);
+            new QuickEstimate("exchange", "Биржа GGG · тест", "Цена по объёму сделок", "high", 620, 620, 310, Quantity: 2, Sample: 1200, DivineRate: 310, ChaosRate: 11);
         if (quote.Quantity != 2 || Math.Abs((quote.Low ?? 0) - 2 * (quote.Unit ?? -1)) > 0.01) throw new Exception("Bad stack price");
         overlay.Present(quick with { Title = stack.ItemName, Filters = [], Estimate = quote, Equipment = false }, "«Поиск» уточнит цену по текущим предложениям.");
         Render(overlay, "quick-exchange");

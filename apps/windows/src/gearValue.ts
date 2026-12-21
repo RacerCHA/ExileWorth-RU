@@ -12,6 +12,7 @@ export interface GearValue {
   score: number;
   confidence: 'low' | 'medium' | 'high' | 'none';
   build?: string;
+  share?: number;
   reason: string;
   source: string;
   sample?: number;
@@ -429,7 +430,7 @@ export function gearValue(
   const unique = item.rarity === 'unique';
   const base = {
     score: demand.score,
-    ...(demand.build ? { build: demand.build } : {}),
+    ...(demand.build ? { build: demand.build, share: demand.share! } : {}),
     reason: !item.identified
       ? 'Сначала опознайте вещь.'
       : unique

@@ -79,6 +79,7 @@ describe('PoE 2 build fit', () => {
   it('uses the matching public ladder only and keeps the snapshot date visible', () => {
     const result = value(bow);
     expect(result.build).toContain('Снайпер');
+    expect(result.share).toBeCloseTo(6.1 * 0.76);
     expect(result.reason).toMatch(/атак|уровни/);
     expect(result.source).toContain('9SKY');
     expect(value(bow, [], '  Завоеватели Рэкласта ').build).toBe(result.build);

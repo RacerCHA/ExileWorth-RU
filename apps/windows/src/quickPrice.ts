@@ -134,6 +134,16 @@ export class QuickPrice {
     };
   }
   quote(item: ParsedItem, league: string, refresh = false): QuickEstimate {
+    const estimate = this.estimate(item, league, refresh);
+    if (estimate.low && estimate.basis !== 'materials') {
+      const div = this.market.rate(league, 'divine');
+      const chaos = this.market.rate(league, 'chaos');
+      if (div) estimate.divineRate = div;
+      if (chaos) estimate.chaosRate = chaos;
+    }
+    return estimate;
+  }
+  private estimate(item: ParsedItem, league: string, refresh: boolean): QuickEstimate {
     const exchange = this.market.exchange(item, league);
     if (exchange) return exchange;
     if (item.kind === 'equipment') {

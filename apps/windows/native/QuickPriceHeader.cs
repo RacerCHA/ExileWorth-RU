@@ -2,7 +2,8 @@ namespace ExileWorth.Windows;
 
 internal sealed record QuickEstimate(string Basis, string Source, string Reason, string Confidence, double? Low = null,
     double? High = null, double? Unit = null, double? Score = null, long? At = null, long? Sample = null,
-    long? Quantity = null, string? Build = null, string? League = null)
+    long? Quantity = null, string? Build = null, string? League = null, double? Share = null,
+    double? DivineRate = null, double? ChaosRate = null)
 {
     private static string Price(double value) => value switch
     {
@@ -39,6 +40,24 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
             string time = age.TotalHours >= 1 ? $"{(int)age.TotalHours} ч" : $"{Math.Max(0, (int)age.TotalMinutes)} мин";
             return $"{Source}   ·   {time} назад" + (Confidence == "low" ? "   ·   мало данных" : "");
         }
+    }
+    public (string Caption, string Value)[] Facts()
+    {
+        if (Basis is ("exchange" or "unique" or "listings") && Low is > 0)
+        {
+            string Convert(double rate, string currency)
+            {
+                string low = Price(Low.Value / rate), high = Price((High ?? Low.Value) / rate);
+                return (low == high ? low : $"{low}–{high}") + " " + currency;
+            }
+            var rows = new List<(string, string)>();
+            if (DivineRate is > 0) rows.Add(("Божественные сферы", Convert(DivineRate.Value, "div")));
+            if (ChaosRate is > 0) rows.Add(("Сферы хаоса", Convert(ChaosRate.Value, "chaos")));
+            return rows.ToArray();
+        }
+        if (Build is not null && Share is > 0)
+            return [("Подходит для билда", Build), ("Доля в выборке лиги", $"≈ {Share:0.0}%")];
+        return [];
     }
     public string Hint => Basis switch
     {

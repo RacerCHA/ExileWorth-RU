@@ -81,6 +81,9 @@ export interface QuickEstimate {
   sample?: number;
   score?: number;
   build?: string;
+  share?: number;
+  divineRate?: number;
+  chaosRate?: number;
   at?: number;
   quantity?: number;
   unit?: number;
