@@ -6,6 +6,7 @@ export default defineConfig({
       'packages/**/src/**/*.test.ts',
       'packages/**/test/**/*.test.ts',
       'apps/windows/test/**/*.test.ts',
+      'apps/decky/tests/**/*.test.ts',
       'scripts/**/*.test.mjs',
     ],
   },

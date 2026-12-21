@@ -4,7 +4,8 @@ import type { EquipmentItem } from '@vaaluation/shared-types';
 import type { TradeClient } from '@vaaluation/trade-client';
 import { parseFetchResponse } from '../../../packages/trade-client/src/validate';
 import { QuickPrice } from '../src/quickPrice';
-import { LocalStore, QuickMarket, startLeague } from '../src/quickMarket';
+import { LocalStore } from '../src/localStore';
+import { QuickMarket, startLeague } from '../src/quickMarket';
 import { craftStep } from '../src/craftStep';
 import data from '../src/quick-data.json';
 

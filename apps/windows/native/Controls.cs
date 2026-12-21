@@ -658,7 +658,18 @@ internal sealed class ListingView : ScrollList
         CurrencyIcons.Changed += Invalidate;
     }
 
-    public QuickEstimate? Preview { get; set; }
+    private QuickEstimate? previewValue;
+    public QuickEstimate? Preview
+    {
+        get => previewValue;
+        set
+        {
+            if (ReferenceEquals(value, previewValue)) return;
+            previewValue = value;
+            AccessibleDescription = value?.Describe();
+            Reset();
+        }
+    }
     protected override void OnPaint(PaintEventArgs e)
     {
         if (Preview is not { } preview || Count != 0)
@@ -675,7 +686,36 @@ internal sealed class ListingView : ScrollList
         var facts = preview.Facts();
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
             TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-        if (facts.Length > 0 && Height >= 3 * row)
+        if (preview.Factors is { Length: > 0 } factors && Height >= row * 3)
+        {
+            int line = this.Px(23), bar = width / 4;
+            int capacity = Math.Clamp((Height - y - 3 * row) / line, 1, factors.Length);
+            var heading = "ВКЛАД В ЦЕННОСТЬ" + (preview.BuildDate == null ? "" : "    ·    БИЛДЫ " + preview.BuildDate);
+            TextRenderer.DrawText(g, heading, WindowTheme.Sans(8, FontStyle.Bold), new Rectangle(pad,y,width,row),
+                WindowTheme.AccentSoftText, flags);
+            y += row;
+            int maximum = Math.Max(1, factors.Max(f=>Math.Abs(f.Points)));
+            var ordered = factors.OrderByDescending(f=>f.Kind == "build").ThenByDescending(f=>f.Points).ToArray();
+            for (int i = 0; i < capacity; i++)
+            {
+                var f = ordered[i];
+                if (i == capacity - 1 && capacity < ordered.Length)
+                    f = new GearFactor("Остальные факторы", ordered.Skip(i).Sum(v=>v.Points), "rest");
+                int right = this.Px(43), bx = Width - pad - right - bar;
+                var fill = f.Kind == "build" ? WindowTheme.UpText : f.Kind == "combo" ? WindowTheme.Gold : WindowTheme.Accent;
+                TextRenderer.DrawText(g, f.Label, WindowTheme.Sans(9f), new Rectangle(pad,y,width - bar - right - gap,line),
+                    WindowTheme.Body, flags);
+                var meter = new Rectangle(bx,y + line / 2 - this.Px(2),bar,this.Px(4));
+                WindowTheme.FillRounded(g,meter,this.Px(2),WindowTheme.BorderStrong);
+                meter.Width = Math.Clamp(bar * Math.Abs(f.Points) / maximum, 1, bar);
+                WindowTheme.FillRounded(g,meter,this.Px(2),fill);
+                TextRenderer.DrawText(g,f.Points.ToString("+0;-0;0"),WindowTheme.Mono(9f,FontStyle.Bold),
+                    new Rectangle(Width - pad - right,y,right,line),WindowTheme.Foreground,flags | TextFormatFlags.Right);
+                y += line;
+            }
+            y += gap;
+        }
+        if (facts.Length > 0 && Height - y >= 3 * row)
         {
             var head = preview.Bulk is { Length: > 0 } ? "ПАРТИИ И КУРС БИРЖИ" : preview.DivineRate is not null || preview.ChaosRate is not null ? "ПО КУРСУ БИРЖИ" : "ПОПУЛЯРНОСТЬ БИЛДА";
             TextRenderer.DrawText(g, head, WindowTheme.Sans(8, FontStyle.Bold), new Rectangle(pad,y,width,row),
@@ -713,7 +753,8 @@ internal sealed class ListingView : ScrollList
         set { listings = value; Reset(); }
     }
 
-    protected override int Count => listings.Count;
+    // A click on a contribution must never copy the offer hidden underneath it.
+    protected override int Count => Preview is not null ? 0 : listings.Count;
     protected override int RowHeight => this.Px(compact ? 24 : 30);
     protected override int HeaderHeight => this.Px(compact ? 22 : 26);
 
@@ -1538,7 +1579,9 @@ internal sealed partial class PriceHeader : Control
         this.typical = typical;
         this.total = total;
         this.exchange = exchange;
-        quick = typical is null ? estimate : null;
+        if (!ReferenceEquals(quick, estimate) || typical is null) DetailsOpen = false;
+        quick = typical is null || estimate?.HasFactors == true ? estimate : null;
+        Cursor = typical is not null && quick?.HasFactors == true ? Cursors.Hand : Cursors.Default;
         AccessibleDescription = quick?.Describe();
         AccessibleName = typical is null ? title
             : $"{title}, {(exchange ? "курс за штуку" : "типичная цена")} {WindowTheme.Amount(typical.Amount)} {typical.Currency}";

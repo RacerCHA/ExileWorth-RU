@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { fingerprint } from './fingerprint';
 import type { EquipmentItem, ParsedItem } from '@vaaluation/shared-types';
 import { parseItemText } from '@vaaluation/item-parser';
 import {
@@ -38,8 +38,7 @@ type Observation = Comparable & {
   currency?: string;
   amount?: number;
 };
-const anonymousKey = (values: string[]) =>
-  createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+const anonymousKey = (values: string[]) => fingerprint(JSON.stringify(values), 32);
 const isKey = (key: unknown) => typeof key === 'string' && /^[a-f0-9]{32}$/.test(key);
 const isCurrency = (id: unknown) =>
   typeof id === 'string' && /^[a-z0-9_-]{1,64}$/i.test(id);
@@ -202,7 +201,7 @@ export class QuickPrice {
     }
     return {
       rate,
-      score: (item: EquipmentItem) => gearScore(item, league),
+      score: (item: EquipmentItem) => gearScore(item, league, this.now()),
       value: (item: EquipmentItem) =>
         gearValue(item, league, {
           rate,
@@ -230,7 +229,9 @@ export class QuickPrice {
       const value = this.context(league).value(item);
       if (item.rarity === 'unique' && value.basis !== 'listings') {
         const market = this.market.unique(item, league, refresh);
-        if (market) return market;
+        // A unique's public price already reflects its demand. Carry over
+        // the descriptive utility only, without modifying that price.
+        if (market) return value.factors?.length ? { ...value, ...market } : market;
       }
       return { ...value, league };
     }

@@ -117,6 +117,19 @@ internal static class FormsCheck
             text = "Item Class: Bows\nRarity: Rare\nDoom Arc\nCrude Bow\n--------\nItem Level: 82\n--------\n+4 to Level of all Projectile Skills\n15% increased Attack Speed\n120% increased Physical Damage" })).GetAwaiter().GetResult();
         overlay.Present(quick with { Title = bow.ItemName, Filters = bow.Filters, Estimate = bow.Estimate }, "«Поиск» уточнит цену по текущим предложениям.");
         Render(overlay, "quick-build");
+        if (bow.Estimate is not { Score: > 0, Factors: { Length: > 0 } factors } ||
+            factors.Sum(f => f.Points) != bow.Estimate.Score)
+            throw new Exception("Inconsistent build score breakdown.");
+        overlay.Present(price with { Title = bow.ItemName, Filters = bow.Filters, Estimate = bow.Estimate }, "");
+        var liveHeader = Children(overlay).OfType<PriceHeader>().Single(c => c.Visible);
+        var liveRows = Children(overlay).OfType<ListingView>().Single(c => c.Visible);
+        if (liveRows.Preview != null) throw new Exception("Listings hidden on first display.");
+        Render(overlay, "build-live");
+        liveHeader.ToggleDetails();
+        if (liveRows.Preview != bow.Estimate) throw new Exception("No breakdown after GGG.");
+        Render(overlay, "build-details");
+        liveHeader.ToggleDetails();
+        if (liveRows.Preview != null) throw new Exception("Cannot return to listings.");
         var stack = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
             text = "Класс предмета: Валюта\nРедкость: Валюта\nБожественная сфера\n--------\nРазмер стопки: 2/10" })).GetAwaiter().GetResult();
         if (stack.Equipment || stack.WaitForSearch(null) || !stack.WaitForSearch(new(AutoCompare:false))) throw new Exception("Wrong default exchange search mode");

@@ -1,5 +1,3 @@
-import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
 import type { EquipmentItem, ParsedItem } from '@vaaluation/shared-types';
 import {
   EXALTED_ID,
@@ -19,10 +17,11 @@ import {
   type UniquePage,
 } from './marketSheet';
 import data from './quick-data.json';
+import type { GearExplanation } from './gearDemand';
 
 export const startLeague = data.league;
 export const userAgent =
-  'CHApoe-Overlay/0.3.1 (https://github.com/RacerCHA/ExileWorth-RU)';
+  'CHApoe-Overlay/0.4.0 (https://github.com/RacerCHA/ExileWorth-RU)';
 const catalog: Record<string, string[]> = data.items;
 const byName = new Map<string, string[]>(),
   byTradeId = new Map<string, string>();
@@ -41,37 +40,15 @@ const isRate = (r: unknown): r is Rate =>
   Number.isSafeInteger(r[1]) &&
   r[1] >= 0;
 
-// This local cache is optional. Only public hourly rates and anonymised observations
-// are written. No clipboard contents, account names, trade URLs or access tokens.
-export class LocalStore {
-  constructor(private readonly root: string | undefined) {}
-  read(name: string): unknown {
-    if (!this.root) return;
-    try {
-      const path = join(this.root, name + '.json');
-      if (statSync(path).size < 8 * 1024 * 1024)
-        return JSON.parse(readFileSync(path, 'utf8'));
-    } catch {
-      /* absent / invalid local cache */
-    }
-  }
-  write(name: string, data: unknown) {
-    if (!this.root) return;
-    try {
-      mkdirSync(this.root, { recursive: true });
-      const path = join(this.root, name + '.json');
-      const temp = path + '.' + process.pid + '.tmp';
-      writeFileSync(temp, JSON.stringify(data));
-      renameSync(temp, path);
-    } catch {
-      /* stay usable in memory */
-    }
-  }
+// Platform storage is optional and may silently fall back to memory.
+export interface LocalStore {
+  read(name: string): unknown;
+  write(name: string, data: unknown): void;
 }
 function fresh(at: number, now: number, age: number) {
   return Number.isSafeInteger(at) && at <= now + 120000 && now - at <= age;
 }
-export interface QuickEstimate {
+export interface QuickEstimate extends GearExplanation {
   basis:
     'exchange' | 'unique' | 'listings' | 'materials' | 'model' | 'demand' | 'unknown';
   low?: number;
@@ -122,6 +99,11 @@ export class QuickMarket {
   constructor(
     private readonly store: LocalStore,
     private readonly clock: () => number = Date.now,
+    private readonly request: (
+      url: string,
+      init: { headers: Record<string, string>; signal: AbortSignal },
+    ) => Promise<Pick<Response, 'ok' | 'status' | 'headers' | 'json'>> = (url, init) =>
+      fetch(url, init),
   ) {
     const cached = store.read('hourly-v1') as ExchangeSheet | undefined;
     if (
@@ -360,7 +342,7 @@ export class QuickMarket {
   }
   private async updatePage(league: string, category: Category, pageKey: string) {
     try {
-      const res = await fetch(uniqueURL(league, category), {
+      const res = await this.request(uniqueURL(league, category), {
         headers: { 'User-Agent': userAgent },
         signal: AbortSignal.timeout(10000),
       });

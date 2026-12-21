@@ -5,7 +5,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { parseItemText } from '@vaaluation/item-parser';
 import { CHAOS_ID, DIVINE_ID, EXALTED_ID } from '@vaaluation/trade-client';
 import { parseFetchResponse } from '../../../packages/trade-client/src/validate';
-import { LocalStore, QuickMarket, startLeague } from '../src/quickMarket';
+import { LocalStore } from '../src/localStore';
+import { QuickMarket, startLeague } from '../src/quickMarket';
 import { QuickPrice } from '../src/quickPrice';
 import { HOUR, makeSheet, parseUniques } from '../src/marketSheet';
 import data from '../src/quick-data.json';
@@ -88,7 +89,13 @@ describe('PoE 2 local estimates', () => {
     expect(leagues.Standard?.[DIVINE_ID]?.[0]).toBe(4);
   });
   it('uses the right unique and rejects sparse, stale and mixed-league pages', () => {
-    expect(quick.quote(belt, league)).toMatchObject({ basis: 'unique', league });
+    const priced = quick.quote(belt, league);
+    expect(priced).toMatchObject({ basis: 'unique', league });
+    expect(priced.factors?.some((f) => f.label.includes('43'))).toBe(true);
+    expect(priced.score).toBeGreaterThan(0);
+    expect(priced.buildBonusPct).toBeUndefined();
+    if (belt.kind !== 'equipment') throw new Error('Bad belt');
+    expect(priced.low).toBe(rates.unique(belt, league, false)?.low);
     expect(quick.quote(belt, 'Standard').low).toBeUndefined();
     const old = () => epoch + 49 * HOUR;
     const stale = new QuickPrice(new QuickMarket(store, old), store, old);

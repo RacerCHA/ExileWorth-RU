@@ -1,11 +1,13 @@
 namespace ExileWorth.Windows;
 
+internal sealed record GearFactor(string Label, int Points, string Kind);
 internal sealed record BulkFact(string Label, string Value);
 
 internal sealed record QuickEstimate(string Basis, string Source, string Reason, string Confidence, double? Low = null,
     double? High = null, double? Unit = null, double? Score = null, long? At = null, long? Sample = null,
     long? Quantity = null, string? Build = null, string? League = null, double? Share = null,
-    double? DivineRate = null, double? ChaosRate = null, BulkFact[]? Bulk = null)
+    double? DivineRate = null, double? ChaosRate = null, BulkFact[]? Bulk = null,
+    GearFactor[]? Factors = null, int? BuildFit = null, int? BuildBonusPct = null, string? BuildDate = null)
 {
     private static string Price(double value) => value switch
     {
@@ -30,10 +32,15 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
     public string Feature => Basis switch
     {
         "exchange" when Unit > 0 => $"1 шт. ≈ {Price(Unit.Value)} ex" + (Sample > 0 ? $"   ·   объём {Sample:N0} шт." : ""),
+        _ when Score != null => $"Ценность   {Score:0}%" + (Build is null ? "" : "    ·    " + Build),
         "unique" => $"Объявлений в индексе   {Sample:N0}",
-        _ when Score != null => $"Спрос по свойствам   {Score:0}/100" + (Build is null ? "" : "   ·   " + Build),
         _ => "Проверьте предложения в выбранной лиге"
     };
+    public bool HasFactors => Score is not null && Factors is { Length: > 0 };
+    public string Match => Build != null && BuildFit is int fit && Share is > 0
+        ? $"Совпадение {fit}%   ·   в лиге ≈{Share:0.##}%" +
+            (BuildBonusPct is > 0 ? $"   ·   к модели +{BuildBonusPct}%" : "")
+        : Reason;
     public string Footnote
     {
         get
@@ -74,12 +81,33 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
         "listings" => "Ориентир из недавних объявлений этой лиги.\n«Поиск» обновит список продавцов.",
         _ => "Для этой вещи нужен поиск по торговле.\nБез подходящих данных цена может быть ошибочной."
     };
-    public string Describe() => $"Предварительно. {Label} {Amount}. {Feature}. {Reason}. {Footnote}";
+    public string Describe()
+    {
+        string details = HasFactors ? "\n" + string.Join("\n", Factors!.Select(f => $"{f.Label}   {f.Points:+0;-0;0}")) : "";
+        string date = BuildDate is null ? "" : $"\nВыборка билдов от {BuildDate}";
+        return $"{Label} · {Amount}\n{Feature}\n{Match}\n{Footnote}" + date + details;
+    }
 }
 
 internal sealed partial class PriceHeader
 {
     private QuickEstimate? quick;
+    private ListingView? boundList;
+    internal bool DetailsOpen { get; private set; }
+    internal void BindDetails(ListingView view) => boundList = view;
+    internal QuickEstimate? Details => DetailsOpen ? quick : null;
+    protected override void OnClick(EventArgs e)
+    {
+        base.OnClick(e);
+        ToggleDetails();
+    }
+    internal void ToggleDetails()
+    {
+        if (boundList is null || typical is null || quick?.HasFactors != true) return;
+        DetailsOpen = !DetailsOpen;
+        boundList.Preview = Details;
+        Invalidate();
+    }
     private Font ValueFont => WindowTheme.Mono(compact ? 12f : 15f, FontStyle.Bold);
     private Font FeatureFont => WindowTheme.Sans(compact ? 9f : 10f, FontStyle.Bold);
     private int TopHeight => Math.Max(Line(TitleFont), Line(ValueFont)) + this.Px(4);
@@ -94,12 +122,13 @@ internal sealed partial class PriceHeader
             TextRenderer.DrawText(g, value, font, new Rectangle(pad + left, y, Math.Max(0,width ?? w), h), ink,
                 flags | (right ? TextFormatFlags.Right : TextFormatFlags.Left));
         int gap = this.Px(10), h = Line(MetaFont) + this.Px(3);
-        int right = Math.Min(w * 2 / 3, Math.Max(this.Px(135), TextRenderer.MeasureText(g, q.Amount, ValueFont, Size.Empty, TextFormatFlags.NoPadding).Width + this.Px(3)));
-        Draw("ПРЕДВАРИТЕЛЬНО", MetaFont, WindowTheme.AccentSoftText, h, 0, w - right);
-        Draw(q.Label, MetaFont, WindowTheme.Secondary, h, w - right, right, true);
+        string amount = typical is null ? q.Amount : $"{WindowTheme.Amount(typical.Amount)} {WindowTheme.ShortCurrency(typical.Currency)}";
+        int right = Math.Min(w * 2 / 3, Math.Max(this.Px(135), TextRenderer.MeasureText(g, amount, ValueFont, Size.Empty, TextFormatFlags.NoPadding).Width + this.Px(3)));
+        Draw(typical is null ? "ПРЕДВАРИТЕЛЬНО" : $"GGG   ·   {total:N0} объявл.", MetaFont, WindowTheme.AccentSoftText, h, 0, w - right);
+        Draw(typical is null ? q.Label : DetailsOpen ? "К ценам GGG   ▴" : "Разбор цены   ▾", MetaFont, typical is null ? WindowTheme.Secondary : WindowTheme.AccentSoftText, h, w - right, right, true);
         y += h;
         Draw(title, TitleFont, WindowTheme.Foreground, TopHeight, 0, w - right - gap);
-        Draw(q.Amount, ValueFont, q.Low is null ? WindowTheme.Muted : q.Basis == "materials" ? WindowTheme.Gold : WindowTheme.AccentSoftText,
+        Draw(amount, ValueFont, typical != null ? WindowTheme.UpText : q.Low is null ? WindowTheme.Muted : q.Basis == "materials" ? WindowTheme.Gold : WindowTheme.AccentSoftText,
             TopHeight, w - right, right, true);
         y += TopHeight + this.Px(5);
         var track = new Rectangle(pad, y, w, this.Px(3));
@@ -112,8 +141,9 @@ internal sealed partial class PriceHeader
         y += this.Px(9);
         Draw(q.Feature, FeatureFont, WindowTheme.Body, Line(FeatureFont) + this.Px(2));
         y += Line(FeatureFont) + this.Px(4);
-        Draw(q.Reason, MetaFont, WindowTheme.Secondary, h);
+        Draw(q.Match, MetaFont, WindowTheme.Secondary, h);
         y += h;
-        Draw(q.Footnote, MetaFont, WindowTheme.Muted, h);
+        string detail = typical is not null && q.Low is > 0 ? $"{q.Label}   {q.Amount}   ·   {q.Footnote}" : q.Footnote;
+        Draw(detail, MetaFont, WindowTheme.Muted, h);
     }
 }

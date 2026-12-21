@@ -1,5 +1,5 @@
 # Integration test for an empty Windows profile. No game or desktop UI is needed.
-param([string]$LegacyInstaller, [string]$PreviousInstaller)
+param([string]$LegacyInstaller, [string]$PreviousInstaller, [string]$PreviousVersion = '0.3.0')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $project = [xml](Get-Content "$root/apps/windows/native/Vaaluation.Windows.csproj" -Raw)
@@ -158,7 +158,7 @@ public static class UnicodeShortcut {
         # An update after uninstall may not silently turn into a fresh install.
         Invoke-Setup $setup '/S /UPGRADE=1' -ExpectFailure
         Invoke-Setup $PreviousInstaller "/S /D=$location"
-        if ((Get-ItemPropertyValue $arp 'DisplayVersion') -ne '0.3.0') { throw 'Missing 0.3.0 install' }
+        if ((Get-ItemPropertyValue $arp 'DisplayVersion') -ne $PreviousVersion) { throw "Missing $PreviousVersion install" }
         if (!(Test-Path $run)) { New-Item $run -Force | Out-Null }
         Set-ItemProperty $run -Name 'CHApoe Overlay' -Value ('"' + $installed + '" --tray')
         # Simulate the short delay while the app exits after spawning Setup.
@@ -168,7 +168,7 @@ public static class UnicodeShortcut {
         $info = Get-ItemProperty $arp
         if ($info.DisplayVersion -ne $version -or $info.InstallLocation -ne $location -or
             (Get-Item $installed).VersionInfo.ProductVersion.Split('+')[0] -ne $version) {
-            throw 'In-place upgrade from 0.3.0 failed'
+            throw "In-place upgrade from $PreviousVersion failed"
         }
         if ((Read-StartupValue 'CHApoe Overlay') -ne ('"' + $installed + '" --tray') -or
             (Get-Content $settings -Raw) -ne $sample) { throw 'Upgrade changed user preferences' }

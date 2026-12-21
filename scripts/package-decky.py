@@ -1,0 +1,39 @@
+"""Pack only the Decky runtime and licenses, in a reproducible order."""
+import json
+from xml.etree import ElementTree
+from pathlib import Path
+from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
+
+ROOT = Path(__file__).resolve().parents[1]
+DECK = ROOT / 'apps/decky'
+package = json.loads((DECK / 'package.json').read_text('utf-8'))
+manifest = json.loads((DECK / 'plugin.json').read_text('utf-8'))
+version = package['version']
+name = manifest['name']
+assert name == 'CHApoe Overlay' and not manifest['flags']
+assert version == ElementTree.parse(ROOT / 'apps/windows/native/Vaaluation.Windows.csproj').findtext('.//Version')
+target = ROOT / 'dist' / f'CHApoe-Overlay-{version}-Decky.zip'
+target.parent.mkdir(exist_ok=True)
+runtime = [
+    'main.py', 'py_modules/chapoe_capture.py', 'py_modules/chapoe_pad.py',
+    'py_modules/chapoe_hud.py', 'plugin.json', 'dist/index.js',
+]
+files = {path: (DECK / path).read_bytes() for path in runtime}
+files['package.json'] = json.dumps({k: package[k] for k in ('name', 'version', 'type')}).encode()
+for dest, source in {
+    'LICENSE': 'LICENSE',
+    'licenses/RePoE.txt': 'apps/windows/REPOE-LICENSE.txt',
+    'licenses/decky-api.txt': 'node_modules/@decky/api/LICENSE',
+    'licenses/noble-hashes.txt': 'node_modules/@noble/hashes/LICENSE',
+    'README.md': 'docs/DECKY.md',
+    'GEAR_VALUE.md': 'docs/GEAR_VALUE.md',
+}.items():
+    files[dest] = (ROOT / source).read_bytes()
+
+with ZipFile(target, 'w') as archive:
+    for path, data in files.items():
+        entry = ZipInfo(f'{name}/{path}')
+        entry.external_attr = 0o100644 << 16
+        entry.create_system = 3
+        archive.writestr(entry, data, compress_type=ZIP_DEFLATED)
+print(target)

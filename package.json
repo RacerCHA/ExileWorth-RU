@@ -16,6 +16,7 @@
     "format:check": "prettier --check .",
     "app:install": "bash scripts/build-local-app.sh",
     "release": "bash scripts/release.sh",
+    "package:decky": "npm run build --workspace chapoe-decky && python3 scripts/package-decky.py",
     "package:windows": "node scripts/package-windows.mjs",
     "installer:windows": "node scripts/installer-windows.mjs"
   },

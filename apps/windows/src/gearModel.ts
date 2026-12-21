@@ -6,51 +6,23 @@ type Demand = ReturnType<typeof gearDemand>;
 const usable = (n: number | undefined): n is number =>
   n !== undefined && Number.isFinite(n) && n > 0;
 
-// Heuristic scale, not a regression on sales. A useful combination with
-// room for improvement should outscore isolated low tiers. Do not assign
-// open slots from line counts when a hybrid might occupy two lines.
-function strength(item: EquipmentItem, profile: GearProfile, demand: Demand) {
-  const { level, sockets, occupied, quality = 0 } = profile;
-  const levelBonus = Math.min(10, Math.max(0, level - 75));
-  const socketsBonus = Math.min(3, sockets) * 2;
-  if (item.rarity === 'normal')
-    return (
-      3 +
-      levelBonus +
-      socketsBonus +
-      Math.min(quality, 20) / 5 +
-      Math.min(5, demand.score / 3)
-    );
-
-  let score = demand.score;
-  const strong = new Set(
-    demand.features
-      .filter((f) => f.strength >= 0.65 && f.tier > 0 && f.tier <= 2)
-      .map((f) => f.group),
+// Future craft opportunities concern price, not how helpful the item is
+// to the build right now. Unlock them using only the neutral item score.
+function potential(item: EquipmentItem, profile: GearProfile, demand: Demand) {
+  if (!profile.occupied || profile.flags || demand.baseScore < 22) return 0;
+  if (item.rarity === 'magic') return Math.min(5, Math.max(0, profile.level - 75) / 2);
+  if (item.rarity !== 'rare') return 0;
+  const [prefixes, suffixes] = profile.occupied;
+  const strong = demand.features.filter((f) => f.strength >= 0.45);
+  const defences = strong.some((f) => f.key === 'life' || f.key === 'shield');
+  const resists = new Set(
+    strong.filter((f) => f.key === 'res' || f.key === 'chaosRes').map((f) => f.group),
   );
-  score += Math.min(strong.size, 3) * 2;
-  const good = demand.features.filter((f) => f.strength >= 0.45);
-  const resists = good.filter((f) => f.key === 'res' || f.key === 'chaosRes');
-  // Surplus resistances matter most on a defensive piece that still
-  // leaves a suffix for a build's missing stat. Keep the bonus modest.
-  const defensive = good.some((f) => f.key === 'life' || f.key === 'shield');
-  if (
-    demand.slot === 'boots' &&
-    good.some((f) => f.key === 'speed') &&
-    (defensive || resists.length)
-  )
-    score += 4;
-  if (occupied && !profile.flags && demand.score >= 22) {
-    const [prefixes, suffixes] = occupied;
-    if (item.rarity === 'rare') {
-      if (prefixes < 3) score += 3;
-      if (suffixes < 3) score += 3;
-      if (suffixes < 3 && defensive && resists.length >= 2) score += 6;
-    } else score += levelBonus * 0.5;
-  }
-  if (item.rarity === 'magic') score *= 0.85;
-  if (level && level < 65) score *= 0.55 + 0.45 * (level / 65);
-  return Math.min(100, score + socketsBonus);
+  return (
+    (prefixes < 3 ? 3 : 0) +
+    (suffixes < 3 ? 3 : 0) +
+    (suffixes < 3 && defences && resists.size >= 2 ? 6 : 0)
+  );
 }
 
 function interpolate(a: number, b: number, t: number) {
@@ -89,20 +61,28 @@ export function gearModel(
   }
   if (!usable(chaos) || !usable(divine) || divine <= chaos) return;
 
-  const score = strength(item, profile, demand);
-  // Continuous scale. The points are policy choices for a first estimate,
-  // not observed quantiles or a claim that a crafted item will sell.
+  // Hold the neutral scale and the decision about sparse asks constant
+  // when measuring the effect of this league's archetype.
+  const room = potential(item, profile, demand);
   const basic = Math.min(1, chaos);
-  let center =
-    score < 15
+  const midpoint = (value: number) => {
+    const score = Math.min(100, value + room);
+    return score < 15
       ? interpolate(basic / 4, basic, score / 15)
       : score < 42
         ? interpolate(basic, chaos, (score - 15) / 27)
         : score < 80
           ? interpolate(chaos, divine, (score - 42) / 38)
           : interpolate(divine, divine * 8, (score - 80) / 20);
-  const anchored = usable(anchor) && anchor >= center / 6 && anchor <= center * 6;
-  if (anchored) center = interpolate(center, anchor, 0.5);
+  };
+  let neutral = midpoint(demand.baseScore);
+  let center = midpoint(demand.score);
+  const anchored = usable(anchor) && anchor >= neutral / 6 && anchor <= neutral * 6;
+  if (anchored) {
+    neutral = interpolate(neutral, anchor, 0.5);
+    center = interpolate(center, anchor, 0.5);
+  }
+  const buildBonusPct = Math.round(100 * (center / neutral - 1));
   // Round the endpoints to two significant digits, avoiding spurious
   // hundredths on an estimate based on a handful of item attributes.
   const spread = anchored ? 2 : 3;
@@ -121,5 +101,6 @@ export function gearModel(
     low,
     high,
     source: 'Модель · ' + label + date,
+    ...(buildBonusPct > 0 ? { buildBonusPct } : {}),
   };
 }

@@ -143,6 +143,7 @@ internal sealed partial class PriceWindow : Form
             search.Enabled = hasItem && !busy && CooldownSeconds == 0 && filters.HasValidMinimums;
             if (CooldownSeconds > 0) QueueFilterEdits(filters.HasValidMinimums, filters.Selected, filters.Minimums);
         };
+        hero.BindDetails(listings);
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
 
         pricePage = BuildPricePage();
@@ -1207,13 +1208,13 @@ internal sealed partial class PriceWindow : Form
         currencyFilter.Visible = sellersFilter.Visible = exchange is null;
         open.Text = exchange is null ? "Торговля ↗" : "Биржа ↗";
         open.AccessibleName = open.Text;
-        var local = currentListings.Length == 0 && typical is null ? quickEstimate : null;
+        var local = currentListings.Length == 0 && typical is null ? quickEstimate : hero.Details;
         if (listings.Preview != local)
         {
             listings.Preview = local;
             listings.Invalidate();
         }
-        listingHint.Text = local is not null ? message : currentListings.Any(listing => listing.Whisper is not null)
+        listingHint.Text = quickEstimate?.HasFactors == true && typical is not null ? "Нажмите на цену для разбора." : local is not null ? message : currentListings.Any(listing => listing.Whisper is not null)
             ? "Клик по цене копирует сообщение." : "";
         if (!ReferenceEquals(listings.Listings, currentListings)) listings.Listings = currentListings;
         listings.Placeholder = rewardSummary ?? (seconds > 0 ? LimitExplanation : awaitingSearch ? quickEstimate?.Hint ?? "Нажмите «Поиск», чтобы обновить цены." : busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."

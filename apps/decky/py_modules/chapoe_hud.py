@@ -1,0 +1,281 @@
+"""Non-interactive price panel for SteamOS Gaming Mode.
+
+Cairo/Xlib live in a short-lived child. An X11 connection error must not kill
+Decky's RPC process. The child owns no keyboard or mouse input and exits on EOF.
+"""
+
+import asyncio
+import ctypes as C
+import json
+import os
+import sys
+from pathlib import Path
+
+
+def _clean(value):
+    """Bound the wire format, including on malformed RPC calls."""
+    def short(text):
+        return " ".join(str(text or "").replace("\0", "").split())[:128]
+
+    if not isinstance(value, dict):
+        raise ValueError("Invalid HUD")
+    fields = ("title", "price", "badge", "subtitle", "footer", "message")
+    panel = {key: short(value.get(key)) for key in fields}
+    rows = value.get("rows", [])
+    panel["rows"] = [
+        [short(row.get("label")), short(row.get("value"))]
+        for row in (rows[:6] if isinstance(rows, list) else []) if isinstance(row, dict)
+    ]
+    score = value.get("score")
+    panel["score"] = score if type(score) is int and 0 <= score <= 100 else None
+    panel["left"] = value.get("left") is True
+    panel["warning"] = value.get("warning") is True
+    return panel
+
+
+class Hud:
+    def __init__(self, display=":0"):
+        self._display = display
+        self._lock = asyncio.Lock()
+        self._child = None
+
+    async def show(self, data):
+        async with self._lock:
+            try:
+                payload = json.dumps(_clean(data), ensure_ascii=False).encode() + b"\n"
+                child = self._child
+                if child is None or child.returncode is not None:
+                    # Decky itself can be frozen using PyInstaller. Do not pass
+                    # its shared-library paths or invoke the loader as Python.
+                    env = {k: os.environ[k] for k in (
+                        "HOME", "LANG", "XAUTHORITY", "XDG_RUNTIME_DIR", "XDG_CONFIG_HOME",
+                        "XDG_CACHE_HOME", "XDG_DATA_DIRS",
+                    ) if k in os.environ}
+                    env["DISPLAY"] = self._display
+                    env["LANG"] = "C.UTF-8"
+                    child = await asyncio.create_subprocess_exec(
+                        "/usr/bin/python3", "-I", "-S", str(Path(__file__).resolve()),
+                        stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+                        stderr=asyncio.subprocess.DEVNULL, env=env,
+                    )
+                    self._child = child
+                child.stdin.write(payload)
+                await asyncio.wait_for(child.stdin.drain(), 2)
+                if await asyncio.wait_for(child.stdout.readline(), 3) == b"ok\n":
+                    return True
+            except (OSError, ValueError, RuntimeError, asyncio.TimeoutError):
+                pass
+            await self._stop()
+            return False
+
+    async def hide(self):
+        async with self._lock:
+            await self._stop()
+
+    async def _stop(self):
+        child, self._child = self._child, None
+        if child is None:
+            return
+        child.stdin.close()
+        try:
+            await asyncio.wait_for(child.wait(), 0.4)
+        except asyncio.TimeoutError:
+            try:
+                child.kill()
+            except ProcessLookupError:
+                pass
+            await child.wait()
+
+
+P, I, U, L, D, S = C.c_void_p, C.c_int, C.c_uint, C.c_ulong, C.c_double, C.c_char_p
+
+
+def _func(lib, name, result, *args):
+    method = getattr(lib, name)
+    method.argtypes, method.restype = args, result
+    return method
+
+
+class _Visual(C.Structure):
+    _fields_ = [
+        ("visual", P), ("id", L), ("screen", I), ("depth", I), ("kind", I),
+        ("red", L), ("green", L), ("blue", L), ("size", I), ("bits", I),
+    ]
+
+
+class _Attributes(C.Structure):
+    _fields_ = [
+        ("bg_pixmap", L), ("bg", L), ("border_pixmap", L), ("border", L),
+        ("gravity", I), ("window_gravity", I), ("backing", I), ("planes", L),
+        ("pixel", L), ("save_under", I), ("events", C.c_long), ("no_events", C.c_long),
+        ("override", I), ("colormap", L), ("cursor", L),
+    ]
+
+
+class _Screen:
+    def __init__(self):
+        x11, ext = C.CDLL("libX11.so.6"), C.CDLL("libXext.so.6")
+        self.lib = C.CDLL("libcairo.so.2")
+        display = _func(x11, "XOpenDisplay", P, S)(None)
+        if not display:
+            raise OSError("No X11 display")
+        self.display = display
+        self.x11 = x11
+        screen = _func(x11, "XDefaultScreen", I, P)(display)
+        root = _func(x11, "XRootWindow", L, P, I)(display, screen)
+        self.width = _func(x11, "XDisplayWidth", I, P, I)(display, screen)
+        self.height = _func(x11, "XDisplayHeight", I, P, I)(display, screen)
+        visual = _Visual()
+        if not _func(x11, "XMatchVisualInfo", I, P, I, I, I, P)(
+            display, screen, 32, 4, C.byref(visual)
+        ):
+            raise OSError("No ARGB visual")
+        cmap = _func(x11, "XCreateColormap", L, P, L, P, I)(
+            display, root, visual.visual, 0
+        )
+        attrs = _Attributes(colormap=cmap, override=1)
+        # Background, border, override_redirect and colormap. No decorations.
+        mask = (1 << 1) | (1 << 3) | (1 << 9) | (1 << 13)
+        window = _func(x11, "XCreateWindow", L, P, L, I, I, U, U, U, I, U, P, L, P)(
+            display, root, 0, 0, self.width, self.height, 0, 32, 1, visual.visual,
+            mask, C.byref(attrs),
+        )
+        _func(x11, "XStoreName", I, P, L, S)(display, window, b"CHApoe Overlay")
+        atom = _func(x11, "XInternAtom", L, P, S, I)(display, b"GAMESCOPE_EXTERNAL_OVERLAY", 0)
+        _func(x11, "XChangeProperty", I, P, L, L, L, I, I, P, I)(
+            display, window, atom, 6, 32, 0, C.byref(L(1)), 1
+        )
+        # Require SHAPE 1.1. Without an empty input region a full-screen window
+        # would intercept the game's touchpad and mouse events.
+        major, minor = I(), I()
+        if (not _func(ext, "XShapeQueryVersion", I, P, P, P)(display, C.byref(major), C.byref(minor))
+                or (major.value, minor.value) < (1, 1)):
+            raise OSError("No X11 input regions")
+        _func(ext, "XShapeCombineRectangles", None, P, L, I, I, I, P, I, I, I)(
+            display, window, 2, 0, 0, None, 0, 0, 0
+        )
+        self.surface = _func(self.lib, "cairo_xlib_surface_create", P, P, L, P, I, I)(
+            display, window, visual.visual, self.width, self.height
+        )
+        _func(x11, "XMapWindow", I, P, L)(display, window)
+        self.sync = _func(x11, "XSync", I, P, I)
+        self.panel = _Panel(self.lib)
+
+    def update(self, data):
+        self.panel.paint(self.surface, self.width, self.height, data)
+        self.sync(self.display, 0)
+
+
+class _Panel:
+    """Same drawing path for the real X11 surface and an offscreen smoke test."""
+    def __init__(self, cairo):
+        signatures = {
+            "create": (P, P), "destroy": (None, P), "surface_flush": (None, P),
+            "set_operator": (None, P, I), "paint": (None, P),
+            "set_source_rgba": (None, P, D, D, D, D), "fill": (None, P),
+            "arc": (None, P, D, D, D, D, D), "close_path": (None, P), "new_path": (None, P),
+            "move_to": (None, P, D, D), "translate": (None, P, D, D),
+            "scale": (None, P, D, D), "select_font_face": (None, P, S, I, I),
+            "set_font_size": (None, P, D), "text_extents": (None, P, S, P),
+            "show_text": (None, P, S), "status": (I, P),
+        }
+        self.c = {key: _func(cairo, "cairo_" + key, *spec) for key, spec in signatures.items()}
+
+    def paint(self, surface, width, height, data):
+        ctx = self.c["create"](surface)
+        try:
+            self._draw(ctx, width, height, data)
+            if self.c["status"](ctx):
+                raise OSError("Cairo drawing error")
+        finally:
+            self.c["destroy"](ctx)
+        self.c["surface_flush"](surface)
+
+    def _draw(self, ctx, width, height, data):
+        c = self.c
+        c["set_operator"](ctx, 0)
+        c["paint"](ctx)
+        c["set_operator"](ctx, 2)
+        score, rows = data["score"], data["rows"]
+        card_w = 398
+        card_h = 160 + 29 * len(rows) + (52 if score is not None else 0)
+        if data["message"]:
+            card_h += 30
+        zoom = min(height / 760, width / 1080)
+        x = 20 * zoom if data["left"] else width - (card_w + 20) * zoom
+        c["translate"](ctx, x, (height - card_h * zoom) / 2)
+        c["scale"](ctx, zoom, zoom)
+
+        def ink(color, alpha=1):
+            c["set_source_rgba"](ctx, ((color >> 16) & 255) / 255,
+                                 ((color >> 8) & 255) / 255, (color & 255) / 255, alpha)
+
+        def rect(x0, y0, w, h, r, color, alpha=1):
+            c["new_path"](ctx)
+            ink(color, alpha)
+            for i, (cx, cy) in enumerate(((x0 + w - r, y0 + r), (x0 + w - r, y0 + h - r),
+                                          (x0 + r, y0 + h - r), (x0 + r, y0 + r))):
+                c["arc"](ctx, cx, cy, r, (i - 1) * 1.570796327, i * 1.570796327)
+            c["close_path"](ctx)
+            c["fill"](ctx)
+
+        def text(value, x0, base, size, color, space, bold=False, right=False):
+            ink(color)
+            c["select_font_face"](ctx, b"DejaVu Sans", 0, int(bold))
+            c["set_font_size"](ctx, size)
+            extents = (D * 6)()
+
+            def extent(s):
+                c["text_extents"](ctx, s.encode(), extents)
+                return extents[4]
+
+            if extent(value) > space:
+                lo, hi = 0, len(value)
+                while lo < hi:
+                    mid = (lo + hi + 1) // 2
+                    if extent(value[:mid] + "…") <= space:
+                        lo = mid
+                    else:
+                        hi = mid - 1
+                value = value[:lo] + "…"
+            c["move_to"](ctx, x0 - (extent(value) if right else 0), base)
+            c["show_text"](ctx, value.encode())
+
+        white, blue, dim, muted = 0xF5FAFF, 0x78C7FF, 0xB7C7DC, 0x90A9C6
+        accent = 0xFFCA7D if data["warning"] else blue
+        end = card_w - 19
+        rect(0, 0, card_w, card_h, 18, 0x477699, 0.85)
+        rect(1, 1, card_w - 2, card_h - 2, 17, 0x091627, 0.98)
+        rect(18, 16, 5, 15, 2, blue)
+        text("CHApoe", 30, 29, 15, blue, 95, True)
+        text(data["badge"], end, 29, 13, accent, 246, True, True)
+        text(data["title"], 18, 59, 20, white, 360, True)
+        text(data["price"], 18, 92, 26, accent, 360, True)
+        text(data["subtitle"], 19, 114, 14, dim, 360)
+        y = 124
+        if score is not None:
+            text("Ценность предмета", 19, y + 20, 15, white, 260, True)
+            text(str(score) + "%", end, y + 20, 17, blue, 86, True, True)
+            rect(19, y + 30, 360, 6, 3, 0x293F59)
+            if score:
+                rect(19, y + 30, max(6, 3.6 * score), 6, 3, 0x399CF6)
+            y += 52
+        for label, amount in rows:
+            split = min(229, max(110, 367 - len(amount) * 9))
+            text(label, 19, y + 18, 14, dim, split - 12)
+            text(amount, end, y + 18, 14, white, 360 - split, True, True)
+            y += 29
+        if data["message"]:
+            text(data["message"], 19, y + 19, 14, accent, 360)
+        text(data["footer"], 19, card_h - 13, 13, muted, 360)
+
+
+def _render():
+    screen = _Screen()
+    for line in sys.stdin.buffer:
+        screen.update(json.loads(line))
+        print("ok", flush=True)
+
+
+if __name__ == "__main__":
+    _render()

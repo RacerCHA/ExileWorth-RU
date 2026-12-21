@@ -75,6 +75,144 @@ function history(
 const value = (source: EquipmentItem, comparables: Comparable[] = [], name = league) =>
   gearValue(source, name, { rate, comparables, now });
 
+describe('Explanations and model popularity', () => {
+  const model = (
+    source: EquipmentItem,
+    name = league,
+    at = now,
+    comparables: Comparable[] = [],
+  ) =>
+    gearValue(source, name, {
+      rate: (orb) => (orb === 'chaos' ? 11 : orb === 'divine' ? 310 : rate(orb)),
+      comparables,
+      now: at,
+    });
+
+  it('explains each whole point including numeric tiers, combat properties and combinations', () => {
+    const result = model(bow);
+    expect(result).toMatchObject({
+      basis: 'model',
+      buildFit: expect.any(Number),
+      buildDate: '20.12.2026',
+      share: 4.636,
+    });
+    expect(result.buildFit).toBeGreaterThan(50);
+    expect(result.buildFit).toBeLessThanOrEqual(100);
+    expect(result.factors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'roll',
+          label: expect.stringMatching(/умений.*\+4.*T1/),
+        }),
+        expect.objectContaining({
+          kind: 'combo',
+          label: expect.stringMatching(/скорость атак/),
+        }),
+        expect.objectContaining({ kind: 'base', label: expect.stringMatching(/82/) }),
+        expect.objectContaining({ kind: 'build' }),
+      ]),
+    );
+    const capped = {
+      ...bow,
+      modifiers: [...bow.modifiers, ...bow.modifiers, ...bow.modifiers],
+      properties: { physicalDps: 850, totalDps: 950 },
+    };
+    expect(model(capped).score).toBe(100);
+    for (const gear of [bow, ring, capped, { ...bow, rarity: 'magic' as const }]) {
+      const { score, factors } = model(gear);
+      expect(factors!.every((f) => f.points > 0 && Number.isInteger(f.points))).toBe(
+        true,
+      );
+      expect(factors!.reduce((sum, f) => sum + f.points, 0)).toBe(score);
+      expect(score).toBeGreaterThan(0);
+      expect(score).toBeLessThanOrEqual(100);
+    }
+    expect(model(ring).factors).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ label: expect.stringMatching(/огню.*38%/) }),
+        expect.objectContaining({ label: expect.stringMatching(/холоду.*41%/) }),
+      ]),
+    );
+    expect(model(ring).buildBonusPct).toBeUndefined();
+  });
+  it('counts this league’s build once, never marks up listings and never carries it to stale or foreign leagues', () => {
+    const live = model(bow);
+    const neutral = model(bow, 'Standard');
+    const build = live.factors!.find((f) => f.kind === 'build')!;
+    expect(live.factors!.filter((f) => f.kind !== 'build')).toEqual(neutral.factors);
+    expect(live.score - neutral.score).toBe(build.points);
+    expect(live.low!).toBeGreaterThan(neutral.low!);
+    expect(live.high!).toBeGreaterThan(neutral.high!);
+    // Both scores are on the chaos-to-divine segment of the scale.
+    const boost = (310 / 11) ** (build.points / 38);
+    expect(live.buildBonusPct).toBe(Math.round(100 * (boost - 1)));
+    const sparse = model(bow, league, now, history(bow, [30]));
+    expect(sparse.buildBonusPct).toBe(Math.round(100 * (Math.sqrt(boost) - 1)));
+    for (const outside of [
+      model(bow, league, now + 36 * day),
+      model(bow, league, now - day),
+      neutral,
+    ]) {
+      expect(outside.score).toBe(neutral.score);
+      expect(outside.low).toBe(neutral.low);
+      expect(outside.high).toBe(neutral.high);
+      expect(outside.build).toBeUndefined();
+      expect(outside.buildBonusPct).toBeUndefined();
+      expect(outside.share).toBeUndefined();
+      expect(outside.buildFit).toBeUndefined();
+    }
+    const observed = model(bow, league, now, history(bow, [80, 90, 90, 95, 120]));
+    expect(observed).toMatchObject({
+      basis: 'listings',
+      low: 90,
+      high: 95,
+      score: live.score,
+    });
+    expect(observed.buildBonusPct).toBeUndefined();
+  });
+  it('recognises tier, DPS, slot, inherent defences and level without rewarding the same hybrid twice', () => {
+    const weapon = (dps: number) => ({ ...bow, properties: { totalDps: dps } });
+    expect(model(weapon(650)).low!).toBeGreaterThan(model(weapon(120)).low!);
+    expect(model(weapon(650)).factors!.some((f) => f.label === '650 DPS')).toBe(true);
+    const boots = equip(
+      'Boots',
+      'Rawhide Boots',
+      '+120 to Evasion Rating',
+      '+106 to maximum Life',
+    );
+    const body = equip(
+      'Body Armours',
+      'Leather Vest',
+      '+120 to Evasion Rating',
+      '+106 to maximum Life',
+    );
+    // The automatic ladders for the two slots differ. Hold tiers fixed
+    // here so this comparison measures only the slot-specific weight.
+    const sameTier = (gear: EquipmentItem) => ({
+      ...gear,
+      modifiers: gear.modifiers.map((m) => ({
+        ...m,
+        annotation: { affix: 'prefix' as const, name: 'Test', tags: [], tier: 2 },
+      })),
+    });
+    expect(model(sameTier(body)).score).toBeGreaterThan(model(sameTier(boots)).score);
+    expect(model({ ...boots, baseDefencePercentile: 98 }).score).toBeGreaterThan(
+      model(boots).score,
+    );
+    expect(model({ ...boots, itemLevel: 45 }).low!).toBeLessThan(model(boots).low!);
+    const hybrid = (tier: number) => {
+      const annotation = { affix: 'prefix' as const, name: 'Hybrid', tags: [], tier };
+      return { ...boots, modifiers: boots.modifiers.map((m) => ({ ...m, annotation })) };
+    };
+    expect(model(hybrid(1)).factors!.filter((f) => f.kind === 'roll')).toHaveLength(1);
+    expect(model(hybrid(1)).score).toBeGreaterThan(model(hybrid(6)).score);
+    expect(model(hybrid(1)).low!).toBeGreaterThan(model(hybrid(6)).low!);
+    expect(
+      model(equip('Rings', 'Amethyst Ring', '15% increased Attack Speed')).build,
+    ).toBeUndefined();
+  });
+});
+
 describe('PoE 2 build fit', () => {
   it('uses the matching public ladder only and keeps the snapshot date visible', () => {
     const result = value(bow);

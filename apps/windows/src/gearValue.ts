@@ -1,11 +1,17 @@
-import { createHash } from 'node:crypto';
+import { fingerprint } from './fingerprint';
 import type { EquipmentItem, Modifier } from '@vaaluation/shared-types';
 import catalog from './craft-data.json';
-import { buildDate, gearDemand, itemSlot, leagueId } from './gearDemand';
+import {
+  buildDate,
+  gearDemand,
+  itemSlot,
+  leagueId,
+  type GearExplanation,
+} from './gearDemand';
 import { inspectCraft } from './craft';
 import { gearModel } from './gearModel';
 
-export interface GearValue {
+export interface GearValue extends GearExplanation {
   /** Exalted orbs. Only 'listings' is an asking-price interval. */
   low?: number;
   high?: number;
@@ -193,10 +199,7 @@ export function gearProfile(
         rolls.push(Number(n));
         return '#';
       });
-    const id = createHash('sha256')
-      .update(mod.type + '|' + shape)
-      .digest('hex')
-      .slice(0, 16);
+    const id = fingerprint(mod.type + '|' + shape, 16);
     return [id, rolls, kindOf(mod)];
   });
   stats.sort((a, b) => a[0].localeCompare(b[0]) || (a[1][0] ?? 0) - (b[1][0] ?? 0));
@@ -585,8 +588,8 @@ function materials(item: EquipmentItem, rate: GearContext['rate'], profile: Gear
   return { low: Math.min(...totals), high: Math.max(...totals) };
 }
 
-export function gearScore(item: EquipmentItem, league: string): number {
-  return gearDemand(item, league).score;
+export function gearScore(item: EquipmentItem, league: string, now = Date.now()): number {
+  return gearDemand(item, league, now).score;
 }
 
 export function gearValue(
@@ -603,7 +606,15 @@ export function gearValue(
   const unique = item.rarity === 'unique';
   const base = {
     score: demand.score,
-    ...(demand.build ? { build: demand.build, share: demand.share! } : {}),
+    ...(demand.factors.length ? { factors: demand.factors } : {}),
+    ...(demand.build
+      ? {
+          build: demand.build,
+          share: demand.share!,
+          buildFit: demand.buildFit!,
+          buildDate: demand.buildDate!,
+        }
+      : {}),
     reason: !item.identified
       ? 'Сначала опознайте вещь.'
       : unique

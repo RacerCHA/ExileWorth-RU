@@ -561,6 +561,7 @@ internal sealed class GamePriceOverlay : Form
         var listHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(8), S(4), S(4), 0), Margin = Padding.Empty };
         listHost.Controls.Add(listings);
         listHost.Controls.Add(rewards);
+        header.BindDetails(listings);
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
 
         priceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -1065,7 +1066,7 @@ internal sealed class GamePriceOverlay : Form
             rewards.Select(0, 0);
             rewards.ScrollToCaret();
         }
-        listings.Preview = view.Listings.Count == 0 && view.Typical is null ? view.Estimate : null;
+        listings.Preview = view.Listings.Count == 0 && view.Typical is null ? view.Estimate : header.Details;
         listings.Exchange = view.Exchange;
         listings.ExchangeUnit = view.ExchangeUnit;
         int headerHeight = header.MeasuredHeight;
@@ -1079,7 +1080,7 @@ internal sealed class GamePriceOverlay : Form
         if (!ReferenceEquals(listings.Listings, view.Listings)) listings.Listings = view.Listings;
         string placeholder = view.LimitExplanation ?? (view.Busy ? "Поиск…" :
             view.AwaitingSearch && view.Estimate is { } preview ? preview.Hint : message);
-        string? hint = view.Typical is null ? view.Estimate?.Describe() : null;
+        string? hint = view.Estimate?.Describe();
         if (hint != tip.GetToolTip(header)) tip.SetToolTip(header, hint);
         // Keep unsearched ticks until a new result replaces the modifiers.
         if (!ReferenceEquals(shownFilters, view.Filters))

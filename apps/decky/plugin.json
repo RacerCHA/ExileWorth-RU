@@ -1,0 +1,10 @@
+{
+  "name": "CHApoe Overlay",
+  "author": "RacerCHA",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["utility"],
+    "description": "Оценка предметов Path of Exile 2 в игровом режиме Steam Deck. Основано на ExileWorth."
+  }
+}
