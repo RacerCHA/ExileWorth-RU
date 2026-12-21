@@ -101,6 +101,53 @@ async function ask(
 }
 
 describe('Windows worker keeps each game apart', () => {
+  it('previews Russian equipment and applies changed presets without external requests', async () => {
+    const request = {
+      action: 'preview',
+      game: 'poe2',
+      text: [
+        'Класс предмета: Кольца',
+        'Редкость: Редкий',
+        'Гнев ветра',
+        'Кольцо с аметистом',
+        '--------',
+        'Уровень предмета: 82',
+        '--------',
+        '+82 к максимуму здоровья',
+        '+31% к сопротивлению огню',
+        '+23% к сопротивлению молнии',
+      ].join('\n'),
+    };
+    for (const rare of ['all', 'atLeast']) {
+      const { result, urls } = await ask({ ...request, options: { rare, tier: 6 } });
+      expect(urls).toEqual([]);
+      expect(result).toMatchObject({
+        itemName: 'Гнев ветра',
+        tierFallback: rare === 'atLeast',
+        filters: expect.arrayContaining([
+          expect.objectContaining({
+            key: '0:explicit.stat_3299347043',
+            enabled: true,
+            min: 82,
+          }),
+          expect.objectContaining({
+            key: '1:explicit.stat_3372524247',
+            enabled: true,
+            min: 31,
+          }),
+          expect.objectContaining({
+            key: '2:explicit.stat_1671376347',
+            enabled: true,
+            min: 23,
+          }),
+        ]),
+      });
+    }
+    const local = await ask({ ...request, action: 'craft', offline: true });
+    expect(local.urls).toEqual([]);
+    expect(local.result).toMatchObject({ verdict: 'unknown', maximum: 3, market: [] });
+  });
+
   it('shows Russian rolls and sends the same PoE 2 filters as the English copy', async () => {
     const check = (text: string) =>
       ask({ action: 'check', game: 'poe2', preferred: 'Conquerors of Wraeclast', text });

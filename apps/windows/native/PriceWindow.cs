@@ -137,7 +137,11 @@ internal sealed partial class PriceWindow : Form
         league.Click += (_, _) => leagueMenu.Show(league, new Point(0, league.Height + 4));
         listings.Placeholder = "После оценки здесь появятся предложения.";
         filters.Placeholder = "Здесь появятся свойства для сравнения.";
-        filters.Changed += () => search.Enabled = hasItem && !busy && CooldownSeconds == 0 && filters.HasValidMinimums;
+        filters.Changed += () =>
+        {
+            search.Enabled = hasItem && !busy && CooldownSeconds == 0 && filters.HasValidMinimums;
+            if (CooldownSeconds > 0) QueueFilterEdits(filters.HasValidMinimums, filters.Selected, filters.Minimums);
+        };
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
 
         pricePage = BuildPricePage();
@@ -151,6 +155,7 @@ internal sealed partial class PriceWindow : Form
         // The price page marked the game before the overlay existed; mark it there too, so a Trades popup
         // opened by a whisper (before any price check) shows the right game.
         overlay.ShowGame(game);
+        overlay.WaitingFiltersChanged += QueueFilterEdits;
         overlay.CraftRequested += () => _ = CalculateCraftAsync();
         overlay.RewardsScrolled += target =>
         {
@@ -229,8 +234,9 @@ internal sealed partial class PriceWindow : Form
         {
             if (CooldownSeconds == 0)
             {
+                if (busy || calculating) return;
                 cooldownTimer.Stop();
-                if (pendingPrice is { } retry && !busy && !quitting)
+                if (pendingPrice is { } retry && !quitting)
                     _ = RunAsync(retry);
             }
             SetControlsEnabled();
@@ -683,7 +689,9 @@ internal sealed partial class PriceWindow : Form
         updated.Save();
         bool themeChanged = updated.Theme != preferences.Theme;
         if (preferences.Options != updated.Options || preferences.Poe2ListingStatus != updated.Poe2ListingStatus) ResetCraft();
+        presetChangePending |= DifferentPriceRules(preferences.Options, updated.Options);
         preferences = updated;
+        if (presetChangePending && IsHandleCreated) BeginInvoke(ApplyChangedPreset);
         hotkey?.SetBindings(updated.Hotkeys);
         news.SetShortcut(updated.Hotkeys.Primary);
         if (themeChanged) WindowTheme.ApplyTheme(updated.Theme);
@@ -726,7 +734,7 @@ internal sealed partial class PriceWindow : Form
         }, null, Timeout.Infinite, executeOnlyOnce: false);
         BeginInvoke(async () =>
         {
-            _ = CurrencyIcons.LoadAsync(pages.Worker, game, ["chaos", "divine", "alch", "exalted"]);
+            CurrencyIcons.SelectGame(game);
             await RunAsync(LoadLeaguesAsync);
         });
         pages.Updates.Start();
@@ -814,12 +822,6 @@ internal sealed partial class PriceWindow : Form
             catch (Exception e) { System.Diagnostics.Debug.WriteLine(e.Message); }
             return null;
         }
-    }
-
-    private async Task WarmRewardsAsync(string league)
-    {
-        await Task.Delay(1500);
-        if (!IsDisposed && game == "poe2" && leagueName == league) await RewardRates(league);
     }
 
     private readonly RewardPages rewardPages = new();
@@ -998,6 +1000,7 @@ internal sealed partial class PriceWindow : Form
         if (!capturing) rewardPages.Reset();
         rewardSummary = null;
         copiedItem = itemName = null;
+        awaitingSearch = previewEquipment = false;
         hasItem = false;
         meta = "";
         draft = null;
@@ -1052,7 +1055,8 @@ internal sealed partial class PriceWindow : Form
 
     private string CooldownMessage(int seconds)
     {
-        string message = pendingPrice is null ? $"Лимит запросов · {seconds} с" : $"Обновление через {seconds} с…";
+        string time = TradeCountdown.Format(seconds);
+        string message = pendingPrice is null ? $"Торговля на паузе · {time}" : $"Лимит торговли · автопоиск через {time}";
         if (cachedPrice is not { } price) return message;
         long age = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - price.At) / 1000;
         return age is >= 0 and < 300
@@ -1063,8 +1067,11 @@ internal sealed partial class PriceWindow : Form
     private async Task RunAsync(Func<Task> operation)
     {
         if (busy) return;
-        cooldownTimer.Stop();
-        cooldownUntil = 0;
+        if (CooldownSeconds == 0)
+        {
+            cooldownTimer.Stop();
+            cooldownUntil = 0;
+        }
         pendingPrice = null;
         cachedPrice = null;
         busy = true;
@@ -1078,13 +1085,12 @@ internal sealed partial class PriceWindow : Form
             if (IsDisposed) return;
             if (error is TradeException { Code: "rate_limited", RetryAfterMs: > 0 } limited)
             {
-                cooldownUntil = Environment.TickCount64 + (long)Math.Ceiling(limited.RetryAfterMs.Value);
+                BeginCooldown(limited.RetryAfterMs.Value, limited.RateSource);
                 cachedPrice = limited.Cached;
                 // The engine parses the copied item before contacting the API and
                 // retains it, so Search can retry even if the first lookup failed.
                 if (copiedItem is not null) hasItem = true;
-                statusText = $"Готово. Наведите на предмет и снова нажмите {preferences.Hotkeys.Primary}.";
-                cooldownTimer.Start();
+                statusText = "Пауза закончилась. Нажмите «Поиск».";
             }
             else
             {
@@ -1108,6 +1114,7 @@ internal sealed partial class PriceWindow : Form
             if (!IsDisposed)
             {
                 ApplyPendingGame();
+                ApplyChangedPreset();
                 SetControlsEnabled();
                 Render();
             }
@@ -1122,10 +1129,10 @@ internal sealed partial class PriceWindow : Form
     private void SetControlsEnabled()
     {
         league.Enabled = paste.Enabled = !busy;
-        filters.Enabled = !busy && CooldownSeconds == 0;
+        filters.Enabled = !busy;
         currencyFilter.Enabled = sellersFilter.Enabled = !busy && CooldownSeconds == 0;
         search.Enabled = hasItem && !busy && CooldownSeconds == 0 && filters.HasValidMinimums;
-        search.Text = CooldownSeconds > 0 ? $"Ещё {CooldownSeconds} с" : busy && hasItem ? "Поиск…" : exchange is not null ? "Обновить" : "Поиск";
+        search.Text = CooldownSeconds > 0 ? TradeCountdown.Format(CooldownSeconds) : busy && hasItem ? "Поиск…" : exchange is not null ? "Обновить" : "Поиск";
         watch.Visible = draft != null && !busy && tradeUrl != null;
         open.Enabled = tradeUrl is not null && !busy;
     }
@@ -1150,13 +1157,13 @@ internal sealed partial class PriceWindow : Form
         listingHint.Text = currentListings.Any(listing => listing.Whisper is not null)
             ? "Клик по цене копирует сообщение." : "";
         if (!ReferenceEquals(listings.Listings, currentListings)) listings.Listings = currentListings;
-        listings.Placeholder = rewardSummary ?? (busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
+        listings.Placeholder = rewardSummary ?? (seconds > 0 ? LimitExplanation : awaitingSearch ? "Нажмите «Поиск», чтобы обновить цены." : busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
             : "После оценки здесь появятся предложения.");
         if (overlay.Visible)
         {
-            overlay.Present(new PriceView(itemName ?? "ExileWorth", meta.Length > 0 && seconds == 0 ? meta : message, currentListings,
+            overlay.Present(new PriceView(itemName ?? "ExileWorth", meta.Length > 0 ? meta : message, currentListings,
                 currentFilters, typical, total, listingCurrency, busy, hasItem, tradeUrl, seconds, exchange is not null,
-                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary), message);
+                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary, seconds > 0 ? LimitExplanation : null), message);
         }
     }
 
@@ -1184,13 +1191,16 @@ internal sealed partial class PriceWindow : Form
         url.Scheme == Uri.UriSchemeHttps && url.Host is "www.pathofexile.com" or "ru.pathofexile.com"
             ? url : null;
 
-    private async Task CheckAsync(string? text, string[]? enabled, Dictionary<string, double>? minimums = null, bool retry = false)
+    private async Task CheckAsync(string? text, string[]? enabled, Dictionary<string, double>? minimums = null, bool retry = false, bool localOnly = false)
     {
         tradeUrl = null;
+        draft = null;
+        awaitingSearch = false;
         if (text is not null)
         {
             ResetCraft();
             copiedItem = text;
+            previewEquipment = false;
             hasItem = false;
             itemName = null;
             filters.SetItems([]);
@@ -1208,7 +1218,26 @@ internal sealed partial class PriceWindow : Form
         {
             waitingForPrice = true;
             worker.Interrupt(superseded: false);
-            result = await worker.SendAsync<PriceResult>(new { action = "check", progress = true, preferred, text, enabled, minimums, currency = listingCurrency, game, status = ListingStatus, options = preferences.Options },
+            if (text is not null)
+            {
+                await ShowPreviewAsync(text);
+                if (IsDisposed || quitting || nextCapture != null) return;
+            }
+            if (CooldownSeconds > 0)
+            {
+                pendingPrice = () => CheckAsync(null, enabled, minimums, retry: true);
+                statusText = "Пауза закончилась. Нажмите «Поиск».";
+                return;
+            }
+            if (localOnly)
+            {
+                awaitingSearch = true;
+                statusText = "Новые фильтры применены. Нажмите «Поиск».";
+                return;
+            }
+            // Include the copy on manual edits too. An offline preview has no
+            // server-side search state to reuse, and the worker can restart.
+            result = await worker.SendAsync<PriceResult>(new { action = "check", progress = true, preferred, text = copiedItem, enabled, minimums, currency = listingCurrency, game, status = ListingStatus, options = preferences.Options },
                 progress: message => {
                     if (IsDisposed || nextCapture != null) return;
                     statusText = message.Length == 0 ? "Проверка объявлений…" : message + " · Проверка объявлений…";
@@ -1219,7 +1248,7 @@ internal sealed partial class PriceWindow : Form
         {
             // Replay the request once, never the shortcut or clipboard operation.
             // RunAsync drops this callback on a new check, league or game.
-            pendingPrice = () => CheckAsync(text, enabled, minimums, retry: true);
+            pendingPrice = () => CheckAsync(null, enabled, minimums, retry: true);
             throw;
         }
         finally { waitingForPrice = false; }
@@ -1258,9 +1287,9 @@ internal sealed partial class PriceWindow : Form
         statusText = result.Total == 0
             ? filters.HasProperties ? "Нет совпадений. Измените фильтры ⚙ и нажмите «Поиск»." : $"Нет совпадений в {scope}. Снимите фильтры или выберите «Все валюты»."
             : $"Показано {result.Listings.Length} из {result.Total:N0} · от дешёвых к дорогим · {scope}";
-        if (result.MissingTiers)
+        if (result.TierFallback || result.MissingTiers)
         {
-            const string warning = "Свойства без тира пропущены · ";
+            string warning = TierWarning(result.TierFallback, result.MissingTiers) + " · ";
             meta = warning + meta;
             statusText = warning + statusText;
         }
@@ -1293,8 +1322,6 @@ internal sealed partial class PriceWindow : Form
         overlay.SetLeagues(available, selected);
         var current = available.FirstOrDefault(entry => entry.Id == selected);
         leagueName = current?.Text ?? selected ?? "";
-        if (game == "poe2" && !string.IsNullOrWhiteSpace(leagueName) && rewardLeague != leagueName)
-            _ = WarmRewardsAsync(leagueName);
         home.SelectScope(game, selected, current?.DisplayName ?? leagueName);
         league.Text = current is null ? "Лига ▾" : $"{current.DisplayName}  ▾";
         var items = leagueMenu.Items.OfType<ToolStripMenuItem>().ToArray();
@@ -1347,7 +1374,7 @@ internal sealed partial class PriceWindow : Form
         // so a later change there does not switch the game back.
         pages.SyncStartup(preferences);
         game = next;
-        _ = CurrencyIcons.LoadAsync(pages.Worker, game);
+        CurrencyIcons.SelectGame(game);
         RefreshGameButtons();
         pages.SyncGame(game);
         RefreshSellersFilter();

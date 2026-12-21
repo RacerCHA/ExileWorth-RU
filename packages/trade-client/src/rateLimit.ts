@@ -49,10 +49,38 @@ export function parseState(header: string | null): RateLimitState[] {
 
 type Headers = { get(name: string): string | null };
 
+interface ObservedWindow extends RateLimitState {
+  readonly batches: { hits: number; at: number }[];
+}
+
+// The state reports the size of the rolling window, not its start. Each
+// response accounts for at least one new hit. Retain the newest observed
+// hits that can still fit and date unseen traffic at the time we learned
+// about it. This errs on the safe side for traffic from other programs.
+function observeWindow(
+  state: RateLimitState,
+  previous: ObservedWindow | undefined,
+  now: number,
+): ObservedWindow {
+  let remaining = state.hits;
+  const batches: ObservedWindow['batches'] = [];
+  const history = previous?.batches ?? [];
+  for (let i = history.length - 1; i >= 0 && remaining > 1; --i) {
+    const batch = history[i]!;
+    if (batch.at + state.periodSeconds * 1000 <= now) break;
+    const hits = Math.min(remaining - 1, batch.hits);
+    batches.push({ at: batch.at, hits });
+    remaining -= hits;
+  }
+  batches.reverse();
+  if (remaining > 0) batches.push({ hits: remaining, at: now });
+  return { ...state, batches };
+}
+
 export class RateLimitPolicy {
   private windows = new Map<
     string,
-    { rules: RateLimitRule[]; state: RateLimitState[]; at: number }
+    { rules: RateLimitRule[]; state: ObservedWindow[] }
   >();
   private blockedUntil = 0;
   constructor(private readonly now: () => number = Date.now) {}
@@ -74,14 +102,22 @@ export class RateLimitPolicy {
       const state = parseState(headers.get(key + '-state'));
       if (!state.length && !rules.length) continue;
       const prior = this.windows.get(name);
+      const now = this.now();
       this.windows.set(name, {
         rules: rules.length ? rules : (prior?.rules ?? []),
-        state: state.length ? state : (prior?.state ?? []),
-        at: state.length ? this.now() : (prior?.at ?? 0),
+        state: state.length
+          ? state.map((entry) =>
+              observeWindow(
+                entry,
+                prior?.state.find((s) => s.periodSeconds === entry.periodSeconds),
+                now,
+              ),
+            )
+          : (prior?.state ?? []),
       });
       for (const entry of state) {
         if (entry.restrictedForSeconds > 0)
-          this.blockUntil(this.now() + entry.restrictedForSeconds * 1000);
+          this.blockUntil(now + entry.restrictedForSeconds * 1000);
       }
     }
   }
@@ -90,13 +126,27 @@ export class RateLimitPolicy {
     this.blockedUntil = Math.max(this.blockedUntil, timestampMs);
   }
 
+  serverRetryAfterMs(): number {
+    return Math.max(0, this.blockedUntil - this.now());
+  }
+
   retryAfterMs(reserve = 0): number {
     let deadline = this.blockedUntil;
-    for (const { rules, state, at } of this.windows.values()) {
+    for (const { rules, state } of this.windows.values()) {
       for (const rule of rules) {
         const entry = state.find((s) => s.periodSeconds === rule.periodSeconds);
-        if (entry && entry.hits + reserve >= rule.maxHits)
-          deadline = Math.max(deadline, at + rule.periodSeconds * 1000);
+        // An explicitly restricted rule has a server-provided deadline. A
+        // different, exhausted rule may still require an additional pause.
+        if (!entry || entry.restrictedForSeconds > 0) continue;
+        let needed = Math.min(entry.hits, entry.hits + reserve - rule.maxHits + 1);
+        if (needed <= 0) continue;
+        for (const batch of entry.batches) {
+          needed -= batch.hits;
+          if (needed <= 0) {
+            deadline = Math.max(deadline, batch.at + rule.periodSeconds * 1000);
+            break;
+          }
+        }
       }
     }
     return Math.max(0, deadline - this.now());
@@ -119,6 +169,11 @@ export class TradeLimits {
 
   remaining() {
     return Math.max(0, this.blockedUntil - this.now());
+  }
+
+  pauseUntil(deadline: number) {
+    if (Number.isFinite(deadline))
+      this.blockedUntil = Math.max(this.blockedUntil, deadline);
   }
 
   private optional?: AbortController | undefined;
@@ -175,12 +230,13 @@ export class TradeLimits {
       const raw = headers.get('retry-after');
       const delay = Number(raw);
       const date = raw && !Number.isFinite(delay) ? Date.parse(raw) - this.now() : 0;
-      const wait = Math.max(
-        policy.retryAfterMs(),
-        Number.isFinite(delay) && delay > 0 ? delay * 1000 : date > 0 ? date : 60000,
-      );
+      const wait =
+        Math.max(
+          policy.serverRetryAfterMs(),
+          Number.isFinite(delay) && delay > 0 ? delay * 1000 : date > 0 ? date : 0,
+        ) || 60_000;
       policy.blockUntil(this.now() + wait);
-      if (!name) this.blockedUntil = Math.max(this.blockedUntil, this.now() + wait);
+      if (!name) this.pauseUntil(this.now() + wait);
     }
     return policy;
   }

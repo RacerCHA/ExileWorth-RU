@@ -17,30 +17,36 @@ internal sealed partial class PriceWindow
     private async Task CalculateCraftAsync()
     {
         if (game != "poe2" || busy || calculating || !hasItem || copiedItem is null) return;
-        if (craftLeague is null)
+        if (craftLeague is null && CooldownSeconds == 0)
         {
-            overlay.PresentCraft("Выберите лигу и повторите оценку.");
+            overlay.PresentCraft(new CraftResult("unknown", "Выберите лигу и повторите оценку."));
             return;
         }
         int revision = ++craftRevision;
         calculating = true;
         overlay.PresentCraft(null, true);
-        string report;
+        CraftResult report;
         try
         {
             // Use the same worker for catalogue caches and GGG rate limiting, without touching the search state.
-            report = await worker.SendAsync<string>(new
+            report = await worker.SendAsync<CraftResult>(new
             {
                 action = "craft", game, preferred = craftLeague, text = copiedItem,
-                options = preferences.Options, status = ListingStatus,
+                options = preferences.Options, status = ListingStatus, offline = CooldownSeconds > 0,
             });
         }
         catch (Exception error)
         {
-            report = "Расчёт прерван. " + error.Message;
+            report = new CraftResult("unknown", "Расчёт прерван. " + error.Message);
         }
         if (IsDisposed || Disposing || revision != craftRevision) return;
         calculating = false;
+        if (report.RetryAfterMs is > 0)
+        {
+            BeginCooldown(report.RetryAfterMs.Value, report.RateSource);
+            SetControlsEnabled();
+            Render();
+        }
         overlay.PresentCraft(report);
     }
 }

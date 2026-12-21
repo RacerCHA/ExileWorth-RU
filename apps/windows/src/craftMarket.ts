@@ -2,6 +2,7 @@ import { parseItemText } from '@vaaluation/item-parser';
 import { isListingStatus } from '@vaaluation/shared-types';
 import {
   toPricedListings,
+  TradeError,
   type TradeClient,
   type PriceRequest,
   type StatFilter,
@@ -11,28 +12,48 @@ import { windowsFilters } from './filters';
 import { orbs, prepareCraft, simulateCraft } from './craft';
 import type { PriceOptions } from './preferences';
 
-const number = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
-const ex = (n: number) => (n > 0 && n < 0.01 ? '<0,01 ex' : number(n) + ' ex');
-const percent = (n: number) => number(n * 100) + '%';
 const median = (prices: number[]) =>
   prices.length < 3
     ? null
     : (prices[Math.floor((prices.length - 1) / 2)]! +
         prices[Math.floor(prices.length / 2)]!) /
       2;
-const priceLabel = (prices: number[]) => {
-  const mid = median(prices);
-  return mid === null
-    ? 'мало данных (' + prices.length + ')'
-    : ex(mid) +
-        ' · ' +
-        ex(prices[0]!) +
-        ' – ' +
-        ex(prices.at(-1)!) +
-        ' (' +
-        prices.length +
-        ')';
-};
+interface CraftQuote {
+  label: string;
+  median: number | null;
+  count: number;
+  min: number | null;
+  max: number | null;
+}
+interface CraftView {
+  verdict: 'go' | 'stop' | 'unknown';
+  reason: string;
+  target?: string;
+  prefixes?: number;
+  suffixes?: number;
+  chance?: number;
+  expensive?: number | null;
+  expected?: number;
+  maximum?: number;
+  budget?: number;
+  threshold?: number;
+  estimate?: number | null;
+  steps?: { id: string; orb: string; cost: number; chance: number }[];
+  market?: CraftQuote[];
+  details?: string[];
+  limit?: string;
+  retryAfterMs?: number;
+  rateSource?: string;
+}
+function quoteRow(label: string, prices: number[]): CraftQuote {
+  return {
+    label,
+    median: median(prices),
+    count: prices.length,
+    min: prices[0] ?? null,
+    max: prices.at(-1) ?? null,
+  };
+}
 
 export async function craftReport(
   client: TradeClient,
@@ -41,108 +62,109 @@ export async function craftReport(
   status: unknown,
   options: PriceOptions = {},
   check?: PriceRequest,
-) {
-  if (client.game !== 'poe2' || !league) return 'Выберите торговую лигу PoE 2.';
+  offline = false,
+): Promise<CraftView> {
+  const unknown = (reason: string): CraftView => ({ verdict: 'unknown', reason });
+  if (client.game !== 'poe2' || (!league && !offline))
+    return unknown('Выберите торговую лигу PoE 2.');
   const parsed = parseItemText(text);
-  if (!parsed.ok) return parsed.message;
+  if (!parsed.ok) return unknown(parsed.message);
   const plan = prepareCraft(parsed.item, options);
-  if (typeof plan === 'string') return plan;
+  if (typeof plan === 'string')
+    return {
+      verdict: plan.startsWith('Стоп.') ? 'stop' : 'unknown',
+      reason: plan.replace(/^Стоп\. /, ''),
+    };
   const { item } = plan;
   const budget = options.budget ?? 10,
     threshold = options.threshold ?? 50;
   const simulation = simulateCraft(plan);
   const rates = new Map<string, CurrencyRate>();
-  // The exchange returns only one page per batch. Do not mix cheap crafting
-  // currency with divine orbs, or the latter can disappear from that page.
-  async function loadRates(ids: string[]) {
-    if (!ids.length) return;
-    try {
-      for (const [id, value] of await client.currencyRates(league, ids, 'exalted'))
-        rates.set(id, value);
-    } catch {
-      /* Leave unavailable rates unknown. */
-    }
-    if (ids.length > 1)
-      for (const id of ids) {
-        if (rates.has(id)) continue;
-        try {
-          const quote = await client.currencyRate(league, id, 'exalted');
-          if (quote) rates.set(id, quote);
-        } catch {
-          /* Missing prices are surfaced in the report. */
-        }
-      }
+  const targetInfo = {
+    target: plan.label,
+    prefixes: plan.prefixes,
+    suffixes: plan.suffixes,
+    budget,
+    threshold,
+  };
+  const details = [
+    '12 000 симуляций по RePoE. У доступных записей одинаковый вес. Шансы в игре могут отличаться.',
+    'Шанс дорогой вещи учитывает только достижение цели с медианой аналогов выше или на уровне порога. Это не вероятность продажи.',
+    'После каждого шага оцените вещь заново. Остановитесь при успехе, слабом тире этой группы или заполнении нужной стороны.',
+  ];
+  let limited: TradeError | undefined;
+  function failed(error: unknown) {
+    if (error instanceof TradeError && error.code === 'rate_limited') limited = error;
   }
-  await loadRates(plan.steps.filter((id) => id !== 'exalted'));
+  function waitInfo() {
+    return limited?.retryAfterMs
+      ? { retryAfterMs: limited.retryAfterMs, rateSource: limited.rateSource ?? 'local' }
+      : {};
+  }
   const rate = (c: string) => (c === 'exalted' ? 1 : rates.get(c)?.median);
-  const steps: string[] = [];
+  // Never send follow-up probes to recover a missing rate. Do not query
+  // exchange at all when every price is already denominated in ex.
+  const tried = new Set<string>();
+  async function loadRates(ids: string[]) {
+    const batch = [...new Set(ids)].filter((id) => id !== 'exalted' && !tried.has(id));
+    if (!batch.length || offline || limited || check?.signal.aborted) return;
+    batch.forEach((id) => tried.add(id));
+    try {
+      for (const [id, value] of await client.currencyRates(league, batch, 'exalted'))
+        rates.set(id, value);
+    } catch (error) {
+      failed(error);
+    }
+  }
+  await loadRates(plan.steps);
+  const steps: NonNullable<CraftView['steps']> = [];
   let expected = 0,
     maximum = 0,
     chance = 0,
     magicChance = 0;
   let limit = '';
-  for (const [index, step] of simulation.entries()) {
+  for (const step of simulation) {
     if (!step.attempts) break;
     const cost = rate(step.orb);
     if (!cost) {
-      limit = 'Нет курса «' + orbs[step.orb] + '». Дальнейшие шаги не оценены.';
+      limit = 'Нет курса «' + orbs[step.orb] + '».';
       break;
     }
     if (maximum + cost > budget) {
-      limit = 'Следующий шаг превысит бюджет ' + ex(budget) + '.';
+      limit = 'Следующий шаг превысит бюджет.';
       break;
     }
     maximum += cost;
     expected += step.attempts * cost;
     chance = step.chance;
     if (step.orb === 'transmute' || step.orb === 'aug') magicChance = chance;
-    steps.push(
-      index +
-        1 +
-        '. ' +
-        orbs[step.orb] +
-        ' · ' +
-        ex(cost) +
-        ' · суммарно ' +
-        percent(chance),
-    );
+    steps.push({ id: step.orb, orb: orbs[step.orb], cost, chance });
   }
-  const header = [
-    '## ' + plan.label,
-    'Занято мест до крафта · префиксы ' +
-      plan.prefixes +
-      '/3 · суффиксы ' +
-      plan.suffixes +
-      '/3',
-  ];
-  if (!steps.length || chance === 0)
-    return [
-      ...header,
-      'Стоп. ' + (limit || 'За доступное число шагов цель не достигнута в модели.'),
-      'Не расходуйте сферы.',
-    ].join('\n');
-  const footer = [
-    '## Порядок действий',
-    ...steps,
-    'В среднем ' +
-      ex(expected) +
-      ' · до ' +
-      ex(maximum) +
-      ' при бюджете ' +
-      ex(budget) +
-      '.',
-    limit,
-    'Проверяйте вещь заново после каждого шага. Стоп при успехе, слабом тире той же группы или заполнении нужной стороны.',
-    'Модель RePoE · 12 000 попыток. У доступных записей свойств и тиров одинаковый вес. Шансы в игре могут отличаться. Только обычные сферы, без знамений.',
-  ];
+  const summary = { ...targetInfo, steps, details, limit };
+  if (!steps.length || chance === 0) {
+    const missingRate = limit.startsWith('Нет курса');
+    return {
+      ...summary,
+      ...waitInfo(),
+      limit: '',
+      verdict: missingRate ? 'unknown' : 'stop',
+      reason: limit || 'В пределах выбранных шагов модель не достигла цели.',
+    };
+  }
   const rareChance = chance - magicChance;
-  const market: string[] = [];
+  const market: CraftQuote[] = [];
   let current: number | null = null,
     upside = 0,
     expensive = 0;
   let complete = true;
+  const summaryWithCosts = { ...summary, expected, maximum, chance, market };
+  if (offline || limited)
+    return {
+      ...summaryWithCosts,
+      ...waitInfo(),
+      ...unknown('Лимит торговли. Доступен расчёт без цен.'),
+    };
   try {
-    await loadRates(['chaos', 'divine']);
     const stats = await client.getStatIndex();
     // Use the ordinary price checker's local/global and staff disambiguation.
     const target = windowsFilters(
@@ -193,10 +215,14 @@ export async function craftReport(
       const offers = toPricedListings(
         await client.fetchListings(search.result, search.id, false, check),
       );
+      await loadRates(
+        offers.map((o) => o.currency).filter((c) => c === 'chaos' || c === 'divine'),
+      );
+      if (limited) throw limited;
       const unpriced = offers.filter((offer) => !rate(offer.currency));
       if (unpriced.length) {
         complete = false;
-        market.push('Не удалось пересчитать в ex объявлений: ' + unpriced.length + '.');
+        details.push('Без курса обмена · объявлений ' + unpriced.length + '.');
       }
       const sellers = new Set<string>();
       return offers
@@ -211,7 +237,7 @@ export async function craftReport(
     }
     const before = await quote(item.rarity, filters);
     current = median(before);
-    market.push('Сейчас · ' + priceLabel(before));
+    market.push(quoteRow('Сейчас', before));
     for (const [rarity, probability, name] of [
       ['rare', rareChance, 'Редкий'],
       ['magic', magicChance, 'Волшебный'],
@@ -219,7 +245,7 @@ export async function craftReport(
       if (probability <= 0) continue;
       const matches = await quote(rarity, after);
       const mid = median(matches);
-      market.push(name + ' с целью · ' + priceLabel(matches));
+      market.push(quoteRow(name + ' с целью', matches));
       if (mid === null) {
         complete = false;
         continue;
@@ -229,50 +255,52 @@ export async function craftReport(
       if (mid >= threshold) expensive += probability;
       if (current !== null) upside += (mid - current) * probability;
     }
-    market.push(
+    details.push(
+      'Лига · ' + league,
       'Та же база, ' +
         (anchors.length
           ? 'от 80% значений · ' + anchors.map((a) => a.label).join(', ')
           : 'без дополнительных свойств') +
         '.',
     );
-  } catch {
+  } catch (error) {
+    failed(error);
     complete = false;
-    market.push('Не удалось получить сопоставимые цены. Повторите расчёт позже.');
   }
+  details.push(
+    'До 10 дешёвых объявлений, минимум 3 разных продавца. При промахе цена считается неизменной.',
+  );
   const estimate = complete && current !== null ? upside - expected : null;
-  const decision =
-    chance * 100 < (options.minChance ?? 0)
-      ? 'Стоп. Шанс ниже выбранного минимума.'
-      : current !== null && current >= threshold
-        ? 'Стоп. Текущая медиана уже достигла порога.'
-        : !complete || estimate === null
-          ? 'Стоп. Данных для оценки выгоды недостаточно.'
-          : !expensive
-            ? 'Стоп. Медиана аналогов с целью ниже порога.'
-            : estimate <= 0
-              ? 'Стоп. Ожидаемая прибавка не покрывает затраты.'
-              : 'Можно начать с первого шага. Сверьте цены перед тратой сфер.';
-  return [
-    ...header,
-    decision,
-    'Шанс получить свойство · ' + percent(chance),
-    'Шанс цели с медианой от ' +
-      ex(threshold) +
-      ' · ' +
-      (complete ? percent(expensive) : 'нет оценки'),
-    ...(estimate === null
-      ? []
-      : [
-          'Средний итог за вычетом сфер · ' +
-            ex(estimate) +
-            ' при неизменной цене промаха.',
-        ]),
-    ...footer,
-    '## Объявления · ' + league,
-    ...market,
-    'Медиана и диапазон среди первых 10 предложений, минимум 3 разных продавца. Это ориентир по ценам объявлений. Вероятность продажи неизвестна.',
-  ]
-    .filter(Boolean)
-    .join('\n');
+  const result = {
+    ...summaryWithCosts,
+    ...waitInfo(),
+    estimate,
+    expensive: complete ? expensive : null,
+  };
+  if (chance * 100 < (options.minChance ?? 0))
+    return { ...result, verdict: 'stop', reason: 'Шанс ниже выбранного минимума.' };
+  if (current !== null && current >= threshold)
+    return { ...result, verdict: 'stop', reason: 'Вещь уже достигла порога цены.' };
+  if (!complete || estimate === null)
+    return {
+      ...result,
+      ...unknown(
+        limited
+          ? 'Торговля временно ограничена.'
+          : 'Мало сопоставимых цен для оценки выгоды.',
+      ),
+    };
+  if (!expensive)
+    return {
+      ...result,
+      verdict: 'stop',
+      reason: 'Медиана аналогов с целью ниже порога.',
+    };
+  if (estimate <= 0)
+    return {
+      ...result,
+      verdict: 'stop',
+      reason: 'Средняя прибавка не покрывает затраты.',
+    };
+  return { ...result, verdict: 'go', reason: 'После первого шага оцените вещь заново.' };
 }

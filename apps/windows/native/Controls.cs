@@ -589,7 +589,7 @@ internal abstract class ScrollList : Control
         Scroll(-e.Delta * RowHeight * 2 / 120);
     }
 
-    private void Scroll(int by)
+    protected void Scroll(int by)
     {
         int next = Math.Clamp(offset + by, 0, MaxOffset);
         if (next == offset) return;
@@ -794,6 +794,13 @@ internal sealed class ModifierView : ScrollList
     private readonly ContextMenuStrip choiceMenu = WindowTheme.Menu();
     private readonly ToolTip modifierTip = new() { InitialDelay = 250, ShowAlways = true };
     private static bool IsProperty(Modifier item) => item.Key.StartsWith("base:", StringComparison.Ordinal);
+    private static bool IsCombined(Modifier item) => item.Key.StartsWith("combined:", StringComparison.Ordinal);
+    private static string? FilterTip(Modifier item)
+    {
+        if (!IsCombined(item)) return item.Tooltip;
+        const string hint = "Сумма заменяет отдельные свойства. При её выборе их галочки снимаются.";
+        return item.Tooltip is null ? hint : item.Tooltip + Environment.NewLine + hint;
+    }
     public bool HasProperties => sourceItems.Any(IsProperty);
     public bool PropertiesOpen { get; private set; }
     public bool HasFilters => sourceItems.Count > 0;
@@ -921,6 +928,8 @@ internal sealed class ModifierView : ScrollList
         items.Clear();
         items.AddRange(sourceItems.Where(item => PropertiesOpen || !IsProperty(item))
             .OrderByDescending(IsProperty)
+            // Summaries replace individual rolls. Keep them below the actual item checkboxes.
+            .ThenBy(IsCombined)
             .Select(modifier => (modifier, modifier.Enabled)));
         for (int row = 0; row < items.Count; row++)
         {
@@ -940,7 +949,7 @@ internal sealed class ModifierView : ScrollList
             input.AccessibleDescription = modifier.Exact
                 ? "Введите точное значение для поиска. Шаблоны его не меняют."
                 : "Введите значение для поиска. Enter подтверждает, Esc возвращает исходное значение.";
-            modifierTip.SetToolTip(input, modifier.Tooltip ?? $"{bound} для «{modifier.Label}». На предмете {original:0.##}. Enter подтверждает, Esc сбрасывает.");
+            modifierTip.SetToolTip(input, FilterTip(modifier) ?? $"{bound} для «{modifier.Label}». На предмете {original:0.##}. Enter подтверждает, Esc сбрасывает.");
             input.Text = (modifier.Min ?? original).ToString("0.########", Numbers);
             input.Enter += (_, _) => input.SelectAll();
             input.MouseDown += (_, e) =>
@@ -1012,7 +1021,7 @@ internal sealed class ModifierView : ScrollList
     {
         base.OnMouseMove(e);
         var row = HoverIndex >= 0 ? items[HoverIndex].Modifier : null;
-        string? tooltip = row?.Tooltip ?? row?.Label;
+        string? tooltip = row is null ? null : FilterTip(row) ?? row.Label;
         if (modifierTip.GetToolTip(this) != tooltip) modifierTip.SetToolTip(this, tooltip);
     }
 

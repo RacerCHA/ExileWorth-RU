@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { parseItemText } from '@vaaluation/item-parser';
-import { StatIndex, type TradeClient, type TradeQuery } from '@vaaluation/trade-client';
+import {
+  StatIndex,
+  TradeError,
+  type TradeClient,
+  type TradeQuery,
+} from '@vaaluation/trade-client';
 import { prepareCraft, simulateCraft } from '../src/craft';
 import { craftReport } from '../src/craftMarket';
 import type { PriceOptions } from '../src/preferences';
@@ -115,10 +120,18 @@ describe('craft planner', () => {
       budget: 1,
       threshold: 200,
     });
-    expect(report).toContain('120 ex');
-    expect(report).toContain('ниже порога');
-    expect(report).toContain('превысит бюджет');
-    expect(report).not.toContain('2. Сфера');
+    expect(report.market?.[1]).toMatchObject({
+      median: 120,
+      min: 100,
+      max: 125,
+      count: 3,
+    });
+    expect(report.verdict).toBe('stop');
+    expect(report.reason).toContain('ниже порога');
+    expect(report.limit).toContain('превысит бюджет');
+    expect(report.steps).toHaveLength(1);
+    expect(report.maximum).toBe(1);
+    expect(report.expensive).toBe(0);
     expect(search).toHaveBeenCalledTimes(2);
     const payload = search.mock.calls[1]![1].query;
     expect(payload.type).toBe('Amethyst Ring');
@@ -131,22 +144,56 @@ describe('craft planner', () => {
   });
   it('never invents a price on sparse data, missing currency or failed search', async () => {
     const { client, search } = market([100, 110]);
-    expect(await craftReport(client, rare, 'Standard', 'online')).toContain('нет оценки');
-    expect(await craftReport(client, normal, 'Standard', 'online')).toContain(
+    expect(await craftReport(client, rare, 'Standard', 'online')).toMatchObject({
+      verdict: 'unknown',
+      expensive: null,
+      estimate: null,
+    });
+    expect((await craftReport(client, normal, 'Standard', 'online')).reason).toContain(
       'Нет курса',
     );
     search.mockRejectedValueOnce(new Error('unavailable'));
     const fallback = await craftReport(client, rare, 'Standard', 'online');
-    expect(fallback).toContain('нет оценки');
-    expect(fallback).toContain('Сфера возвышения');
-    expect(fallback).not.toContain('Можно начать');
+    expect(fallback.verdict).toBe('unknown');
+    expect(fallback.steps?.[0]).toMatchObject({ orb: 'Сфера возвышения', id: 'exalted' });
   });
-  it('protects against missing quotes and applies minimum chance before saying to craft', async () => {
+  it('compares the expected return with the minimum chance before recommending a step', async () => {
     const { client } = market([3000, 3500, 4000]);
     const report = await craftReport(client, rare, 'Standard', 'online', {
       minChance: 50,
     });
-    expect(report).toContain('Шанс ниже');
-    expect(report).not.toContain('Можно начать');
+    expect(report.verdict).toBe('stop');
+    expect(report.reason).toContain('Шанс ниже');
+    const go = await craftReport(client, rare, 'Standard', 'online');
+    expect(go.verdict).toBe('go');
+    expect(go.estimate).toBeGreaterThan(0);
+    expect(go.expensive).toBe(go.chance);
+  });
+  it('keeps odds, costs and steps available offline without fetching exchange, stats or prices', async () => {
+    const client = { game: 'poe2' } as TradeClient;
+    const local = await craftReport(client, rare, '', 'online', {}, undefined, true);
+    expect(local).toMatchObject({ verdict: 'unknown', maximum: 3, market: [] });
+    expect(local.chance).toBeGreaterThan(0);
+    expect(local.expensive).toBeUndefined();
+    expect(local.steps).toHaveLength(3);
+  });
+  it('does not probe single exchange rates or send more searches after HTTP 429', async () => {
+    const { client, search } = market();
+    const limited = new TradeError('rate_limited', 'limit', 580000, undefined, 'server');
+    const single = vi.spyOn(client, 'currencyRate');
+    vi.spyOn(client, 'currencyRates').mockRejectedValue(limited);
+    expect(await craftReport(client, magic, 'Standard', 'online')).toMatchObject({
+      verdict: 'unknown',
+      retryAfterMs: 580000,
+      rateSource: 'server',
+    });
+    expect(single).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
+    search.mockRejectedValueOnce(limited);
+    expect(await craftReport(client, rare, 'Standard', 'online')).toMatchObject({
+      verdict: 'unknown',
+      retryAfterMs: 580000,
+    });
+    expect(search).toHaveBeenCalledTimes(1);
   });
 });

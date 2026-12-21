@@ -174,7 +174,7 @@ const key = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim();
 function annotation(line: string): string {
   const clean = line
     .replace(/[«»“”]/g, '"')
-    .replace(/\((?:уровень|ранг):\s*/gi, '(Tier: ');
+    .replace(/\(\s*(?:уровень|ур\.?|ранг|тир|[тt])\s*:?\s*(\d+)\s*\)/gi, '(Tier: $1)');
   return clean.replace(/^(\{\s*)([^"—–(}]+)/, (match, start: string, head: string) => {
     const label = key(head);
     if (/^(?:модификатор )?префикс/.test(label)) return start + 'Prefix Modifier ';

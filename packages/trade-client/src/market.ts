@@ -2,6 +2,7 @@ import type { Game } from '@vaaluation/shared-types';
 import type { FetchLike } from './client';
 import type { CurrencyHistoryClient, Market } from './history';
 import { absoluteIconUrl } from './icons';
+import { TradeError } from './types';
 
 /**
  * The currency market: every item traded on GGG's in-game Currency Exchange,
@@ -426,10 +427,11 @@ async function loadHours(
     if (cancelled()) break;
     try {
       digests.set(hour, await history.markets(hour));
-    } catch {
+    } catch (error) {
       failed += 1;
       // Stop after repeated failures rather than hammering the feed.
-      if (failed >= 3) break;
+      if ((error instanceof TradeError && error.code === 'rate_limited') || failed >= 3)
+        break;
     }
   }
   return { digests, failed };

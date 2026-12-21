@@ -24,32 +24,42 @@ export function pricePreset(
   options?: PriceOptions,
 ) {
   if (item.kind !== 'equipment' || !options)
-    return { rows, strict: false, missingTiers: false };
+    return { rows, strict: false, missingTiers: false, tierFallback: false };
   const mode = options[item.rarity];
   const byTier = mode === 'atLeast' || mode === 'atMost';
   const strict = mode === 'all' || byTier;
-  const tier = options.tier ?? 1;
-  let missingTiers = false;
+  const tier = options.tier ?? 5;
+  const modifier = (row: WindowsFilter) => {
+    const index = /^(\d+):/.exec(row.key)?.[1];
+    return index === undefined ? undefined : item.modifiers[Number(index)];
+  };
+  // Ctrl+C and some item types provide no tiers. Keep real filters active and
+  // report the fallback, but never override a known tier below/above the cutoff.
+  const tierFallback =
+    byTier &&
+    rows.some((row) => row.key.startsWith('property:') || modifier(row)) &&
+    !rows.some((row) => modifier(row)?.annotation?.tier !== undefined);
+  const all = mode === 'all' || tierFallback;
+  let missingTiers = tierFallback;
   const chosen = strict
     ? rows.map((row) => {
-        if (row.choices) return row;
-        const match = /^(\d+):/.exec(row.key);
-        if (!match) {
-          // Combined estimates are alternatives to the individual rolls.
-          if (row.key.startsWith('combined:')) return { ...row, selected: false };
-          if (!row.key.startsWith('property:')) return row;
-          return { ...row, selected: !byTier, min: row.value };
-        }
-        const mod = item.modifiers[Number(match[1])];
-        const actual = mod?.annotation?.tier;
+        if (row.choices || row.key.startsWith('base:')) return row;
+        // A combined estimate replaces the individual rolls. Enabling both
+        // would cause the query builder to silently drop the individual rolls.
+        if (row.key.startsWith('combined:')) return { ...row, selected: false };
+        if (row.key.startsWith('property:'))
+          return { ...row, selected: all, min: row.value };
+        const mod = modifier(row);
+        if (!mod) return row;
+        const actual = mod.annotation?.tier;
         if (
           byTier &&
           actual === undefined &&
-          (mod?.type === 'explicit' || mod?.type === 'fractured')
+          (mod.type === 'explicit' || mod.type === 'fractured')
         )
           missingTiers = true;
         const selected =
-          !byTier ||
+          all ||
           (actual !== undefined &&
             (mode === 'atLeast' ? actual >= tier : actual <= tier));
         return { ...row, selected, min: row.value };
@@ -63,5 +73,6 @@ export function pricePreset(
         : chosen,
     strict,
     missingTiers,
+    tierFallback,
   };
 }

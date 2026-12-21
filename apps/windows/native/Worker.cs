@@ -50,7 +50,8 @@ internal sealed class Worker : IDisposable
                     throw new TradeException(error.GetString() ?? "Ошибка запроса к сайту торговли.",
                         response.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null,
                         response.RootElement.TryGetProperty("retryAfterMs", out var retry) && retry.TryGetDouble(out double milliseconds) ? milliseconds : null,
-                        response.RootElement.TryGetProperty("cachedPrice", out var price) ? price.Deserialize<CachedPrice>(Json) : null);
+                        response.RootElement.TryGetProperty("cachedPrice", out var price) ? price.Deserialize<CachedPrice>(Json) : null,
+                        response.RootElement.TryGetProperty("rateSource", out var source) ? source.GetString() : null);
                 return response.RootElement.GetProperty("result").Deserialize<T>(Json)
                     ?? throw new IOException("Служба поиска не вернула результат.");
             }
@@ -89,16 +90,18 @@ internal sealed class Worker : IDisposable
 
 internal record CachedPrice(double Amount, string Currency, long At);
 
-internal sealed class TradeException(string message, string? code = null, double? retryAfterMs = null, CachedPrice? cachedPrice = null) : Exception(message)
+internal sealed class TradeException(string message, string? code = null, double? retryAfterMs = null, CachedPrice? cachedPrice = null, string? rateSource = null) : Exception(message)
 {
+    public string? RateSource { get; } = rateSource;
     public CachedPrice? Cached { get; } = cachedPrice;
     public string? Code { get; } = code;
     public double? RetryAfterMs { get; } = retryAfterMs;
 }
 
 internal record LeagueResult(League[] Leagues, string? Selected);
+internal record ItemPreview(string ItemName, Modifier[] Filters, bool Equipment = false, bool MissingTiers = false, bool TierFallback = false);
 internal record PriceResult(League[] Leagues, string Selected, int Total, Listing[] Listings,
-    Modifier[] Filters, string TradeUrl, string? ItemName, TypicalPrice? Typical, ExchangeQuote? Exchange = null, WatchItem? Watch = null, int SkippedRolls = 0, bool MissingTiers = false);
+    Modifier[] Filters, string TradeUrl, string? ItemName, TypicalPrice? Typical, ExchangeQuote? Exchange = null, WatchItem? Watch = null, int SkippedRolls = 0, bool MissingTiers = false, bool TierFallback = false);
 internal record ExchangeItem(string Id, string Name);
 /// <summary>PerItemChaos and StackChaos are priced in Unit: chaos on PoE 1, exalted on PoE 2.</summary>
 internal record ExchangeQuote(double? PerItemChaos, double? StackChaos, int Quantity, long UpdatedAt, ExchangeItem Item, string Unit = "chaos");

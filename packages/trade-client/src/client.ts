@@ -26,7 +26,10 @@ import type { Game } from '@vaaluation/shared-types';
 import { gameProfile, tradeApiUrls, tradeExchangeUrl, type GameProfile } from './game';
 
 /** Longest a batch caller will block waiting for rate-limit capacity. */
-const MAX_WAIT_MS = 30_000;
+const MAX_WAIT_MS = 5_000;
+const GLOBAL_PAUSE = 'v1-trade-pause';
+const LEAGUE_TTL_MS = 15 * 60_000;
+const CATALOG_TTL_MS = 6 * 3_600_000;
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -123,6 +126,37 @@ export class TradeClient {
       this.policyFor(route).retryAfterMs(reserve),
     );
   }
+  private limited(route: RateLimitPolicy, waitMs: number) {
+    const server = Math.max(
+      this.limits.remaining(),
+      route.serverRetryAfterMs(),
+      this.policyFor(route).serverRetryAfterMs(),
+    );
+    return new TradeError(
+      'rate_limited',
+      `Rate limited by the trade API. Try again in ${Math.ceil(waitMs / 1000)}s.`,
+      waitMs,
+      undefined,
+      server > 0 ? 'server' : 'local',
+    );
+  }
+
+  // The Windows price checker, market and icon loader have separate workers.
+  // Share an unscoped HTTP 429 across them and across restarts. Store only
+  // the absolute deadline, never the request, item, account or response.
+  private async restorePause() {
+    if (!this.options.catalogs || this.limits.remaining() > 0) return;
+    try {
+      const saved = await this.options.catalogs.read(GLOBAL_PAUSE);
+      if (saved) {
+        const until: unknown = JSON.parse(saved)?.until;
+        if (typeof until === 'number' && Number.isSafeInteger(until))
+          this.limits.pauseUntil(until);
+      }
+    } catch {
+      // The in-memory limit still applies without a readable cache.
+    }
+  }
   private reserveUntil = 0;
   private lastRequest = -Infinity;
 
@@ -177,9 +211,9 @@ export class TradeClient {
     return entry.value as T;
   }
 
-  private store(key: string, value: unknown): void {
+  private store(key: string, value: unknown, at = this.now()): void {
     this.cache.delete(key);
-    this.cache.set(key, { at: this.now(), value });
+    this.cache.set(key, { at, value });
     if (this.cache.size > 500) this.cache.delete(this.cache.keys().next().value!);
   }
 
@@ -208,19 +242,24 @@ export class TradeClient {
         (!existing.signal || !options.signal || existing.signal === options.signal)
       )
         return existing.task;
-      const optional =
-        (options.background || options.waitForCapacity) &&
-        (policy === this.fetchPolicy ||
-          policy === this.searchPolicy ||
-          policy === this.exchangePolicy);
-      const controller = optional && !options.signal ? new AbortController() : undefined;
+      const background = options.background || options.waitForCapacity;
+      const controller =
+        background && !options.signal ? new AbortController() : undefined;
       const signal = options.signal ?? controller?.signal;
       const task = this.limits.schedule(
-        () => {
+        async () => {
+          if (this.options.catalogs) await this.restorePause();
           if (signal?.aborted) throw new Error('Price check superseded.');
-          return this.send(url, init, policy, options.background, signal);
+          const timeout = controller
+            ? setTimeout(() => controller.abort(), MAX_WAIT_MS)
+            : undefined;
+          try {
+            return await this.send(url, init, policy, background, signal);
+          } finally {
+            if (timeout !== undefined) clearTimeout(timeout);
+          }
         },
-        options.background || options.waitForCapacity,
+        background,
         controller,
       );
       this.pending.set(key, { task, ...(signal ? { signal } : {}) });
@@ -245,12 +284,7 @@ export class TradeClient {
     signal?: AbortSignal,
   ): Promise<unknown> {
     const waitMs = this.delay(route, background ? 2 : 0);
-    if (waitMs > 0)
-      throw new TradeError(
-        'rate_limited',
-        `Rate limited by the trade API. Try again in ${Math.ceil(waitMs / 1000)}s.`,
-        waitMs,
-      );
+    if (waitMs > 0) throw this.limited(route, waitMs);
     this.lastRequest = this.now();
     let response;
     try {
@@ -278,12 +312,18 @@ export class TradeClient {
     );
     this.bindings.set(route, policy);
     if (response.status === 429) {
-      const retryMs = this.delay(route);
-      throw new TradeError(
-        'rate_limited',
-        `Rate limited by the trade API. Try again in ${Math.ceil(retryMs / 1000)}s.`,
-        retryMs,
-      );
+      const pause = this.limits.remaining();
+      if (pause > 0 && this.options.catalogs) {
+        try {
+          await this.options.catalogs.write(
+            GLOBAL_PAUSE,
+            JSON.stringify({ until: Math.ceil(this.now() + pause) }),
+          );
+        } catch {
+          // A disk error must not obscure the rate-limit response.
+        }
+      }
+      throw this.limited(route, this.delay(route));
     }
 
     if (!response.ok) {
@@ -323,14 +363,24 @@ export class TradeClient {
   async getLeagues(): Promise<League[]> {
     const key = 'leagues';
     const hit =
-      this.cached<League[]>(key, 15 * 60_000) ??
+      this.cached<League[]>(key, LEAGUE_TTL_MS) ??
       this.cached<League[]>(FALLBACK_KEY, FALLBACK_TTL_MS);
     if (hit !== null) return hit;
+
+    const diskKey = 'v1-' + this.game + '-leagues';
+    const saved = await this.readCatalog(diskKey, LEAGUE_TTL_MS, (result) =>
+      parseLeagues({ result }, this.profile.realm),
+    );
+    if (saved) {
+      this.store(key, saved.value, saved.at);
+      return saved.value;
+    }
 
     const leagues = await this.timed('leagues', this.loadLeagues());
     if (leagues !== null) {
       this.cache.delete(FALLBACK_KEY);
       this.store(key, leagues);
+      await this.writeCatalog(diskKey, leagues);
       return leagues;
     }
     // The list is empty or unreadable, but the permanent leagues always
@@ -363,7 +413,8 @@ export class TradeClient {
         this.dataPolicy,
       );
       return parseLeagues(body, realm);
-    } catch {
+    } catch (error) {
+      if (error instanceof TradeError && error.code === 'rate_limited') throw error;
       return null;
     }
   }
@@ -376,37 +427,52 @@ export class TradeClient {
 
   // Only validated public reference data goes to disk. Do not persist searches,
   // player information, listings or rates. A bad cache never blocks a live load.
+  private async readCatalog<T>(
+    key: string,
+    ttl: number,
+    parse: (data: unknown) => T,
+  ): Promise<{ value: T; at: number } | null> {
+    try {
+      const raw = await this.options.catalogs?.read(key);
+      if (raw) {
+        const { key: storedKey, at, data } = JSON.parse(raw);
+        const age = this.now() - at;
+        if (storedKey === key && Number.isFinite(at) && age >= 0 && age < ttl)
+          return { value: parse(data), at };
+      }
+    } catch {
+      // Missing or incompatible cache.
+    }
+    return null;
+  }
+
+  private async writeCatalog(key: string, data: unknown) {
+    try {
+      await this.options.catalogs?.write(
+        key,
+        JSON.stringify({ key, at: this.now(), data }),
+      );
+    } catch {
+      // The live response is still usable.
+    }
+  }
+
   private async catalog<T>(
-    name: 'stats' | 'items',
+    name: 'stats' | 'items' | 'static',
     background: boolean,
     parse: (data: unknown) => T,
   ): Promise<T> {
     const key = 'v1-' + this.game + '-' + name;
     const existing = this.loading.get(key);
     if (existing) return existing as Promise<T>;
-    const store = this.options.catalogs;
     const load = async () => {
-      if (store) {
-        try {
-          const raw = await store.read(key);
-          if (raw) {
-            const saved = JSON.parse(raw);
-            const age = this.now() - saved.at;
-            if (saved.key === key && age >= 0 && age < 6 * 3600000)
-              return parse(saved.data);
-          }
-        } catch {
-          /* missing or incompatible cache */
-        }
-      }
+      const saved = await this.readCatalog(key, CATALOG_TTL_MS, parse);
+      if (saved) return saved.value;
       const data = await this.request(this.urls[name], undefined, this.dataPolicy, {
         background,
       });
       const result = parse(data);
-      if (store)
-        void Promise.resolve()
-          .then(() => store.write(key, JSON.stringify({ key, at: this.now(), data })))
-          .catch(() => {});
+      await this.writeCatalog(key, data);
       return result;
     };
     const task = this.timed(name, load());
@@ -440,19 +506,24 @@ export class TradeClient {
    */
   async getCurrencyIcons(): Promise<Map<string, string>> {
     if (this.currencyIcons !== null) return this.currencyIcons;
-    const body = await this.getStaticData();
+    const body = await this.getStaticData(true);
     this.currencyIcons = parseStaticIcons(body);
     return this.currencyIcons;
   }
 
   /** GGG's static exchange catalogue: categories, names and icon URLs. */
-  getStaticData(): Promise<unknown> {
-    this.staticData ??= this.request(this.urls.static, undefined, this.dataPolicy).catch(
-      (error) => {
-        this.staticData = null;
-        throw error;
-      },
-    );
+  getStaticData(background = false): Promise<unknown> {
+    this.staticData ??= this.catalog('static', background, (body) => {
+      if (!Array.isArray((body as { result?: unknown } | null)?.result))
+        throw new TradeError(
+          'unexpected_response',
+          'The exchange catalogue could not be read. Try again later.',
+        );
+      return body;
+    }).catch((error) => {
+      this.staticData = null;
+      throw error;
+    });
     return this.staticData;
   }
 
@@ -532,7 +603,13 @@ export class TradeClient {
         );
         const price = key ? this.recent.get(key) : undefined;
         if (price && this.now() - price.at < 5 * 60000)
-          throw new TradeError(error.code, error.message, error.retryAfterMs, price);
+          throw new TradeError(
+            error.code,
+            error.message,
+            error.retryAfterMs,
+            price,
+            error.rateSource,
+          );
       }
       throw error;
     }

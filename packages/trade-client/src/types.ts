@@ -114,6 +114,7 @@ export class TradeError extends Error {
     message: string,
     readonly retryAfterMs?: number,
     readonly cachedPrice?: { amount: number; currency: string; at: number },
+    readonly rateSource?: 'server' | 'local',
   ) {
     super(message);
     this.name = 'TradeError';

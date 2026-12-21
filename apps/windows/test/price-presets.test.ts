@@ -95,7 +95,7 @@ function fixture(game: 'poe2' | 'poe1' = 'poe2') {
       options,
     );
   const lastStats = () => search.mock.calls.at(-1)?.[1].query.stats[0]?.filters ?? [];
-  return { check, search, lastStats };
+  return { check, search, lastStats, engine, client };
 }
 
 describe('Windows price presets', () => {
@@ -113,18 +113,115 @@ describe('Windows price presets', () => {
     },
   );
 
-  it('skips untiered explicit rolls and warns about ordinary copies', async () => {
+  it.each(['Ур.: 6', 'Ур. 6', 'Ур:6', ' Уровень : 6 ', 'Ранг 6', 'Тир: 6', 'Т6', 'T6'])(
+    'reads the Russian affix tier %s without switching to fallback',
+    async (label) => {
+      const { check, lastStats } = fixture();
+      const text = ring.replace('Уровень: 6', label).replaceAll('\n', '\r\n');
+      const result = await check({ rare: 'atLeast', tier: 6 }, text);
+      expect(lastStats().map((row) => row.id)).toEqual([
+        'explicit.life',
+        'explicit.fire',
+      ]);
+      expect(result.missingTiers).toBe(false);
+    },
+  );
+
+  it('skips only unranked explicit rolls when other affix tiers are known', async () => {
     const { check, lastStats } = fixture();
     const mixed = ring.replace(/\{ Суффикс «Саламандры».+\n/, '');
     const result = await check({ rare: 'atLeast', tier: 6 }, mixed);
     expect(result.missingTiers).toBe(true);
     expect(lastStats()).toEqual([{ id: 'explicit.life', value: { min: 34 } }]);
-    const ordinary = await check(
-      { rare: 'atMost', tier: 6 },
-      ring.replace(/^\{.+\n/gm, ''),
-    );
-    expect(ordinary.missingTiers).toBe(true);
+  });
+
+  it.each(['atMost', 'atLeast'])(
+    'keeps all checkboxes and tolerance for %s when Ctrl+C contains no tiers',
+    async (rare) => {
+      const { check, lastStats, search } = fixture();
+      const ordinary = ring.replace(/^\{.+\n/gm, '').replace(/\(\d+-\d+\)/g, '');
+      const options = { rare, tier: 6, tolerance: 10 };
+      const result = await check(options, ordinary);
+      expect(lastStats()).toEqual([
+        { id: 'implicit.cold', value: { min: 22.5 } },
+        { id: 'explicit.life', value: { min: 30.6 } },
+        { id: 'explicit.fire', value: { min: 10.8 } },
+        { id: 'explicit.lightning', value: { min: 8.1 } },
+      ]);
+      expect(
+        result.filters.filter((row) => row.enabled && /^\d+:/.test(row.key)),
+      ).toHaveLength(4);
+      expect(result.filters.find((row) => row.combinedKeys)?.enabled).toBe(false);
+      expect(result.missingTiers).toBe(true);
+      expect(result.tierFallback).toBe(true);
+      expect(search).toHaveBeenCalledTimes(1);
+      const item = parsed(ordinary);
+      expect(
+        pricePreset(
+          item,
+          windowsFilters(item, new StatIndex(stats, { game: 'poe2' })),
+          options,
+        ),
+      ).toMatchObject({
+        tierFallback: true,
+        strict: true,
+      });
+      // The fallback is only for initialization. An explicit empty manual selection is intentional.
+      const manual = await check(options, null, []);
+      expect(manual.tierFallback).toBe(false);
+      expect(lastStats()).toEqual([]);
+      const advanced = await check(options);
+      expect(advanced.missingTiers).toBe(false);
+      expect(lastStats()).toHaveLength(2);
+    },
+  );
+
+  it('recomputes visible ticks locally when the setting changes, before a search', () => {
+    const { engine, client, search } = fixture();
+    const enabled = (options: PriceOptions, text = ring) =>
+      engine
+        .preview(text, options)
+        .filters.filter((row) => row.enabled && /^\d+:/.test(row.key))
+        .map((row) => row.value);
+    expect(enabled({ rare: 'all' })).toEqual([25, 34, 12, 9]);
+    expect(enabled({ rare: 'atLeast', tier: 6 })).toEqual([34, 12]);
+    expect(enabled({ rare: 'atMost', tier: 6 })).toEqual([34, 9]);
+    const ordinary = ring.replace(/^\{.+\n/gm, '').replace(/\(\d+-\d+\)/g, '');
+    const options = { rare: 'atMost', tier: 2 };
+    expect(enabled(options, ordinary)).toEqual([25, 34, 12, 9]);
+    expect(engine.preview(ordinary, options)).toMatchObject({ tierFallback: true });
+    expect(client.getStatIndex).not.toHaveBeenCalled();
+    expect(client.getLeagues).not.toHaveBeenCalled();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it('keeps the active search intact when previewing another item', async () => {
+    const { engine, check, lastStats, search } = fixture();
+    const first = await check({ rare: 'all' });
+    engine.preview(ring.replace('+34', '+37'), { rare: 'atLeast', tier: 7 });
+    expect(search).toHaveBeenCalledTimes(1);
+    const life = first.filters.find((row) => row.key.endsWith(':explicit.life'))!;
+    await check(undefined, null, [life.key]);
+    expect(lastStats()).toEqual([{ id: 'explicit.life', value: { min: 34 } }]);
+  });
+
+  it('respects a threshold above all known tiers even if no stat qualifies', async () => {
+    const { check, lastStats } = fixture();
+    const result = await check({ rare: 'atLeast', tier: 9 });
+    expect(result.missingTiers).toBe(false);
     expect(lastStats()).toEqual([]);
+  });
+
+  it('retains a manually chosen combined filter after enabling all individual rolls', async () => {
+    const { check, lastStats } = fixture();
+    const options = { rare: 'all' };
+    const first = await check(options);
+    const total = first.filters.find((row) => row.combinedKeys)!;
+    const updated = await check(options, null, [total.key, ...total.combinedKeys!]);
+    expect(lastStats()).toEqual([
+      { id: 'pseudo.pseudo_total_elemental_resistance', value: { min: 46 } },
+    ]);
+    expect(updated.filters.find((row) => row.key === total.key)?.enabled).toBe(true);
   });
 
   it('includes all individual rolls once and applies the chosen tolerance', async () => {
@@ -143,7 +240,7 @@ describe('Windows price presets', () => {
     ]);
   });
 
-  it('includes item totals only for all, retaining base selectors and original rows', () => {
+  it('uses item totals for all and untiered fallback, preserving base selectors and original rows', () => {
     const item = parsed(
       'Item Class: Bows\nRarity: Rare\nTest\nShort Bow\n--------\nPhysical Damage: 10-30\nAttacks per Second: 1.50\n--------\nItem Level: 80',
     );
@@ -156,8 +253,9 @@ describe('Windows price presets', () => {
       min: 24,
     });
     expect(tiers.rows.find((row) => row.key === 'property:pdps')).toMatchObject({
-      selected: false,
+      selected: true,
     });
+    expect(tiers).toMatchObject({ tierFallback: true });
     expect(all.rows.filter((row) => row.key.startsWith('base:'))).toEqual(
       saved.filter((row) => row.key.startsWith('base:')),
     );
@@ -192,6 +290,7 @@ describe('Windows price presets', () => {
         rows,
         strict: false,
         missingTiers: false,
+        tierFallback: false,
       });
     },
   );
@@ -217,7 +316,7 @@ describe('Windows price presets', () => {
             ].join('\n');
       const baseline = fixture(game);
       await baseline.check(undefined, text);
-      expect(baseline.search).toHaveBeenCalledTimes(3);
+      expect(baseline.search).toHaveBeenCalledTimes(game === 'poe2' ? 2 : 3);
       const configured = fixture(game);
       await configured.check(
         {

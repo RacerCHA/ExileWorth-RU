@@ -29,7 +29,7 @@ internal sealed partial class PriceWindow
             nextCapture = (target, binding.Key);
             worker.Interrupt(superseded: true);
         }
-        else if (busy || (CooldownSeconds > 0 && !overlay.Visible))
+        else if (busy)
         {
             overlay.Open(target, preferences.NearCursor);
             Render();

@@ -11,6 +11,7 @@ import {
   itemIcon,
   distribution,
   relaxWeakest,
+  StatIndex,
   setFilterChoice,
   skippedRussianRolls,
   toPricedListings,
@@ -18,19 +19,72 @@ import {
   type TradeClient,
   type PriceRequest,
 } from '@vaaluation/trade-client';
+import previewStats from './poe2-preview.json';
 import { pricePreset, type PriceOptions } from './preferences';
 import { windowsFilters, type WindowsFilter } from './filters';
 
 /** Currencies the listing filter may restrict prices to. */
 const LISTING_CURRENCIES = new Set(['alch', 'chaos', 'divine', 'exalted']);
 
+function displayFilters(filters: WindowsFilter[]) {
+  return filters.map(
+    ({
+      key,
+      label,
+      selected,
+      value,
+      min,
+      combinedKeys,
+      tooltip,
+      exact,
+      choices,
+      choice,
+    }) => ({
+      key,
+      label,
+      enabled: selected,
+      choices,
+      choice,
+      value,
+      min,
+      combinedKeys,
+      tooltip,
+      exact: exact ?? false,
+    }),
+  );
+}
+
+let offlineIndex: StatIndex | undefined;
 export class PriceCheckEngine {
   private item: ReturnType<typeof parseItemText> | null = null;
   private filters: WindowsFilter[] = [];
   private strictPreset = false;
+  private tierFallback = false;
+  private liveIndex?: StatIndex;
   private missingTiers = false;
 
   constructor(private readonly client: TradeClient) {}
+
+  // Previewing a newly copied item or changed settings must never touch the
+  // network or replace the active search. Online searches resolve IDs afresh.
+  preview(text: string, options?: PriceOptions) {
+    const parsed = parseItemText(text);
+    if (!parsed.ok) throw new Error(parsed.message);
+    const item = parsed.item;
+    const itemName = (item.displayName ?? item.name) + itemStateSuffix(item, 'ru');
+    if (this.client.game !== 'poe2' || item.kind !== 'equipment')
+      return { itemName, filters: [], equipment: false };
+    const stats =
+      this.liveIndex ?? (offlineIndex ??= new StatIndex(previewStats, { game: 'poe2' }));
+    const preset = pricePreset(item, windowsFilters(item, stats), options);
+    return {
+      itemName,
+      equipment: true,
+      filters: displayFilters(preset.rows),
+      tierFallback: preset.tierFallback,
+      missingTiers: preset.missingTiers,
+    };
+  }
 
   async leagues(preferred: string | null) {
     const leagues = await this.client.getLeagues();
@@ -94,6 +148,7 @@ export class PriceCheckEngine {
       this.client.getStatIndex(),
       this.client.getBaseTypeIndex(),
     ]);
+    this.liveIndex = stats;
     const game = this.client.game;
     if (text !== null || this.filters.length === 0) {
       const preset = pricePreset(
@@ -104,6 +159,7 @@ export class PriceCheckEngine {
       this.filters = preset.rows;
       this.strictPreset = preset.strict;
       this.missingTiers = preset.missingTiers;
+      this.tierFallback = preset.tierFallback;
     }
     const requested = enabled === null ? null : new Set(enabled);
     let filters = this.filters;
@@ -158,7 +214,10 @@ export class PriceCheckEngine {
     // Relax only automatic searches; honor a manually chosen filter set exactly.
     for (
       let attempt = 0;
-      !this.strictPreset && enabled === null && search.total === 0 && attempt < 2;
+      !this.strictPreset &&
+      enabled === null &&
+      search.total === 0 &&
+      attempt < (game === 'poe2' ? 1 : 2);
       attempt++
     ) {
       const next = relaxWeakest(filters);
@@ -194,31 +253,8 @@ export class PriceCheckEngine {
       itemName,
       missingTiers: enabled === null && this.missingTiers,
       skippedRolls: skippedRussianRolls(item, filters),
-      filters: filters.map(
-        ({
-          key,
-          label,
-          selected,
-          value,
-          min,
-          combinedKeys,
-          tooltip,
-          exact,
-          choices,
-          choice,
-        }) => ({
-          key,
-          label,
-          enabled: selected,
-          choices,
-          choice,
-          value,
-          min,
-          combinedKeys,
-          tooltip,
-          exact: exact ?? false,
-        }),
-      ),
+      tierFallback: enabled === null && this.tierFallback,
+      filters: displayFilters(filters),
       watch: first && {
         url: tradeSearchUrl(selected, search.id, game),
         name: itemName || first.item.baseType || first.item.typeLine,

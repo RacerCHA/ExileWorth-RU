@@ -110,4 +110,38 @@ describe('official currency history', () => {
       failedHours: 0,
     });
   });
+
+  it('pauses other history requests on a CDN restriction without discarding completed hours', async () => {
+    let now = hour;
+    let calls = 0;
+    const client = new CurrencyHistoryClient({
+      now: () => now,
+      userAgent: 'test',
+      fetch: async (url) => {
+        const at = Number(url.split('/').at(-1)) * 1000;
+        const limited = ++calls === 2;
+        return {
+          ok: !limited,
+          status: limited ? 429 : 200,
+          headers: { get: (name) => (name === 'retry-after' && limited ? '120' : null) },
+          text: async () => JSON.stringify(digest(at)),
+        };
+      },
+    });
+    await client.markets(hour);
+    await expect(client.markets(hour - 3_600_000)).rejects.toMatchObject({
+      rateSource: 'server',
+      retryAfterMs: 120_000,
+    });
+    now += 60_000;
+    await expect(client.markets(hour)).resolves.toHaveLength(1);
+    await expect(client.markets(hour - 7_200_000)).rejects.toMatchObject({
+      rateSource: 'server',
+      retryAfterMs: 60_000,
+    });
+    expect(calls).toBe(2);
+    now += 60_000;
+    await expect(client.markets(hour - 7_200_000)).resolves.toHaveLength(1);
+    expect(calls).toBe(3);
+  });
 });

@@ -1,6 +1,8 @@
 import type { Game } from '@vaaluation/shared-types';
 import type { FetchLike } from './client';
 import { CURRENCY_METADATA } from './currencyMetadata';
+import { RateLimitPolicy, TradeLimits } from './rateLimit';
+import { TradeError } from './types';
 
 export type HistoryPeriod = '24h' | '7d' | '30d';
 export interface HistoryPoint {
@@ -110,6 +112,9 @@ export function historyDigestUrl(hour: number, game: Game = 'poe1'): string {
 export class CurrencyHistoryClient {
   private readonly cache = new Map<number, Market[]>();
   private readonly pending = new Map<number, Promise<Market[]>>();
+  // The completed-trades CDN has its own budget, independent of listed items.
+  private readonly limits: TradeLimits;
+  private policy: RateLimitPolicy;
   /** Which game's exchange this client reads. */
   readonly game: Game;
   constructor(
@@ -121,6 +126,8 @@ export class CurrencyHistoryClient {
     },
   ) {
     this.game = options.game ?? 'poe1';
+    this.limits = new TradeLimits(options.now);
+    this.policy = new RateLimitPolicy(options.now);
   }
 
   private digest(hour: number): Promise<Market[]> {
@@ -128,10 +135,28 @@ export class CurrencyHistoryClient {
     if (cached) return Promise.resolve(cached);
     const pending = this.pending.get(hour);
     if (pending) return pending;
-    const request = (async () => {
+    const request = this.limits.schedule(async () => {
+      const ensureCapacity = () => {
+        const delay = Math.max(this.policy.retryAfterMs(), this.limits.remaining());
+        if (delay > 0)
+          throw new TradeError(
+            'rate_limited',
+            `Exchange history unavailable. Try again in ${Math.ceil(delay / 1000)}s.`,
+            delay,
+            undefined,
+            this.policy.serverRetryAfterMs() > 0 ? 'server' : 'local',
+          );
+      };
+      ensureCapacity();
       const response = await this.options.fetch(historyDigestUrl(hour, this.game), {
         headers: { 'User-Agent': this.options.userAgent, Accept: 'application/json' },
       });
+      this.policy = this.limits.observe(
+        response.headers,
+        this.policy,
+        response.status === 429,
+      );
+      if (response.status === 429) ensureCapacity();
       if (!response.ok)
         throw new Error(`Exchange history unavailable (${response.status}).`);
       const body: unknown = JSON.parse(await response.text());
@@ -149,7 +174,7 @@ export class CurrencyHistoryClient {
         if (this.cache.size > 160) this.cache.delete(this.cache.keys().next().value!);
       }
       return markets;
-    })();
+    });
     this.pending.set(hour, request);
     void request.finally(() => this.pending.delete(hour)).catch(() => {});
     return request;

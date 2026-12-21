@@ -71,7 +71,7 @@ function tradeClient(game: Game) {
           ? AbortSignal.any([AbortSignal.timeout(15_000), options.signal])
           : AbortSignal.timeout(15_000),
       }),
-    userAgent: 'ExileWorth-RU/0.2.0 (https://github.com/RacerCHA/ExileWorth-RU)',
+    userAgent: 'ExileWorth-RU/0.2.1 (https://github.com/RacerCHA/ExileWorth-RU)',
     game,
   });
 }
@@ -93,7 +93,7 @@ const gameOf = (game: unknown): Game => (isGame(game) ? game : 'poe1');
 const engineFor = (game: unknown) => engines[gameOf(game)];
 const historyClient = (game: Game) =>
   new CurrencyHistoryClient({
-    userAgent: 'ExileWorth-RU/0.2.0 (https://github.com/RacerCHA/ExileWorth-RU)',
+    userAgent: 'ExileWorth-RU/0.2.1 (https://github.com/RacerCHA/ExileWorth-RU)',
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
     game,
@@ -111,7 +111,7 @@ function marketCatalog(game: Game, rewards = false): Promise<MarketCatalog> {
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(20_000) }),
-      'ExileWorth-RU/0.2.0 (https://github.com/RacerCHA/ExileWorth-RU)',
+      'ExileWorth-RU/0.2.1 (https://github.com/RacerCHA/ExileWorth-RU)',
       rewards ? Promise.resolve(null) : clients[game].getStaticData(),
       game,
     ).catch((error: unknown) => {
@@ -204,6 +204,7 @@ async function run() {
         want?: string;
         period?: HistoryPeriod;
         options?: PriceOptions;
+        offline?: boolean;
         minimums?: Record<string, number>;
         currency?: string;
         lines?: string[];
@@ -464,6 +465,11 @@ async function run() {
       }
       const target = engineFor(request.game);
       active = new AbortController();
+      if (request.action === 'preview') {
+        const result = target.preview(request.text ?? '', request.options ?? {});
+        process.stdout.write(JSON.stringify({ result }) + '\n');
+        continue;
+      }
       if (request.action === 'craft') {
         const report = await craftReport(
           clients[gameOf(request.game)],
@@ -472,6 +478,7 @@ async function run() {
           request.status,
           request.options ?? {},
           { signal: active.signal },
+          request.offline === true,
         );
         process.stdout.write(JSON.stringify({ result: report }) + '\n');
         continue;
@@ -498,8 +505,6 @@ async function run() {
               request.options,
             );
       process.stdout.write(JSON.stringify({ result }) + '\n');
-      if (request.action === 'leagues')
-        void clients[gameOf(request.game)].preparePriceCheck();
     } catch (error) {
       if (
         deferWatch &&
@@ -517,6 +522,7 @@ async function run() {
             ? {
                 code: error.code,
                 retryAfterMs: error.retryAfterMs,
+                rateSource: error.rateSource,
                 cachedPrice: error.cachedPrice,
               }
             : {}),

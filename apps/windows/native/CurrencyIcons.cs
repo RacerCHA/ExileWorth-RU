@@ -13,6 +13,7 @@ internal static class CurrencyIcons
     private static Task? loading;
     private static string? activeGame;
     private static readonly Dictionary<string, DateTime> RetryAfter = [];
+    private static readonly Dictionary<string, long> CatalogRetryAfter = [];
 
     /// <summary>Raised on the UI thread whenever another icon becomes available.</summary>
     public static event Action? Changed;
@@ -20,7 +21,7 @@ internal static class CurrencyIcons
     static CurrencyIcons()
     {
         Http.DefaultRequestHeaders.UserAgent.ParseAdd(
-            $"ExileWorth/{Application.ProductVersion.Split('+')[0]} (+https://github.com/wild-butterfly/ExileWorth)");
+            $"ExileWorth-RU/{Application.ProductVersion.Split('+')[0]} (+https://github.com/RacerCHA/ExileWorth-RU)");
     }
 
     public static Image? Get(string id)
@@ -39,25 +40,31 @@ internal static class CurrencyIcons
         return null;
     }
 
-    /// <summary>Loads the id → URL catalog once. Safe to call repeatedly; failures retry next call.</summary>
-    public static Task LoadAsync(Worker worker, string game, IEnumerable<string>? warm = null)
+    /// <summary>Switch the displayed game without making a trade request.</summary>
+    public static void SelectGame(string game)
     {
-        if (activeGame != game)
-        {
-            activeGame = game;
-            urls = null;
-            loading = null;
-            Changed?.Invoke();
-        }
-        if (urls is not null)
-        {
-            foreach (var id in warm ?? []) Get(id);
-            return Task.CompletedTask;
-        }
-        return loading ??= LoadCatalogAsync(worker, game, warm);
+        if (activeGame == game) return;
+        activeGame = game;
+        urls = null;
+        loading = null;
+        Changed?.Invoke();
     }
 
-    private static async Task LoadCatalogAsync(Worker worker, string game, IEnumerable<string>? warm)
+    /// <summary>Wait for actual listings before spending any budget on artwork.</summary>
+    public static Task LoadAsync(Worker worker, string game, IEnumerable<string>? warm = null)
+    {
+        SelectGame(game);
+        if (CatalogRetryAfter.GetValueOrDefault(game) > Environment.TickCount64 || warm?.ToArray() is not { Length: > 0 } ids)
+            return Task.CompletedTask;
+        if (urls is not null)
+        {
+            foreach (var id in ids) Get(id);
+            return Task.CompletedTask;
+        }
+        return loading ??= LoadCatalogAsync(worker, game, ids);
+    }
+
+    private static async Task LoadCatalogAsync(Worker worker, string game, string[] warm)
     {
         try
         {
@@ -67,12 +74,14 @@ internal static class CurrencyIcons
                 .Where(entry => Uri.TryCreate(entry.Value, UriKind.Absolute, out var uri) &&
                     uri.Scheme == Uri.UriSchemeHttps && uri.Host == "web.poecdn.com")
                 .ToDictionary(entry => entry.Key, entry => entry.Value);
-            foreach (var id in warm ?? []) Get(id);
+            foreach (var id in warm) Get(id);
             Changed?.Invoke();
         }
-        catch (Exception)
+        catch (Exception error)
         {
-            // Icons are decoration; text labels still identify every currency.
+            // Text labels are usable without artwork. Don't retry on every item.
+            var delay = (error as TradeException)?.RetryAfterMs ?? 0;
+            CatalogRetryAfter[game] = Environment.TickCount64 + (long)Math.Max(60_000, delay);
         }
         finally { if (activeGame == game) loading = null; }
     }

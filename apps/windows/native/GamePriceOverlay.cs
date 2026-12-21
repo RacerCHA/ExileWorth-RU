@@ -7,7 +7,7 @@ namespace ExileWorth.Windows;
 internal sealed record PriceView(
     string Title, string Meta, IReadOnlyList<Listing> Listings, IReadOnlyList<Modifier> Filters,
     TypicalPrice? Typical, int Total, string? Currency, bool Busy, bool HasItem, Uri? TradeUrl, int CooldownSeconds = 0, bool Exchange = false,
-    string ExchangeUnit = "chaos", string Status = "securable", string Game = "poe1", string? Rewards = null);
+    string ExchangeUnit = "chaos", string Status = "securable", string Game = "poe1", string? Rewards = null, string? LimitExplanation = null);
 
 /// <summary>
 /// The compact in-game panel. It opens without focus; clicking a minimum input
@@ -108,7 +108,7 @@ internal sealed class GamePriceOverlay : Form
     private readonly CraftReport craftReport = new();
     private readonly Panel craftPage = new() { Dock = DockStyle.Fill };
     private bool craftLoading, craftAvailable;
-    private string? craftSummary;
+    private CraftResult? craftSummary;
     public event Action? CraftRequested;
     private readonly Panel pricePage = new() { Dock = DockStyle.Fill };
     private readonly Panel tradePage = new() { Dock = DockStyle.Fill };
@@ -121,6 +121,7 @@ internal sealed class GamePriceOverlay : Form
     private Uri? tradeUrl;
     private bool loadingTrades, reloadTrades, sending, busy, hasItem;
     private int cooldownSeconds;
+    public event Action<bool, string[], Dictionary<string, double>>? WaitingFiltersChanged;
     private readonly ToolTip tip = new() { InitialDelay = 300, ShowAlways = true };
     private OverlayPlacement? placement = OverlayPlacement.Load();
     private Control? drag;
@@ -503,7 +504,12 @@ internal sealed class GamePriceOverlay : Form
             UpdateSearch();
             UpdateModifierTools();
             tradeSite.Enabled = false;
-            status.Text = "Фильтры изменены. Нажмите «Поиск», чтобы обновить цены.";
+            if (cooldownSeconds > 0)
+            {
+                WaitingFiltersChanged?.Invoke(modifiers.HasValidMinimums, modifiers.Selected, modifiers.Minimums);
+                status.Text = modifiers.HasValidMinimums ? "Фильтры сохранены для автопоиска." : "Проверьте значения фильтров.";
+            }
+            else status.Text = "Фильтры изменены. Нажмите «Поиск», чтобы обновить цены.";
         };
         tradeSite.Click += (_, _) =>
         {
@@ -656,26 +662,25 @@ internal sealed class GamePriceOverlay : Form
     }
 
     /// <summary>The owner clears this on a new capture, including items with identical display names.</summary>
-    public void PresentCraft(string? summary, bool loading = false)
+    public void PresentCraft(CraftResult? summary, bool loading = false)
     {
         craftLoading = loading;
-        craftSummary = string.IsNullOrWhiteSpace(summary) ? null : summary;
+        craftSummary = loading ? null : summary;
         RefreshCraft();
     }
 
     private void RefreshCraft()
     {
-        bool ready = craftAvailable && !busy && !craftLoading;
-        calculateCraft.Enabled = ready;
+        calculateCraft.Enabled = craftAvailable && !busy && !craftLoading;
         calculateCraft.Text = craftLoading ? "Расчёт…" : craftSummary is null ? "Рассчитать" : "Пересчитать";
-        string hint = shownGame != "poe2" ? "Крафт доступен в Path of Exile 2."
-            : craftLoading ? "Подбираю шаги и оцениваю затраты…"
+        string? hint = shownGame != "poe2" ? "Чтобы построить план, выберите Path of Exile 2."
             : busy ? "Дождитесь окончания проверки цены."
-            : !craftAvailable ? "Оцените предмет экипировки в игре, затем откройте «Крафт»."
-            : "Нажмите «Рассчитать», чтобы оценить улучшения и затраты для этого предмета.";
-        craftReport.ShowSummary(craftAvailable && !craftLoading ? craftSummary : null, hint);
+            : !craftAvailable ? "Оцените предмет экипировки в игре и вернитесь к крафту."
+            : null;
+        craftReport.ShowPlan(craftAvailable ? craftSummary : null, craftLoading, hint, preferences().Options ?? new PriceOptions());
         craftStatus.Text = craftLoading ? "Можно вернуться к цене. Расчёт продолжится в фоне."
-            : "Оценка приблизительная. Программа не меняет предмет в игре.";
+            : craftSummary?.Steps is { Length: > 0 } ? "После каждой сферы оцените предмет заново и уточните бюджет."
+            : "Программа только оценивает улучшения и не меняет предмет в игре.";
     }
 
     private Control Footer(Label text)
@@ -994,7 +999,7 @@ internal sealed class GamePriceOverlay : Form
         }
         league.Enabled = !view.Busy;
         if (!ReferenceEquals(listings.Listings, view.Listings)) listings.Listings = view.Listings;
-        string placeholder = view.Busy ? "Поиск…" : message;
+        string placeholder = view.LimitExplanation ?? (view.Busy ? "Поиск…" : message);
         // Keep unsearched ticks until a new result replaces the modifiers.
         if (!ReferenceEquals(shownFilters, view.Filters))
         {
@@ -1012,24 +1017,25 @@ internal sealed class GamePriceOverlay : Form
                 priceLayout.ResumeLayout();
             }
         }
-        status.Text = message;
-        status.ForeColor = WindowTheme.Dim;
+        status.Text = cooldownSeconds > 0 && view.HasItem && view.Filters.Count > 0
+            ? "Во время паузы можно менять свойства и выбирать предметы." : message;
+        status.ForeColor = cooldownSeconds > 0 ? WindowTheme.AccentSoftText : WindowTheme.Dim;
         tradeUrl = view.TradeUrl;
         tradeSite.Enabled = tradeUrl is not null && !view.Busy;
-        search.Text = cooldownSeconds > 0 ? $"Ещё {cooldownSeconds} с" : view.Busy && view.HasItem ? "Поиск…" : view.Exchange ? "Обновить" : "Поиск";
+        search.Text = cooldownSeconds > 0 ? TradeCountdown.Format(cooldownSeconds) : view.Busy && view.HasItem ? "Поиск…" : view.Exchange ? "Обновить" : "Поиск";
         search.AccessibleName = cooldownSeconds > 0 ? "Лимит запросов" : "Поиск";
         tradeSite.Text = view.Exchange ? "Биржа ↗" : "Торговля ↗";
         tradeSite.AccessibleName = view.Exchange ? "Сайт биржи" : "Сайт торговли";
         UpdateSearch();
-        modifiers.Enabled = !view.Busy && cooldownSeconds == 0;
+        modifiers.Enabled = !view.Busy;
         if (!busy && hasItem && view.Total == 0 && modifiers.HasProperties && !view.Exchange && view.TradeUrl is not null && cooldownSeconds == 0)
         {
             placeholder = "Предложений не найдено";
             status.Text = "Снизьте минимум или снимите флажок и нажмите «Поиск».";
         }
         if (listings.Placeholder != placeholder) listings.Placeholder = placeholder;
-        properties.Enabled = !view.Busy && cooldownSeconds == 0 && modifiers.HasValidMinimums;
-        preset.Enabled = !view.Busy && cooldownSeconds == 0;
+        properties.Enabled = !view.Busy && modifiers.HasValidMinimums;
+        preset.Enabled = !view.Busy;
         if (view.Busy) presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
         currency.Visible = sellers.Visible = !view.Exchange;
         currency.Enabled = sellers.Enabled = !view.Busy && cooldownSeconds == 0;
