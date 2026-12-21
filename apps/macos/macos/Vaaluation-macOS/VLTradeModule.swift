@@ -13,7 +13,7 @@ final class VLTradeModule: NSObject {
     DispatchQueue.main.async {
       guard ["poe1", "poe2"].contains(game),
             let path = GameLogWatcher.resolveLogPath(for: game) else {
-        reject("log_not_found", "Game log unavailable.", nil)
+        reject("log_not_found", "Журнал игры недоступен.", nil)
         return
       }
       DispatchQueue.global(qos: .utility).async {
@@ -26,7 +26,7 @@ final class VLTradeModule: NSObject {
           let data = try file.read(upToCount: Int(size)) ?? Data()
           resolve(HomeActivity.recentCharacters(data, skipFirst: length > size))
         } catch {
-          reject("log_unreadable", "Could not read game log.", nil)
+          reject("log_unreadable", "Не удалось прочитать журнал игры.", nil)
         }
       }
     }
@@ -48,7 +48,7 @@ final class VLTradeModule: NSObject {
       } else {
         reject(
           "log_not_found",
-          "Could not find the Path of Exile client log. Launch the game once, then try again.",
+          "Не удалось найти журнал Path of Exile. Запустите игру и повторите попытку.",
           nil
         )
       }
@@ -111,7 +111,7 @@ final class VLTradeModule: NSObject {
         DispatchQueue.main.async { resolve(nil) }
       } catch {
         DispatchQueue.main.async {
-          reject("write_failed", "Could not save trade history: \(error.localizedDescription)", nil)
+          reject("write_failed", "Не удалось сохранить историю торговли. \(error.localizedDescription)", nil)
         }
       }
     }
@@ -160,7 +160,7 @@ final class VLTradeModule: NSObject {
         DispatchQueue.main.async { resolve(nil) }
       } catch {
         DispatchQueue.main.async {
-          reject("write_failed", "Could not save trade history", nil)
+          reject("write_failed", "Не удалось сохранить историю торговли", nil)
         }
       }
     }
@@ -271,7 +271,7 @@ extension VLTradeModule {
   func decodeSearch(_ token: String, resolver resolve: @escaping RCTPromiseResolveBlock,
                     rejecter reject: @escaping RCTPromiseRejectBlock) {
     guard let json = TradeLinkDecoder.decode(token) else {
-      reject("invalid_search", "Incomplete trade link. Copy the full address again.", nil)
+      reject("invalid_search", "Ссылка на поиск неполная. Скопируйте адрес целиком.", nil)
       return
     }
     resolve(json)
@@ -339,11 +339,11 @@ private struct WatchCard: View {
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
       HStack {
-        Label("Target met", systemImage: "bell.fill").foregroundStyle(.mint).bold()
+        Label("Цена достигнута", systemImage: "bell.fill").foregroundStyle(.mint).bold()
         Text(quote.league).foregroundStyle(.secondary)
         Spacer()
         Button(action: dismiss) { Image(systemName: "xmark").padding(4) }
-          .buttonStyle(.plain).accessibilityLabel("Dismiss alert")
+          .buttonStyle(.plain).accessibilityLabel("Закрыть")
       }
       HStack(spacing: 12) {
         AsyncImage(url: quote.icon) { phase in
@@ -352,19 +352,19 @@ private struct WatchCard: View {
         }.frame(width: 48, height: 48).background(.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 7))
         VStack(alignment: .leading, spacing: 3) {
           Text(quote.name).font(.headline)
-          Text(quote.seller.isEmpty ? "Seller unavailable" : quote.seller).foregroundStyle(.secondary)
+          Text(quote.seller.isEmpty ? "Продавец неизвестен" : quote.seller).foregroundStyle(.secondary)
         }
         Spacer()
         Text(quote.ask).font(.title3.bold()).foregroundStyle(.yellow).fixedSize()
       }
       HStack {
-        Text("Target " + quote.target).foregroundStyle(.secondary)
+        Text("Цель " + quote.target).foregroundStyle(.secondary)
         Spacer()
         Button {
           NSWorkspace.shared.open(quote.link)
           dismiss()
         } label: {
-          Label("Open Trade ↗", systemImage: "house.fill").bold()
+          Label("К торговле ↗", systemImage: "house.fill").bold()
             .padding(.horizontal, 12).padding(.vertical, 7)
             .background(Color(red: 0.73, green: 0.09, blue: 0.16), in: RoundedRectangle(cornerRadius: 7))
         }.buttonStyle(.plain)

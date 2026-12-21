@@ -72,12 +72,12 @@ internal static class Program
             string? other = running.Select(VersionOf).FirstOrDefault(version => version is not null);
             if (other is null || other == Version)
             {
-                MessageBox.Show("Click ^ beside the Windows clock, right-click ExileWorth and choose Open ExileWorth.", "ExileWorth");
+                MessageBox.Show("Нажмите ^ рядом с часами Windows, затем правой кнопкой мыши по значку ExileWorth и выберите «Открыть ExileWorth».", "ExileWorth");
                 return false;
             }
             var answer = MessageBox.Show(
-                $"ExileWorth {other} is still running in the system tray, so ExileWorth {Version} can't start.\n\n" +
-                $"Close {other} and start {Version}?", "ExileWorth", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                $"В трее запущена другая версия ExileWorth ({other}). Она мешает запуску {Version}.\n\n" +
+                $"Закрыть {other} и запустить {Version}?", "ExileWorth", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if (answer != DialogResult.Yes) return false;
             foreach (var process in running)
             {
@@ -109,7 +109,7 @@ internal static class Program
 internal static class SidebarRender
 {
     private static readonly (string Label, string Glyph)[] Rows =
-        [("Home", "home"), ("Price Check", "search"), ("Trades", "trades"), ("Currency", "currency"), ("Settings", "settings")];
+        [("Главная", "home"), ("Оценка", "search"), ("Сделки", "trades"), ("Валюта", "currency"), ("Что нового", "sparkle"), ("Настройки", "settings")];
 
     public static int Run(string folder)
     {
@@ -129,7 +129,7 @@ internal static class SidebarRender
                 for (int row = 0; row < Rows.Length; row++)
                 {
                     var bounds = new Rectangle(pad + column * (rowWidth + pad), pad + row * (rowHeight + gap), rowWidth - 1, rowHeight - 1);
-                    var layout = NavRow.Paint(g, bounds, Rows[row].Label, Rows[row].Glyph, $"Ctrl+{row}",
+                    var layout = NavRow.Paint(g, bounds, Rows[row].Label, Rows[row].Glyph, Rows[row].Glyph == "sparkle" ? "НОВОЕ" : $"Ctrl+{Math.Min(row, 4)}",
                         selected: column == 2, hovered: column == 1, focused: false, WindowTheme.Rail, scale, scale);
                     allFit &= layout.Fits;
                     report.Add($"{scale * 100:0}%,{Rows[row].Label},{states[column]},{layout.LabelWidth},{layout.LabelSpace},{layout.HintWidth},{layout.Fits}");

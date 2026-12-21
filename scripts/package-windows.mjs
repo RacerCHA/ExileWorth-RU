@@ -5,9 +5,10 @@ import { Buffer } from 'node:buffer';
 
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { env } from 'node:process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { fileURLToPath, URL } from 'node:url';
 
@@ -48,7 +49,25 @@ try {
     join(root, 'node_modules/tesseract.js-core/LICENSE'),
     join(bundle, 'TESSERACT-LICENSE.txt'),
   );
-  await buildRewardOcr(root, scratch, bundle, run);
+  // Cross-building without MinGW: reuse only the unchanged native OCR helper
+  // and its notices from the exact upstream release. Build both apps and JS
+  // workers from this checkout in either mode.
+  if (env.EXILEWORTH_OCR_ARCHIVE) {
+    const archive = resolve(env.EXILEWORTH_OCR_ARCHIVE);
+    const digest = createHash('sha256')
+      .update(await readFile(archive))
+      .digest('hex');
+    if (digest !== 'eb6e259f15ceff49a49650fab8bccbd80f092f92068653bf47a203fc28d134f7')
+      throw new Error('Expected the original ExileWorth 0.1.46 Windows x64 ZIP.');
+    const files = [
+      'RewardOCR.exe',
+      'LEPTONICA-LICENSE.txt',
+      'TESSERACT-NATIVE-LICENSE.txt',
+    ];
+    run('tar', ['-xf', archive, ...files.map((file) => folder + '/' + file)], scratch);
+  } else {
+    await buildRewardOcr(root, scratch, bundle, run);
+  }
   for (const project of ['steam/SteamLauncher', 'native/Vaaluation.Windows']) {
     run('dotnet', [
       'publish',
@@ -85,7 +104,11 @@ try {
   await copyFile(join(scratch, nodeArchive, 'node.exe'), join(bundle, 'node.exe'));
   await copyFile(join(scratch, nodeArchive, 'LICENSE'), join(bundle, 'NODE-LICENSE.txt'));
   await copyFile(join(root, 'apps/windows/dist/worker.cjs'), join(bundle, 'worker.cjs'));
-  await copyFile(join(root, 'apps/windows/README.md'), join(bundle, 'README.md'));
+  await copyFile(join(root, 'README.ru.md'), join(bundle, 'README.md'));
+  await copyFile(
+    join(root, 'packages/item-parser/src/data/EE2-LICENSE.txt'),
+    join(bundle, 'EE2-LICENSE.txt'),
+  );
   await copyFile(join(root, 'LICENSE'), join(bundle, 'LICENSE.txt'));
   const output = join(root, 'dist');
   await mkdir(output, { recursive: true });

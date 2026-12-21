@@ -116,6 +116,21 @@ describe('trade requests per game', () => {
     expect(requests.requests.map((e) => e.request.character)).toEqual(['Exile2']);
   });
 
+  it('shows and clears Russian requests under the matching trade league only', async () => {
+    mockPending.poe2.push(
+      '2026/12/11 10:00:00 1 2 [INFO Client 3] @От кого Игрок: Здравствуйте, хочу купить у вас Тяжёлый ремень за 1 chaos в лиге Завоеватели Рэкласта (секция "ТЦ"; позиция: 11 столбец, 5 ряд).',
+    );
+    act(() => {
+      tree = renderer.create(<Probe game="poe2" league="Conquerors of Wraeclast" />);
+    });
+    await flush();
+    expect(requests.requests.map((e) => e.request.character)).toEqual(['Игрок']);
+    act(() => requests.clear());
+    expect(requests.requests).toHaveLength(0);
+    act(() => tree.update(<Probe game="poe2" league="Standard" />));
+    expect(requests.requests.map((e) => e.request.character)).toEqual(['Exile2']);
+  });
+
   it('records a handled request in its own game history', async () => {
     act(() => {
       tree = renderer.create(<Probe game="poe2" />);

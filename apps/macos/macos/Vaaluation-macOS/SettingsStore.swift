@@ -30,7 +30,7 @@ final class SettingsStore {
     stringField("copyModifiers") ?? "control-option"
   }
 
-  private func stringField(_ key: String) -> String? {
+  private var settingsObject: [String: Any]? {
     guard
       let json = settingsJSON,
       let data = json.data(using: .utf8),
@@ -38,13 +38,18 @@ final class SettingsStore {
     else {
       return nil
     }
-    return object[key] as? String
+    return object
   }
 
-  /// Which game the user chose: "poe1" (also for settings saved before PoE 2
-  /// support) or "poe2".
+  private func stringField(_ key: String) -> String? {
+    settingsObject?[key] as? String
+  }
+
+  /// New installations start in PoE 2. A settings object that predates
+  /// game selection belongs to PoE 1, just like in settingsFromJSON.
   var game: String {
-    stringField("game") == "poe2" ? "poe2" : "poe1"
+    guard let settings = settingsObject else { return "poe2" }
+    return settings["game"] as? String == "poe2" ? "poe2" : "poe1"
   }
 
   var tradeLeague: String? {
@@ -57,9 +62,7 @@ final class SettingsStore {
   /// first launch writes the defaults before any hotkey can fire).
   func setGame(_ game: String) -> String? {
     guard game == "poe1" || game == "poe2", self.game != game,
-      let json = settingsJSON,
-      let data = json.data(using: .utf8),
-      var object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+      var object = settingsObject
     else {
       return nil
     }
@@ -81,53 +84,16 @@ final class SettingsStore {
   var debugLogging: Bool { boolField("debugLogging") }
 
   private func boolField(_ key: String) -> Bool {
-    guard
-      let json = settingsJSON,
-      let data = json.data(using: .utf8),
-      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
-    else {
-      return false
-    }
-    return object[key] as? Bool ?? false
-  }
-
-  /// Whether the anonymous usage count may be sent. On unless turned off in
-  /// Settings (absent in settings saved before the count existed).
-  var sharesUsageCount: Bool {
-    guard
-      let json = settingsJSON,
-      let data = json.data(using: .utf8),
-      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let value = object["shareUsageCount"] as? Bool
-    else {
-      return true
-    }
-    return value
+    settingsObject?[key] as? Bool ?? false
   }
 
   /// Whether a sent or received trade request should raise the overlay. Defaults to
   /// true when unset, since a trade panel nobody sees has no purpose.
   var showOverlayOnTradeWhisper: Bool {
-    guard
-      let json = settingsJSON,
-      let data = json.data(using: .utf8),
-      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let value = object["showOverlayOnTradeWhisper"] as? Bool
-    else {
-      return true
-    }
-    return value
+    settingsObject?["showOverlayOnTradeWhisper"] as? Bool ?? true
   }
 
   var onboardingCompleted: Bool {
-    guard
-      let json = settingsJSON,
-      let data = json.data(using: .utf8),
-      let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-      let completed = object["onboardingCompleted"] as? Bool
-    else {
-      return false
-    }
-    return completed
+    boolField("onboardingCompleted")
   }
 }

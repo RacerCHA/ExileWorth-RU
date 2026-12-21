@@ -2,8 +2,9 @@ import { DEFAULT_SETTINGS } from '@vaaluation/shared-types';
 import { settingsFromJSON } from '../src/state/mergeSettings';
 
 describe('settingsFromJSON', () => {
-  it('returns defaults for null', () => {
+  it('starts fresh installations in PoE 2', () => {
     expect(settingsFromJSON(null)).toEqual(DEFAULT_SETTINGS);
+    expect(settingsFromJSON(null).game).toBe('poe2');
   });
 
   it('returns defaults for invalid JSON', () => {

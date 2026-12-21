@@ -46,12 +46,15 @@ internal sealed class RuneshapeReader : IDisposable
             while (true)
             {
                 var line = await process.StandardOutput.ReadLineAsync(limit.Token)
-                    ?? throw new IOException("Runeshape reader stopped. Retry the scan.");
+                    ?? throw new IOException("Сканирование наград прервано. Повторите попытку.");
                 if (line.StartsWith('[')) return JsonSerializer.Deserialize<string[]>(line) ?? [];
                 using var message = JsonDocument.Parse(line);
                 if (message.RootElement.TryGetProperty("ocr", out var boxes))
                 {
-                    var labels = await windowsOcr.ReadAsync(pixels, area.Width, boxes.Deserialize<int[][]>() ?? []);
+                    bool russian = message.RootElement.TryGetProperty("language", out var lang) && lang.GetString() == "ru";
+                    bool contrast = russian && message.RootElement.TryGetProperty("contrast", out var flag) && flag.GetBoolean();
+                    var engine = russian ? russianOcr : windowsOcr;
+                    var labels = await engine.ReadAsync(pixels, area.Width, boxes.Deserialize<int[][]>() ?? [], contrast);
                     var reply = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(labels) + "\n");
                     await stream.WriteAsync(reply, limit.Token);
                     await stream.FlushAsync(limit.Token);
@@ -63,7 +66,7 @@ internal sealed class RuneshapeReader : IDisposable
         catch (OperationCanceledException)
         {
             Dispose();
-            throw new TimeoutException("Runeshape reading timed out. Hover the reward and retry.");
+            throw new TimeoutException("Время сканирования истекло. Наведите на награду и повторите попытку.");
         }
         catch { Dispose(); throw; }
     }
@@ -94,6 +97,8 @@ internal sealed class RuneshapeReader : IDisposable
     }
 
     private readonly WindowsRewardOcr windowsOcr = new();
+    // A missing English language pack must not disable the Russian fallback.
+    private readonly WindowsRewardOcr russianOcr = new("ru");
     private Process? reader;
 
     private static Process Start()
@@ -108,7 +113,7 @@ internal sealed class RuneshapeReader : IDisposable
         info.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, "runeshapes.cjs"));
         info.ArgumentList.Add("--stream");
         info.ArgumentList.Add("--windows-ocr");
-        return Process.Start(info) ?? throw new IOException("Cannot start the Runeshape reader.");
+        return Process.Start(info) ?? throw new IOException("Не удалось запустить сканер наград.");
     }
 
     public void Dispose()

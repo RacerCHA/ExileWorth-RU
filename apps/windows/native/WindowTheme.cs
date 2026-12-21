@@ -52,12 +52,12 @@ internal static class WindowTheme
     /// <summary>The accent palettes the macOS app has offered (packages/ui tokens history).</summary>
     public static readonly (string Id, string Label, Color Accent, Color AccentText, Color Action, Color ActionText)[] Themes =
     [
-        ("vaalRed", "Vaal Red", Color.FromArgb(158, 17, 34), Color.FromArgb(221, 85, 96), Color.FromArgb(184, 21, 39), Color.White),
-        ("emberGold", "Ember Gold", Color.FromArgb(217, 178, 95), Color.FromArgb(231, 200, 128), Color.FromArgb(176, 58, 58), Color.White),
-        ("coldSteel", "Cold Steel", Color.FromArgb(143, 184, 216), Color.FromArgb(169, 204, 230), Color.FromArgb(69, 132, 179), Color.FromArgb(12, 16, 22)),
-        ("verdantRot", "Verdant Rot", Color.FromArgb(158, 200, 114), Color.FromArgb(182, 217, 146), Color.FromArgb(77, 127, 71), Color.White),
-        ("vaalViolet", "Vaal Violet", Color.FromArgb(180, 138, 217), Color.FromArgb(201, 168, 230), Color.FromArgb(122, 79, 168), Color.White),
-        ("boneAsh", "Bone Ash", Color.FromArgb(216, 211, 200), Color.FromArgb(230, 226, 218), Color.FromArgb(138, 131, 120), Color.FromArgb(15, 15, 16)),
+        ("vaalRed", "Красный ваал", Color.FromArgb(158, 17, 34), Color.FromArgb(221, 85, 96), Color.FromArgb(184, 21, 39), Color.White),
+        ("emberGold", "Золото", Color.FromArgb(217, 178, 95), Color.FromArgb(231, 200, 128), Color.FromArgb(176, 58, 58), Color.White),
+        ("coldSteel", "Сталь", Color.FromArgb(143, 184, 216), Color.FromArgb(169, 204, 230), Color.FromArgb(69, 132, 179), Color.FromArgb(12, 16, 22)),
+        ("verdantRot", "Зелень", Color.FromArgb(158, 200, 114), Color.FromArgb(182, 217, 146), Color.FromArgb(77, 127, 71), Color.White),
+        ("vaalViolet", "Фиолетовый", Color.FromArgb(180, 138, 217), Color.FromArgb(201, 168, 230), Color.FromArgb(122, 79, 168), Color.White),
+        ("boneAsh", "Пепел", Color.FromArgb(216, 211, 200), Color.FromArgb(230, 226, 218), Color.FromArgb(138, 131, 120), Color.FromArgb(15, 15, 16)),
     ];
 
     /// <summary>Raised after the accent changes so open windows can repaint.</summary>

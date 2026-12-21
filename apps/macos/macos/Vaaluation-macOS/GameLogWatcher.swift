@@ -36,15 +36,21 @@ final class GameLogWatcher {
   /// Authoritative parsing stays in TypeScript; this must not be relied on
   /// for anything the user sees.
   static func looksLikeTradeWhisper(_ line: String, league: String?) -> Bool {
-    guard line.contains("@From ") || line.contains("@To ") else { return false }
+    guard line.contains("] @") else { return false }
     if let league {
-      let escaped = NSRegularExpression.escapedPattern(for: league)
-      guard line.range(of: " in " + escaped + #"(?:\s*\(|\.?\s*$)"#, options: .regularExpression) != nil else {
-        return false
-      }
+      // Only surface the panel for the selected league. The chat language
+      // need not match either the client or the trade website.
+      let names = [
+        ["Standard", "Стандарт"], ["Hardcore", "Одна жизнь"],
+        ["Conquerors of Wraeclast", "Завоеватели Рэкласта"]
+      ].first(where: { $0.contains(league) }) ?? [league]
+      let alternatives = names.map { NSRegularExpression.escapedPattern(for: $0) }.joined(separator: "|")
+      let leaguePattern = #"(?: in | в лиге )(?:"# + alternatives + #")(?:\s*\(|\.?\s*$)"#
+      guard line.range(of: leaguePattern, options: .regularExpression) != nil else { return false }
     }
-    return line.range(of: #"\[INFO Client \d+\] @(?:From|To) [^:]+: Hi, I(?: would like| want|'d like) to buy your .+ in [\w' ]+"#,
-                      options: .regularExpression) != nil
+    let marker = #"\[INFO Client \d+\] @(?:From|To|От кого|От|Кому) [^:]+: "#
+    let offer = #"(?:Hi, I(?: would like| want|'d like) to buy your .+ in |Здравствуйте, хочу купить у вас .+ в лиге )[\w' -]+"#
+    return line.range(of: marker + offer, options: .regularExpression) != nil
   }
 
   static func resolveLogPath(for game: String) -> String? {

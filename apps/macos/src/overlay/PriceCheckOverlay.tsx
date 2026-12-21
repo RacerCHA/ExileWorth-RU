@@ -22,8 +22,11 @@ import type {
 } from '@vaaluation/trade-client';
 import {
   buildPriceFilters,
+  skippedRussianRolls,
   buildQuery,
   detectPriceWarnings,
+  russianTradeMessage,
+  russianTradeWarning,
   distribution,
   formatAmount,
   listingAge,
@@ -68,6 +71,7 @@ type SearchState =
       listings: PricedListing[];
       spread: PriceDistribution | null;
       warnings: PriceWarning[];
+      skippedRolls: number;
     }
   | { status: 'error'; message: string; rateLimited?: boolean };
 
@@ -101,26 +105,34 @@ function shortCurrency(currency: string): string {
   return SHORT_CURRENCY[currency] ?? currency;
 }
 
+const ageUnit: Record<string, string> = {
+  m: 'мин',
+  h: 'ч',
+  d: 'дн.',
+  mo: 'мес.',
+  y: 'г.',
+};
+
 function nameOf(item: ParsedItem): string {
-  return item.name + itemStateSuffix(item);
+  return (item.displayName ?? item.name) + itemStateSuffix(item, 'ru');
 }
 
 function subtitleOf(item: ParsedItem): string {
   const parts: string[] = [];
   switch (item.kind) {
     case 'equipment':
-      if (item.name !== item.baseType) parts.push(item.baseType);
-      if (item.itemLevel !== undefined) parts.push(`iLvl ${item.itemLevel}`);
+      if (item.name !== item.baseType) parts.push(item.displayBaseType ?? item.baseType);
+      if (item.itemLevel !== undefined) parts.push(`Ур. предм. ${item.itemLevel}`);
       break;
     case 'map':
-      parts.push(item.baseType);
+      parts.push(item.displayBaseType ?? item.baseType);
       if (item.mapTier !== undefined) parts.push(`T${item.mapTier}`);
       break;
     case 'gem':
-      parts.push(`Level ${item.level}`, `${item.quality}%`);
+      parts.push(`Ур. ${item.level}`, `${item.quality}%`);
       break;
     default:
-      parts.push(item.itemClass);
+      parts.push(item.displayItemClass ?? item.itemClass);
   }
   return parts.join(' · ');
 }
@@ -257,7 +269,9 @@ export function PriceCheckOverlay({
     }: ItemCopiedPayload) => {
       setRewards(lines ?? []);
       setShowScreenLink(
-        !text && (!!needsScreenAccess || !!scanIssue?.includes('Screen Recording')),
+        !text &&
+          (!!needsScreenAccess ||
+            /Screen Recording|запись экрана/i.test(scanIssue ?? '')),
       );
       const parsed = parseItemText(text);
       setItemGame(copiedFrom);
@@ -273,12 +287,14 @@ export function PriceCheckOverlay({
       } else {
         setItem(null);
         const copyHint =
-          'No item was copied. Keep the cursor on the item until its tooltip appears, then try again. Check Settings → Item Copy if this continues.';
+          'Предмет не скопирован. Дождитесь всплывающей подсказки и повторите попытку. Если это не помогло, проверьте «Настройки → Копирование предметов».';
         const scanHint = needsScreenAccess
-          ? 'Only Runeshape scans need Screen Recording permission.'
+          ? 'Запись экрана нужна только для распознавания наград за комбинации рун.'
           : scanIssue;
         setParseError(
-          text ? parsed.message : [copyHint, scanHint].filter(Boolean).join(' '),
+          text
+            ? russianTradeMessage(parsed.message)
+            : [copyHint, scanHint].filter(Boolean).join(' '),
         );
       }
     };
@@ -413,6 +429,7 @@ export function PriceCheckOverlay({
             listings,
             spread: distribution(listings),
             warnings: detectPriceWarnings(listings),
+            skippedRolls: skippedRussianRolls(item, applied),
           });
         };
         setDirty(false);
@@ -440,7 +457,10 @@ export function PriceCheckOverlay({
         setState({
           status: 'error',
           rateLimited,
-          message: cause instanceof Error ? cause.message : 'Search failed.',
+          message:
+            cause instanceof Error
+              ? russianTradeMessage(cause.message)
+              : 'Не удалось выполнить поиск.',
         });
       }
     },
@@ -570,15 +590,15 @@ export function PriceCheckOverlay({
           {/* Crimson bloom behind the numeral — the panel's one piece of glow. */}
           <View style={styles.bloom} pointerEvents="none" />
           <View style={styles.headerText}>
-            <Text style={styles.itemName} numberOfLines={1}>
+            <Text style={styles.itemName} numberOfLines={2}>
               {readingRewards
-                ? 'Runeshape combinations'
+                ? 'Комбинации рун'
                 : item === null
-                  ? 'ExileWorth'
+                  ? 'ExileWorth RU'
                   : nameOf(item)}
             </Text>
             {item !== null ? (
-              <Text style={styles.itemMeta} numberOfLines={1}>
+              <Text style={styles.itemMeta} numberOfLines={2}>
                 {subtitleOf(item)}
               </Text>
             ) : null}
@@ -587,7 +607,7 @@ export function PriceCheckOverlay({
             <View style={styles.priceBlock}>
               <Text style={styles.price}>
                 {round(spread.median / display.rate)}
-                <Text style={styles.priceUnit}> {display.currency}</Text>
+                <Text style={styles.priceUnit}> {shortCurrency(display.currency)}</Text>
               </Text>
               {alternatives.length > 0 ? (
                 <Text style={styles.priceAlt} numberOfLines={1}>
@@ -606,9 +626,7 @@ export function PriceCheckOverlay({
                 recommends a price. The figure stays a median: these listings
                 run 1 to 11 chaos beside a divine, and a mean would answer
                 with a price nobody is asking. */}
-              <Text style={styles.priceMeta}>
-                Trade · {listingCount} listing{listingCount === 1 ? '' : 's'}
-              </Text>
+              <Text style={styles.priceMeta}>Предложений · {listingCount}</Text>
             </View>
           ) : null}
         </View>
@@ -622,9 +640,12 @@ export function PriceCheckOverlay({
             estimate.league === league ? (
               <View style={styles.mods}>
                 <Text style={styles.itemMeta}>{estimate.panel.summary}</Text>
-                <Text style={styles.itemMeta}>{league} · Trade asks & 24h exchange</Text>
                 <Text style={styles.itemMeta}>
-                  Pin, then scroll the game list and pause to add offers. Close to reset.
+                  {league} · цены продавцов и биржи за 24 ч
+                </Text>
+                <Text style={styles.itemMeta}>
+                  Закрепите окно, прокрутите список в игре и остановитесь, чтобы добавить
+                  награды. Закройте окно для сброса.
                 </Text>
                 {estimate.panel.rows.map((row, index) => {
                   const best =
@@ -643,8 +664,8 @@ export function PriceCheckOverlay({
                             rewards.some(
                               (line) => line.startsWith('#scans=') || line === '#retry',
                             )
-                            ? '★ BEST SEEN  '
-                            : '★ BEST  '
+                            ? '★ ЛУЧШЕЕ ПОКА  '
+                            : '★ ЛУЧШЕЕ  '
                           : ''}
                         {row.label}
                       </Text>
@@ -663,13 +684,14 @@ export function PriceCheckOverlay({
               <View>
                 <Text style={styles.empty}>
                   {readingRewards
-                    ? (leagueError ?? 'Checking Runeshape offers…')
-                    : (parseError ?? 'Hover an item in Path of Exile and press Ctrl+E.')}
+                    ? (leagueError ?? 'Проверка наград за комбинации рун…')
+                    : (parseError ??
+                      'Наведите курсор на предмет в Path of Exile и нажмите Ctrl+E.')}
                 </Text>
                 {showScreenLink && !readingRewards && (
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Open Screen & System Audio Recording settings"
+                    accessibilityLabel="Открыть настройки записи экрана и системного звука"
                     onPress={() => openSystemSettings('screenRecording')}
                   >
                     <Text
@@ -679,7 +701,7 @@ export function PriceCheckOverlay({
                         textDecorationLine: 'underline',
                       }}
                     >
-                      Screen Recording settings ↗
+                      Настройки записи экрана ↗
                     </Text>
                   </Pressable>
                 )}
@@ -697,8 +719,8 @@ export function PriceCheckOverlay({
 
               {switchedTo !== null ? (
                 <Text style={styles.notice}>
-                  Copied from {gameLabel(switchedTo)}, so prices now come from its trade
-                  site.
+                  Предмет из {gameLabel(switchedTo)}. Цены взяты с сайта торговли этой
+                  игры.
                 </Text>
               ) : null}
               {leagueError !== null ? (
@@ -712,10 +734,15 @@ export function PriceCheckOverlay({
                 </Text>
               ) : null}
 
+              {state.status === 'done' && state.skippedRolls > 0 ? (
+                <Text style={styles.warning}>
+                  Не учтено свойств: {state.skippedRolls}. Проверьте фильтры.
+                </Text>
+              ) : null}
               {state.status === 'done'
                 ? state.warnings.map((warning, index) => (
                     <Text key={index} style={styles.warning}>
-                      {warning.message}
+                      {russianTradeWarning(warning)}
                     </Text>
                   ))
                 : null}
@@ -723,8 +750,8 @@ export function PriceCheckOverlay({
               {state.status === 'done' && state.listings.length === 0 ? (
                 <Text style={styles.empty}>
                   {filters.some((row) => row.key.startsWith('base:'))
-                    ? 'No matches. Open ⚙ Item filters to lower or untick a minimum, then Search.'
-                    : 'No priced listings matched. Try deselecting a modifier.'}
+                    ? 'Совпадений нет. Откройте «⚙ Фильтры», уменьшите минимум или снимите отметку и повторите поиск.'
+                    : 'Предложений с ценой нет. Попробуйте отключить одно из свойств.'}
                 </Text>
               ) : null}
             </View>
@@ -739,10 +766,10 @@ export function PriceCheckOverlay({
         {rows.length > 0 || state.status === 'searching' ? (
           <View style={styles.table}>
             <View style={styles.tableHead}>
-              <Text style={[styles.headCell, styles.colPrice]}>Price</Text>
-              <Text style={[styles.headCell, styles.colIlvl]}>iLvl</Text>
-              <Text style={[styles.headCell, styles.colAccount]}>Account</Text>
-              <Text style={[styles.headCell, styles.colAge]}>Listed</Text>
+              <Text style={[styles.headCell, styles.colPrice]}>Цена</Text>
+              <Text style={[styles.headCell, styles.colIlvl]}>Ур.</Text>
+              <Text style={[styles.headCell, styles.colAccount]}>Продавец</Text>
+              <Text style={[styles.headCell, styles.colAge]}>Давность</Text>
             </View>
             {/* Keyed by the search, so a new item starts at the top. Without
               this the list kept the previous scroll position and opened part
@@ -757,7 +784,9 @@ export function PriceCheckOverlay({
                 <View style={styles.tablePending}>
                   <ActivityIndicator size="small" color={palette.faint} />
                   {state.status === 'searching' && state.preview ? (
-                    <Text style={styles.itemMeta}>{state.preview}</Text>
+                    <Text style={styles.itemMeta}>
+                      {russianTradeMessage(state.preview)}
+                    </Text>
                   ) : null}
                 </View>
               ) : null}
@@ -789,7 +818,10 @@ export function PriceCheckOverlay({
                     </Text>
                   </View>
                   <Text style={[styles.cellAge, styles.colAge]}>
-                    {listingAge(listing.indexed)}
+                    {listingAge(listing.indexed).replace(
+                      /[a-z]+$/,
+                      (unit) => ' ' + (ageUnit[unit] ?? unit),
+                    )}
                   </Text>
                 </View>
               ))}
@@ -825,10 +857,10 @@ export function PriceCheckOverlay({
           ) : (
             <Text style={styles.searchText}>
               {cooldown.seconds > 0
-                ? `Wait ${cooldown.seconds}s`
+                ? `Ждать ${cooldown.seconds} с`
                 : state.status === 'exchange'
-                  ? 'Refresh'
-                  : 'Search'}
+                  ? 'Обновить'
+                  : 'Найти'}
             </Text>
           )}
         </Pressable>
@@ -859,7 +891,7 @@ export function PriceCheckOverlay({
           disabled={siteDisabled}
         >
           <Text style={styles.ghostText}>
-            {state.status === 'exchange' ? 'Exchange site' : 'Trade site'}
+            {state.status === 'exchange' ? 'Обмен ↗' : 'Торговля ↗'}
           </Text>
         </Pressable>
       </View>
@@ -966,7 +998,7 @@ function makeStyles(theme: Theme) {
     colPrice: { width: 76 },
     colIlvl: { width: 34, textAlign: 'right' },
     colAccount: { flex: 1, paddingLeft: spacing.xl },
-    colAge: { width: 46, textAlign: 'right' },
+    colAge: { width: 60, textAlign: 'right' },
     accountCell: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
     cell: {
       fontFamily: fonts.sans,

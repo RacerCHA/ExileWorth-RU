@@ -5,6 +5,7 @@ import {
   kickCommand,
   parseLogLine,
   parseTradeWhisper,
+  sameTradeLeague,
   sanitizeMessage,
   thanksCommand,
   tradeCommand,
@@ -93,6 +94,91 @@ describe('trade whisper parsing', () => {
   it('tracks outgoing trade whispers separately', () => {
     const line = `${PREFIX} @To Frank: Hi, I would like to buy your Goldrim listed for 1 chaos in Allflame`;
     expect(parseTradeWhisper(line)).toMatchObject({ direction: 'outgoing' });
+  });
+});
+
+describe('Russian client trade whispers', () => {
+  const request =
+    'Здравствуйте, хочу купить у вас Кольцо за 1,5 divine в лиге Завоеватели Рэкласта';
+  const stash = '(секция "Продажа"; позиция: 10 столбец, 3 ряд)';
+
+  it('keeps stash coordinates, fractional prices and Cyrillic names', () => {
+    const parsed = parseTradeWhisper(
+      PREFIX + ' @От кого <Тег> Искра: ' + request + ' ' + stash,
+    );
+    expect(parsed).toMatchObject({
+      kind: 'item',
+      direction: 'incoming',
+      character: 'Искра',
+      itemName: 'Кольцо',
+      price: { amount: 1.5, currency: 'divine' },
+      league: 'Завоеватели Рэкласта',
+      stash: { tab: 'Продажа', left: 10, top: 3 },
+    });
+    expect(parsed && inviteCommand(parsed).text).toBe('/invite Искра');
+  });
+
+  it('does not assume the whisper and the game log have the same language', () => {
+    expect(parseTradeWhisper(PREFIX + ' @From Alice: ' + request)?.direction).toBe(
+      'incoming',
+    );
+    expect(
+      parseTradeWhisper(
+        PREFIX +
+          ' @Кому Alice: Hi, I would like to buy your Ring listed for 1 chaos in Standard',
+      ),
+    ).toMatchObject({
+      direction: 'outgoing',
+      itemName: 'Ring',
+      league: 'Standard',
+    });
+    expect(
+      parseTradeWhisper(
+        PREFIX + ' @Кому Искра: Здравствуйте, хочу купить у вас Кольцо в лиге Стандарт',
+      ),
+    ).toMatchObject({
+      direction: 'outgoing',
+      itemName: 'Кольцо',
+      price: null,
+      stash: null,
+    });
+  });
+
+  it('distinguishes bulk exchange from item purchases', () => {
+    expect(
+      parseTradeWhisper(
+        PREFIX +
+          ' @От Искра: Здравствуйте, хочу купить у вас 5 сфер хаоса за мои 20 сфер возвышения в лиге Стандарт.',
+      ),
+    ).toMatchObject({
+      kind: 'bulk',
+      direction: 'incoming',
+      want: { amount: 5, currency: 'сфер хаоса' },
+      offer: { amount: 20, currency: 'сфер возвышения' },
+      league: 'Стандарт',
+    });
+  });
+
+  it('matches only the selected league, using its local title or trade id', () => {
+    expect(sameTradeLeague('Стандарт', 'Standard')).toBe(true);
+    expect(sameTradeLeague('Hardcore', 'Одна жизнь')).toBe(true);
+    expect(sameTradeLeague('Conquerors of Wraeclast', 'Завоеватели Рэкласта')).toBe(true);
+    expect(sameTradeLeague('HC Conquerors of Wraeclast', 'Завоеватели Рэкласта')).toBe(
+      false,
+    );
+    expect(sameTradeLeague('Стандарт', 'Hardcore')).toBe(false);
+  });
+
+  it('does not surface ordinary chat, including mentions of buying', () => {
+    for (const line of [
+      ' @От кого Друг: пойдём на карты?',
+      ' @Кому Друг: хочу купить кольцо в лиге Стандарт',
+      ' #Друг: ' + request,
+      ' #Друг: [INFO Client 1234] @От кого Искра: ' + request,
+      ' @От кого Друг: Здравствуйте, хочу купить у вас Кольцо',
+    ]) {
+      expect(parseTradeWhisper(PREFIX + line)).toBeNull();
+    }
   });
 });
 

@@ -59,7 +59,7 @@ internal sealed class FlatButton : Button
     public bool Selected
     {
         get => selected;
-        set { selected = value; AccessibleDescription = value ? "Selected" : null; Invalidate(); }
+        set { selected = value; AccessibleDescription = value ? "Выбрано" : null; Invalidate(); }
     }
 
     public bool IconOnRight { get; set; }
@@ -274,7 +274,7 @@ internal static class NavRow
 
         // Reserve the hint's width first, so the label and hint can never overlap.
         int labelRight = content.Right;
-        if (hint is not null && (selected || hovered || hint == "NEW"))
+        if (hint is not null && (selected || hovered || hint == "НОВОЕ"))
         {
             var hintFont = WindowTheme.Mono(7.5f * fontScale);
             int hintWidth = TextRenderer.MeasureText(g, hint, hintFont, Size.Empty, TextFormatFlags.NoPadding).Width;
@@ -669,7 +669,7 @@ internal sealed class ListingView : ScrollList
     public ListingView(bool compact)
     {
         this.compact = compact;
-        AccessibleName = "Trade listings";
+        AccessibleName = "Объявления";
         AccessibleRole = AccessibleRole.Table;
         CurrencyIcons.Changed += Invalidate;
     }
@@ -694,7 +694,7 @@ internal sealed class ListingView : ScrollList
         int pad = this.Px(compact ? 4 : 10);
         int priceWidth = this.Px(compact ? 92 : 112);
         int levelWidth = ShowLevel && !Exchange ? this.Px(42) : 0;
-        int ageWidth = this.Px(46);
+        int ageWidth = this.Px(58);
         var price = new Rectangle(row.Left + pad, row.Top, priceWidth, row.Height);
         var level = new Rectangle(price.Right, row.Top, levelWidth, row.Height);
         var age = new Rectangle(row.Right - pad - ageWidth, row.Top, ageWidth, row.Height);
@@ -707,10 +707,10 @@ internal sealed class ListingView : ScrollList
         var (price, level, account, age) = Columns(new Rectangle(0, 0, Width - this.Px(8), bounds.Height));
         var font = WindowTheme.Mono(7f);
         var flags = TextFormatFlags.VerticalCenter;
-        WindowTheme.Text(g, Exchange ? $"{ExchangeUnit.ToUpperInvariant()} / EACH" : "PRICE", font, price, WindowTheme.Faint, flags);
-        if (ShowLevel && !Exchange) WindowTheme.Text(g, "ILVL", font, level, WindowTheme.Faint, flags | TextFormatFlags.Right);
-        WindowTheme.Text(g, "ACCOUNT", font, Rectangle.FromLTRB(account.Left + this.Px(11), account.Top, account.Right, account.Bottom), WindowTheme.Faint, flags);
-        WindowTheme.Text(g, Exchange ? "STOCK" : "LISTED", font, age, WindowTheme.Faint, flags | TextFormatFlags.Right);
+        WindowTheme.Text(g, Exchange ? $"{WindowTheme.ShortCurrency(ExchangeUnit).ToUpperInvariant()} / ШТ." : "ЦЕНА", font, price, WindowTheme.Faint, flags);
+        if (ShowLevel && !Exchange) WindowTheme.Text(g, "УР.", font, level, WindowTheme.Faint, flags | TextFormatFlags.Right);
+        WindowTheme.Text(g, "АККАУНТ", font, Rectangle.FromLTRB(account.Left + this.Px(11), account.Top, account.Right, account.Bottom), WindowTheme.Faint, flags);
+        WindowTheme.Text(g, Exchange ? "ЗАПАС" : "ДАВНОСТЬ", font, age, WindowTheme.Faint, flags | TextFormatFlags.Right);
         using var line = new Pen(WindowTheme.Hairline);
         g.DrawLine(line, 0, bounds.Bottom - 1, Width - this.Px(8), bounds.Bottom - 1);
     }
@@ -769,13 +769,13 @@ internal sealed class ListingView : ScrollList
     {
         if (!DateTimeOffset.TryParse(indexed, out var then)) return "";
         double minutes = Math.Max(0, (DateTimeOffset.UtcNow - then).TotalMinutes);
-        if (minutes < 60) return $"{Math.Round(minutes)}m";
+        if (minutes < 60) return $"{Math.Round(minutes)} мин";
         double hours = Math.Round(minutes / 60);
-        if (hours < 24) return $"{hours}h";
+        if (hours < 24) return $"{hours} ч";
         double days = Math.Round(hours / 24);
-        if (days < 30) return $"{days}d";
+        if (days < 30) return $"{days} дн";
         double months = Math.Round(days / 30);
-        return months < 12 ? $"{months}mo" : $"{Math.Round(months / 12)}y";
+        return months < 12 ? $"{months} мес" : $"{Math.Round(months / 12)} г";
     }
 
     protected override void Dispose(bool disposing)
@@ -840,7 +840,7 @@ internal sealed class ModifierView : ScrollList
     public ModifierView(bool compact = false)
     {
         this.compact = compact;
-        AccessibleName = "Item modifiers";
+        AccessibleName = "Свойства предмета";
         AccessibleRole = AccessibleRole.List;
         RowClicked += (index, _) =>
         {
@@ -903,7 +903,7 @@ internal sealed class ModifierView : ScrollList
         entry.Field.RectangleToScreen(entry.Field.ClientRectangle).Contains(Cursor.Position));
     public bool HasValidMinimums => inputs.All(entry => TryMinimum(entry.Field.Input.Text, out _));
     private static bool TryMinimum(string text, out double value) =>
-        double.TryParse(text, System.Globalization.NumberStyles.Float, Numbers, out value) && double.IsFinite(value);
+        double.TryParse(text.Replace(',', '.'), System.Globalization.NumberStyles.Float, Numbers, out value) && double.IsFinite(value);
 
     public void SetItems(IEnumerable<Modifier> modifiers)
     {
@@ -935,12 +935,12 @@ internal sealed class ModifierView : ScrollList
             var input = field.Input;
             input.Font = WindowTheme.Mono(compact ? 8.5f : 9f);
             input.TextAlign = HorizontalAlignment.Right;
-            string bound = modifier.Exact ? "Exact value" : modifier.Key.EndsWith("_max", StringComparison.Ordinal) ? "Maximum" : "Minimum";
+            string bound = modifier.Exact ? "Точное значение" : modifier.Key.EndsWith("_max", StringComparison.Ordinal) ? "Максимум" : "Минимум";
             input.AccessibleName = $"{bound} {modifier.Label}";
             input.AccessibleDescription = modifier.Exact
-                ? "Type the exact value to match. Presets leave this value unchanged."
-                : "Type a search value. Enter confirms and Escape restores the original value.";
-            modifierTip.SetToolTip(input, modifier.Tooltip ?? $"{bound} for {modifier.Label}. Item value: {original:0.##}. Enter confirms; Escape restores.");
+                ? "Введите точное значение для поиска. Шаблоны его не меняют."
+                : "Введите значение для поиска. Enter подтверждает, Esc возвращает исходное значение.";
+            modifierTip.SetToolTip(input, modifier.Tooltip ?? $"{bound} для «{modifier.Label}». На предмете {original:0.##}. Enter подтверждает, Esc сбрасывает.");
             input.Text = (modifier.Min ?? original).ToString("0.########", Numbers);
             input.Enter += (_, _) => input.SelectAll();
             input.MouseDown += (_, e) =>
@@ -1011,7 +1011,8 @@ internal sealed class ModifierView : ScrollList
     protected override void OnMouseMove(MouseEventArgs e)
     {
         base.OnMouseMove(e);
-        string? tooltip = HoverIndex >= 0 && !HasBreakdown(items[HoverIndex].Modifier) ? items[HoverIndex].Modifier.Tooltip : null;
+        var row = HoverIndex >= 0 ? items[HoverIndex].Modifier : null;
+        string? tooltip = row?.Tooltip ?? row?.Label;
         if (modifierTip.GetToolTip(this) != tooltip) modifierTip.SetToolTip(this, tooltip);
     }
 
@@ -1030,11 +1031,13 @@ internal sealed class ModifierView : ScrollList
         WindowTheme.FillRounded(g, chip, this.Px(6), hovered ? WindowTheme.Hover : WindowTheme.Chip, WindowTheme.Hairline);
         if (modifier.Choices is { Length: > 0 } choices)
         {
-            string value = choices.FirstOrDefault(option => option.Id == modifier.Choice)?.Label ?? "Any";
-            int split = chip.Right - this.Px(117);
-            WindowTheme.Text(g, modifier.Label, WindowTheme.Sans(compact ? 8.5f : 9f),
+            string value = choices.FirstOrDefault(option => option.Id == modifier.Choice)?.Label ?? "Любое";
+            var font = WindowTheme.Sans(compact ? 8.5f : 9f);
+            int choiceWidth = TextRenderer.MeasureText(g, value + "  ▾", font).Width + this.Px(16);
+            int split = chip.Right - Math.Min(chip.Width / 2, Math.Max(this.Px(117), choiceWidth));
+            WindowTheme.Text(g, modifier.Label, font,
                 Rectangle.FromLTRB(chip.Left + this.Px(10), chip.Top, split, chip.Bottom), WindowTheme.Body);
-            WindowTheme.Text(g, value + "  ▾", WindowTheme.Sans(compact ? 8.5f : 9f),
+            WindowTheme.Text(g, value + "  ▾", font,
                 Rectangle.FromLTRB(split, chip.Top, chip.Right - this.Px(12), chip.Bottom),
                 enabled ? WindowTheme.AccentSoftText : WindowTheme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
             return;
@@ -1075,7 +1078,12 @@ internal sealed class ModifierView : ScrollList
 /// </summary>
 internal sealed class TradeView : ScrollList
 {
-    private static readonly string[] Actions = ["Invite", "Trade", "Thanks", "Kick", "Reply", "Done"];
+    private enum TradeAction { Invite, Trade, Thanks, Kick, Reply, Done }
+    private static readonly (TradeAction Id, string Label)[] Actions =
+    [
+        (TradeAction.Invite, "Позвать"), (TradeAction.Trade, "Обмен"), (TradeAction.Thanks, "Спасибо"),
+        (TradeAction.Kick, "Кикнуть"), (TradeAction.Reply, "Ответ"), (TradeAction.Done, "Готово"),
+    ];
 
     private IReadOnlyList<TradeWhisper> trades = [];
     /// <summary>Every whisper read from the log; <see cref="trades"/> is what is shown.</summary>
@@ -1087,7 +1095,7 @@ internal sealed class TradeView : ScrollList
     public TradeView(bool compact)
     {
         this.compact = compact;
-        AccessibleName = "Trade requests";
+        AccessibleName = "Запросы на обмен";
         AccessibleRole = AccessibleRole.List;
         RowClicked += (index, local) => Activate(trades[index], local);
     }
@@ -1169,18 +1177,18 @@ internal sealed class TradeView : ScrollList
         for (int action = 0; action < Actions.Length; action++)
         {
             if (!ActionBounds(action).Contains(local)) continue;
-            switch (Actions[action])
+            switch (Actions[action].Id)
             {
-                case "Invite": CommandChosen?.Invoke(trade, trade.Invite, $"Invite {trade.Character}"); break;
-                case "Trade": CommandChosen?.Invoke(trade, trade.Trade, $"Trade with {trade.Character}"); break;
-                case "Thanks": CommandChosen?.Invoke(trade, trade.Reply, $"Thanks to {trade.Character}"); break;
-                case "Kick": CommandChosen?.Invoke(trade, trade.Kick, $"Kick {trade.Character}"); break;
-                case "Reply":
+                case TradeAction.Invite: CommandChosen?.Invoke(trade, trade.Invite, $"Пригласить {trade.Character}"); break;
+                case TradeAction.Trade: CommandChosen?.Invoke(trade, trade.Trade, $"Обмен с {trade.Character}"); break;
+                case TradeAction.Thanks: CommandChosen?.Invoke(trade, trade.Reply, $"Поблагодарить {trade.Character}"); break;
+                case TradeAction.Kick: CommandChosen?.Invoke(trade, trade.Kick, $"Исключить {trade.Character}"); break;
+                case TradeAction.Reply:
                     expanded = IsExpanded(trade) ? null : Key(trade);
                     Invalidate();
                     ContentChanged?.Invoke();
                     return;
-                case "Done":
+                case TradeAction.Done:
                     bool finishing = done.Add(Key(trade));
                     if (!finishing) done.Remove(Key(trade));
                     Handled?.Invoke(Key(trade), trade.Direction == "incoming", finishing);
@@ -1196,7 +1204,7 @@ internal sealed class TradeView : ScrollList
         var replies = trade.Replies ?? [];
         for (int reply = 0; reply < replies.Length; reply++)
             if (ReplyBounds(reply).Contains(local))
-                CommandChosen?.Invoke(trade, replies[reply], $"Reply to {trade.Character}");
+                CommandChosen?.Invoke(trade, replies[reply], $"Ответить {trade.Character}");
     }
 
     protected override bool IsClickable(int index, Point local) =>
@@ -1214,9 +1222,9 @@ internal sealed class TradeView : ScrollList
         var head = new Rectangle(card.Left + pad, card.Top + this.Px(5), card.Width - pad * 2, this.Px(18));
         bool incoming = trade.Direction == "incoming";
         string age = ListingView.Age(trade.ReceivedAt);
-        WindowTheme.Text(g, (incoming ? "" : "To ") + trade.Character, WindowTheme.Sans(9.5f, FontStyle.Bold), head,
+        WindowTheme.Text(g, (incoming ? "" : "Кому ") + trade.Character, WindowTheme.Sans(9.5f, FontStyle.Bold), head,
             finished ? WindowTheme.Faint : WindowTheme.Foreground);
-        WindowTheme.Text(g, (finished ? "DONE · " : incoming ? "WTB · " : "SENT · ") + age, WindowTheme.Mono(7f), head,
+        WindowTheme.Text(g, (finished ? "ГОТОВО · " : incoming ? "КУПЛЮ · " : "ОТПР. · ") + age, WindowTheme.Mono(7f), head,
             incoming && !finished ? WindowTheme.UpText : WindowTheme.Faint, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         var summary = new Rectangle(head.Left, head.Bottom, head.Width, this.Px(17));
         WindowTheme.Text(g, trade.Summary, WindowTheme.Sans(8.5f), summary, finished ? WindowTheme.Faint : WindowTheme.AccentText);
@@ -1226,8 +1234,9 @@ internal sealed class TradeView : ScrollList
         for (int action = 0; action < Actions.Length; action++)
         {
             var area = ActionBounds(action);
-            bool active = Actions[action] switch { "Reply" => IsExpanded(trade), "Done" => finished, _ => false };
-            string label = Actions[action] == "Done" && finished ? "Undo" : Actions[action];
+            var (id, caption) = Actions[action];
+            bool active = id switch { TradeAction.Reply => IsExpanded(trade), TradeAction.Done => finished, _ => false };
+            string label = id == TradeAction.Done && finished ? "Отмена" : caption;
             Chip(g, area, bounds, label, hovered && area.Contains(local), active, finished && !active);
         }
         if (!IsExpanded(trade)) return;
@@ -1252,7 +1261,7 @@ internal sealed class TradeView : ScrollList
         var text = align.HasFlag(TextFormatFlags.HorizontalCenter) ? area
             : Rectangle.FromLTRB(area.Left + this.Px(8), area.Top, area.Right - this.Px(6), area.Bottom);
         WindowTheme.Text(g, label, WindowTheme.Sans(8f), text,
-            over || active ? WindowTheme.AccentSoftText : dim ? WindowTheme.Faint : WindowTheme.Body, align);
+            over || active ? WindowTheme.AccentSoftText : dim ? WindowTheme.Faint : WindowTheme.Body, align | TextFormatFlags.NoPadding);
     }
 
     protected override void OnMouseMove(MouseEventArgs e)
@@ -1278,7 +1287,7 @@ internal sealed class CurrencyPicker : Control
         Visible = false;
         TabStop = false;
         AccessibleRole = AccessibleRole.MenuPopup;
-        AccessibleName = "Listing currency";
+        AccessibleName = "Валюта цены";
         CurrencyIcons.Changed += Invalidate;
     }
 
@@ -1492,7 +1501,7 @@ internal sealed class PriceHeader : Control
         this.total = total;
         this.exchange = exchange;
         AccessibleName = typical is null ? title
-            : $"{title}, {(exchange ? "Exchange rate per item" : "typical price")} {WindowTheme.Amount(typical.Amount)} {typical.Currency}";
+            : $"{title}, {(exchange ? "курс за штуку" : "типичная цена")} {WindowTheme.Amount(typical.Amount)} {typical.Currency}";
         Invalidate();
     }
 
@@ -1524,7 +1533,7 @@ internal sealed class PriceHeader : Control
             string amount = exchange ? WindowTheme.ExchangeAmount(typical.Amount) : WindowTheme.Amount(typical.Amount);
             var big = PriceFont;
             var unitFont = WindowTheme.Sans(compact ? 9f : 10.5f);
-            string unit = typical.Currency;
+            string unit = WindowTheme.ShortCurrency(typical.Currency);
             Size amountSize = TextRenderer.MeasureText(g, amount, big, Size.Empty, TextFormatFlags.NoPadding);
             Size unitSize = TextRenderer.MeasureText(g, unit, unitFont, Size.Empty, TextFormatFlags.NoPadding);
             int icon = this.Px(compact ? 20 : 26);
@@ -1545,8 +1554,8 @@ internal sealed class PriceHeader : Control
             TextRenderer.DrawText(g, unit, unitFont,
                 new Point(x + amountSize.Width + this.Px(4), top + amountSize.Height - unitSize.Height - this.Px(1)),
                 WindowTheme.Muted, TextFormatFlags.NoPadding);
-            string detail = exchange ? "Exchange · bulk offers" : $"Trade · {total:N0} listing{(total == 1 ? "" : "s")}";
-            if (typical.Chaos is { } chaos) detail = $"{WindowTheme.Amount(chaos)} {typical.Base ?? "chaos"} · " + detail;
+            string detail = exchange ? "Оптовый обмен" : $"Объявлений · {total:N0}";
+            if (typical.Chaos is { } chaos) detail = $"{WindowTheme.Amount(chaos)} {WindowTheme.ShortCurrency(typical.Base ?? "chaos")} · " + detail;
             var detailFont = DetailFont;
             Size detailSize = TextRenderer.MeasureText(g, detail, detailFont, Size.Empty, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, detail, detailFont, new Point(right - detailSize.Width, top + amountHeight + this.Px(4)),

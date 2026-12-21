@@ -56,7 +56,7 @@ export function useTradeCooldown() {
   const age = cachedPrice ? Math.floor((now - cachedPrice.at) / 1000) : 0;
   const cached =
     cachedPrice && age >= 0 && age < 300
-      ? `Cached · ${cachedPrice.amount} ${cachedPrice.currency} · ${age}s ago. `
+      ? `Из кэша · ${cachedPrice.amount} ${cachedPrice.currency} · ${age} с назад. `
       : '';
   return {
     seconds,
@@ -67,8 +67,8 @@ export function useTradeCooldown() {
       : seconds > 0
         ? cached +
           (retry.current
-            ? `Refreshing in ${seconds}s…`
-            : `Trade API cooldown · ${seconds}s remaining.`)
-        : 'Cooldown finished. Search again when ready.',
+            ? `Повтор через ${seconds} с…`
+            : `Лимит запросов · осталось ${seconds} с.`)
+        : 'Пауза завершена. Можно повторить поиск.',
   };
 }

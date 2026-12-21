@@ -17,28 +17,29 @@ internal sealed class GamePriceOverlay : Form
 {
     public static readonly (string Label, string? Id, string Short)[] CurrencyFilters =
     [
-        ("All currencies", null, "All"), ("Orb of Alchemy", "alch", "Alch"), ("Chaos Orb", "chaos", "Chaos"),
-        ("Exalted Orb", "exalted", "Exalted"), ("Divine Orb", "divine", "Divine"),
+        ("Все валюты", null, "Все"), ("Сфера алхимии", "alch", "Алхимия"), ("Сфера хаоса", "chaos", "Хаос"),
+        ("Сфера возвышения", "exalted", "ex"), ("Божественная сфера", "divine", "div"),
     ];
 
     private const int StripHeight = 66;
     private const int MaxModifierRows = 4;
+    private const int LeaguePickerWidth = 250;
     public bool HasKeyboardFocus => IsHandleCreated && GetForegroundWindow() == Handle;
 
     private readonly Func<DesktopPreferences> preferences;
     private readonly Action<League> selectLeague;
     private readonly Worker tradeWorker = new();
-    private readonly FlatButton priceTab = new(ButtonKind.Tab, "Price") { TabStop = false };
-    private readonly FlatButton tradeTab = new(ButtonKind.Tab, "Trades") { TabStop = false };
+    private readonly FlatButton priceTab = new(ButtonKind.Tab, "Цена") { TabStop = false };
+    private readonly FlatButton tradeTab = new(ButtonKind.Tab, "Сделки") { TabStop = false };
     private readonly FlatButton[] gameButtons =
     [
         new(ButtonKind.Chip, "PoE 1") { TabStop = false, Tag = "poe1", AccessibleName = "Path of Exile 1" },
         new(ButtonKind.Chip, "PoE 2") { TabStop = false, Tag = "poe2", AccessibleName = "Path of Exile 2" },
     ];
     /// <summary>The league, as a dropdown: pick another without opening Settings.</summary>
-    private readonly FlatButton league = new(ButtonKind.Chip, "League  ▾")
+    private readonly FlatButton league = new(ButtonKind.Chip, "Лига  ▾")
     {
-        TabStop = false, AccessibleName = "Trade league", Anchor = AnchorStyles.None, Margin = Padding.Empty,
+        TabStop = false, AccessibleName = "Лига", Anchor = AnchorStyles.None, Margin = Padding.Empty,
     };
 
     private readonly PriceHeader header = new(compact: true) { Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay };
@@ -51,25 +52,25 @@ internal sealed class GamePriceOverlay : Form
     private readonly ListingView listings = new(compact: true)
     {
         Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay, ShowLevel = false,
-        Placeholder = "Hover an item in Path of Exile and press the shortcut.",
+        Placeholder = "Наведите курсор на предмет и нажмите сочетание клавиш.",
     };
-    private readonly FlatButton currency = new(ButtonKind.Chip, "All  ▾") { TabStop = false, AccessibleName = "Listing currency" };
+    private readonly FlatButton currency = new(ButtonKind.Chip, "Все  ▾") { TabStop = false, AccessibleName = "Валюта цены" };
     private readonly CurrencyPicker picker = new();
-    private readonly FlatButton properties = new(ButtonKind.Chip, "⚙ Item filters") { TabStop = false, AccessibleName = "Edit item filters", Anchor = AnchorStyles.Left };
-    private readonly FlatButton preset = new(ButtonKind.Chip, "Exact  ▾") { TabStop = false };
+    private readonly FlatButton properties = new(ButtonKind.Chip, "⚙ Фильтры предмета") { TabStop = false, AccessibleName = "Фильтры предмета", Anchor = AnchorStyles.Left };
+    private readonly FlatButton preset = new(ButtonKind.Chip, "Точно  ▾") { TabStop = false };
     private readonly PresetPicker presetPicker = new();
-    private readonly OptionPicker statusPicker = new("Sellers")
+    private readonly OptionPicker statusPicker = new("Продавцы")
     {
         Options = DesktopPreferences.ListingStatuses.Select(option => (option.Label, option.Id)).ToArray(),
     };
-    private readonly OptionPicker leaguePicker = new("Trade league", 190);
+    private readonly OptionPicker leaguePicker = new("Лига", LeaguePickerWidth);
     private string? selectedLeague;
     private League[] availableLeagues = [];
-    private readonly FlatButton sellers = new(ButtonKind.Chip, "Instant  ▾") { TabStop = false, AccessibleName = "Sellers" };
+    private readonly FlatButton sellers = new(ButtonKind.Chip, "Выкуп  ▾") { TabStop = false, AccessibleName = "Продавцы" };
     private string selectedStatus = "securable";
     private int? selectedPreset;
-    private readonly FlatButton search = new(ButtonKind.Accent, "Search") { TabStop = false, Enabled = false };
-    private readonly FlatButton tradeSite = new(ButtonKind.Chip, "Trade site ↗") { TabStop = false, Enabled = false };
+    private readonly FlatButton search = new(ButtonKind.Accent, "Поиск") { TabStop = false, Enabled = false };
+    private readonly FlatButton tradeSite = new(ButtonKind.Chip, "Торговля ↗") { TabStop = false, Enabled = false };
     private readonly Label status = new()
     {
         Dock = DockStyle.Fill, AutoEllipsis = true, Font = WindowTheme.Sans(8f),
@@ -83,7 +84,7 @@ internal sealed class GamePriceOverlay : Form
     private readonly TradeView trades = new(compact: true)
     {
         Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay,
-        Placeholder = "Sent and received trade requests from the last 30 minutes appear here.",
+        Placeholder = "Здесь появятся входящие и исходящие запросы на обмен за последние 30 минут.",
     };
     private readonly Label tradeStatus = new()
     {
@@ -130,7 +131,7 @@ internal sealed class GamePriceOverlay : Form
     private static readonly Bitmap FreePin = PinIcon(false), FixedPin = PinIcon(true);
     private readonly FlatButton pin = new(ButtonKind.Icon, "") {
         Icon = FreePin,
-        TabStop = false, AccessibleName = "Pin overlay", Anchor = AnchorStyles.Right, Margin = Padding.Empty
+        TabStop = false, AccessibleName = "Закрепить оверлей", Anchor = AnchorStyles.Right, Margin = Padding.Empty
     };
     public bool CombiningPages => pin.Selected;
     public bool WatchingRewards => Visible && CombiningPages && rewards.Visible && !tradeTab.Selected;
@@ -157,7 +158,7 @@ internal sealed class GamePriceOverlay : Form
         if (!value) { scrollPause.Stop(); ComparisonRevision++; }
         pin.Selected = value;
         pin.Icon = value ? FixedPin : FreePin;
-        pin.AccessibleName = value ? "Unpin overlay" : "Pin overlay";
+        pin.AccessibleName = value ? "Открепить оверлей" : "Закрепить оверлей";
     }
 
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
@@ -203,7 +204,7 @@ internal sealed class GamePriceOverlay : Form
     private string? updateVersion;
     private string? laterVersion;
 
-    /// <summary>Raised by the in-game "Update now" button.</summary>
+    /// <summary>Raised by the in-game "Обновить" button.</summary>
     public event Action? UpdateRequested;
 
     private int UpdateBarHeight => updateVersion is not null && updateVersion != laterVersion ? this.Px(30) : 0;
@@ -312,7 +313,7 @@ internal sealed class GamePriceOverlay : Form
         this.selectLeague = selectLeague;
         this.preferences = preferences;
         launcher.OpenRequested += OpenTrades;
-        Text = "ExileWorth Price Overlay";
+        Text = "ExileWorth — оценка";
         AccessibleName = Text;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -340,7 +341,7 @@ internal sealed class GamePriceOverlay : Form
         strip.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         strip.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var mark = new BrandMark(S(18)) { Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, S(8), 0) };
-        var close = new FlatButton(ButtonKind.Icon, "✕") { TabStop = false, AccessibleName = "Hide overlay", Anchor = AnchorStyles.Right, Margin = Padding.Empty };
+        var close = new FlatButton(ButtonKind.Icon, "✕") { TabStop = false, AccessibleName = "Скрыть оверлей", Anchor = AnchorStyles.Right, Margin = Padding.Empty };
         priceTab.Anchor = tradeTab.Anchor = AnchorStyles.Left;
         strip.Controls.Add(mark, 0, 0);
         strip.Controls.Add(priceTab, 1, 0);
@@ -368,7 +369,7 @@ internal sealed class GamePriceOverlay : Form
         {
             SetPin(!pinned);
             if (rewards.Visible && !busy)
-                status.Text = CombiningPages ? "Scroll the game list and pause · Close to reset" : "Scan again to start a new comparison";
+                status.Text = CombiningPages ? "Прокрутите список и подождите. Закройте для сброса." : "Повторите сканирование для нового сравнения";
         };
         strip.Paint += (_, e) =>
         {
@@ -382,7 +383,7 @@ internal sealed class GamePriceOverlay : Form
             if (availableLeagues.Length == 0) return;
             picker.Visible = presetPicker.Visible = statusPicker.Visible = false;
             var corner = PointToClient(league.Parent!.PointToScreen(new Point(league.Right, league.Bottom + S(2))));
-            leaguePicker.Toggle(new Point(Math.Max(S(4), corner.X - S(190)), corner.Y), selectedLeague ?? "");
+            leaguePicker.Toggle(new Point(Math.Max(S(4), corner.X - S(LeaguePickerWidth)), corner.Y), selectedLeague ?? "");
         };
         leaguePicker.Chosen += id =>
         {
@@ -423,7 +424,7 @@ internal sealed class GamePriceOverlay : Form
         var toolbar = ToolRow(currency, sellers, search, tradeSite);
         var comparisons = ToolRow(properties, preset);
         var tip = new ToolTip { InitialDelay = 250, ShowAlways = true };
-        tip.SetToolTip(properties, "Edit item level, quality, sockets and item conditions. Untick to remove a filter, then Search.");
+        tip.SetToolTip(properties, "Уровень, качество, гнёзда и состояние предмета. Снимите ненужные флажки и нажмите «Поиск».");
         properties.Click += (_, _) =>
         {
             picker.Visible = presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
@@ -431,12 +432,12 @@ internal sealed class GamePriceOverlay : Form
             UpdateModifierTools();
             if (HasKeyboardFocus && game != 0) SetForegroundWindow(game);
         };
-        tip.SetToolTip(currency, "Only show listings priced in one currency");
-        tip.SetToolTip(pin, "Toggle pin · keep the overlay open and combine Runeshape scans");
-        tip.SetToolTip(search, "Search again with the ticked modifiers");
+        tip.SetToolTip(currency, "Показывать цены только в выбранной валюте");
+        tip.SetToolTip(pin, "Закрепите окно, чтобы сравнить награды с нескольких страниц");
+        tip.SetToolTip(search, "Повторить поиск с выбранными свойствами");
         foreach (var button in gameButtons)
-            tip.SetToolTip(button, $"Price check {DesktopPreferences.GameName((string)button.Tag!)} items");
-        tip.SetToolTip(sellers, "Count Instant Buyout listings, In Person (whisper) listings, or both.\nIn Person prices can be bait from sellers who never answer.");
+            tip.SetToolTip(button, $"Оценка предметов в {DesktopPreferences.GameName((string)button.Tag!)}");
+        tip.SetToolTip(sellers, "Выберите мгновенный выкуп, личную встречу или оба варианта.\nПри личной встрече продавец может занизить цену и не отвечать.");
         sellers.Click += (_, _) =>
         {
             picker.Visible = presetPicker.Visible = false;
@@ -445,7 +446,7 @@ internal sealed class GamePriceOverlay : Form
             statusPicker.Toggle(below, selectedStatus);
         };
         statusPicker.Chosen += id => selectStatus(id, modifiers.Selected, modifiers.Minimums);
-        tip.SetToolTip(tradeSite, "Open this search on pathofexile.com");
+        tip.SetToolTip(tradeSite, "Открыть результаты на pathofexile.com");
         currency.Click += (_, _) =>
         {
             presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
@@ -466,7 +467,7 @@ internal sealed class GamePriceOverlay : Form
             UpdateSearch();
             UpdateModifierTools();
             tradeSite.Enabled = false;
-            status.Text = "Filters changed · Search to update prices.";
+            status.Text = "Фильтры изменены. Нажмите «Поиск», чтобы обновить цены.";
         };
         tradeSite.Click += (_, _) =>
         {
@@ -475,7 +476,7 @@ internal sealed class GamePriceOverlay : Form
 
         var modifierHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(10), S(4), S(6), 0), Margin = Padding.Empty };
         modifierHost.Controls.Add(modifiers);
-        tip.SetToolTip(preset, "Lower checked search minimums from the original item values");
+        tip.SetToolTip(preset, "Снизить минимальные значения выбранных свойств относительно исходных");
         preset.Click += (_, _) =>
         {
             picker.Visible = statusPicker.Visible = false;
@@ -509,10 +510,10 @@ internal sealed class GamePriceOverlay : Form
         // Trades page: whispers with the macOS actions and prepared replies.
         var tradeHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(8), S(4), S(4), 0) };
         tradeHost.Controls.Add(trades);
-        var refresh = new FlatButton(ButtonKind.Chip, "↻ Refresh") { TabStop = false };
-        var hideout = new FlatButton(ButtonKind.Chip, "Go to hideout") { TabStop = false };
+        var refresh = new FlatButton(ButtonKind.Chip, "↻ Обновить") { TabStop = false };
+        var hideout = new FlatButton(ButtonKind.Chip, "В убежище") { TabStop = false };
         refresh.Click += async (_, _) => await LoadTradesAsync();
-        hideout.Click += async (_, _) => await SendAsync("/hideout", "Go to hideout");
+        hideout.Click += async (_, _) => await SendAsync("/hideout", "В убежище");
         trades.CommandChosen += async (_, command, description) => await SendAsync(command, description);
         trades.ContentChanged += FitToTrades;
         // Done on the last open buy request puts the popup away until the next whisper.
@@ -538,8 +539,8 @@ internal sealed class GamePriceOverlay : Form
         tradePage.Controls.Add(tradeLayout);
 
         // "Update ready" bar under the tabs: players live in this panel, so fixes reach them the same day.
-        var updateNow = new FlatButton(ButtonKind.Primary, "Update now") { TabStop = false, Anchor = AnchorStyles.Right, Margin = new Padding(S(6), 0, 0, 0) };
-        var later = new FlatButton(ButtonKind.Ghost, "Later") { TabStop = false, Anchor = AnchorStyles.Right, Margin = new Padding(S(4), 0, 0, 0) };
+        var updateNow = new FlatButton(ButtonKind.Primary, "Обновить") { TabStop = false, Anchor = AnchorStyles.Right, Margin = new Padding(S(6), 0, 0, 0) };
+        var later = new FlatButton(ButtonKind.Ghost, "Позже") { TabStop = false, Anchor = AnchorStyles.Right, Margin = new Padding(S(4), 0, 0, 0) };
         updateNow.Click += (_, _) => UpdateRequested?.Invoke();
         later.Click += (_, _) => { laterVersion = updateVersion; LayoutUpdateBar(); };
         updateText.Font = WindowTheme.Sans(8.5f, FontStyle.Bold);
@@ -618,7 +619,7 @@ internal sealed class GamePriceOverlay : Form
         preset.Visible = modifiers.ItemCount > 0 && !modifiers.PropertiesOpen;
         preset.Enabled = !busy;
         selectedPreset = PresetPicker.Percentages.Cast<int?>().FirstOrDefault(percent => modifiers.MatchesPreset(percent!.Value));
-        preset.Text = selectedPreset is 0 ? "Min: Exact  ▾" : selectedPreset is int percent ? $"Min: −{percent}%  ▾" : "Min: Custom  ▾";
+        preset.Text = selectedPreset is 0 ? "Мин. по предмету  ▾" : selectedPreset is int percent ? $"Мин. −{percent}%  ▾" : "Мин. вручную  ▾";
         preset.Selected = selectedPreset is > 0;
         int rows = Math.Min(modifiers.ItemCount, MaxModifierRows);
         priceLayout.RowStyles[2].Height = modifiers.HasFilters ? this.Px(30) : 0;
@@ -708,7 +709,7 @@ internal sealed class GamePriceOverlay : Form
         temporarilyHidden = false;
         autoPin = !pin.Selected;
         pin.Icon = FixedPin;
-        pin.AccessibleName = "Unpin overlay";
+        pin.AccessibleName = "Открепить оверлей";
         ShowTrades(true);
         Location = launcher.PanelLocation(game, Size);
         if (GameHotkey.ForegroundGame() != 0 || HasKeyboardFocus) Show();
@@ -735,7 +736,7 @@ internal sealed class GamePriceOverlay : Form
     public void ShowUpdate(string? version, bool installing)
     {
         updateVersion = version;
-        updateText.Text = version is null ? "" : installing ? $"Updating to ExileWorth {version}…" : $"ExileWorth {version} is ready, with fixes";
+        updateText.Text = version is null ? "" : installing ? $"Установка ExileWorth {version}…" : $"Доступен ExileWorth {version}";
         LayoutUpdateBar();
     }
 
@@ -763,14 +764,14 @@ internal sealed class GamePriceOverlay : Form
             tradeTab.Badge = null;
             if (tradePage.Visible && selected is not null) _ = LoadTradesAsync();
         }
-        leaguePicker.Options = available.Select(entry => (entry.Text, entry.Id)).ToArray();
+        leaguePicker.Options = available.Select(entry => (entry.DisplayName, entry.Id)).ToArray();
         if (available.Length == 0) leaguePicker.Visible = false;
         var current = available.FirstOrDefault(entry => entry.Id == selected);
         // A switch to the other game clears the list: never keep showing the old game's league.
-        league.Text = current is not null ? $"{current.Text}  ▾" : "League  ▾";
+        league.Text = current is not null ? $"{current.DisplayName}  ▾" : "Лига  ▾";
     }
 
-    public void Present(PriceView view, string message, string? leagueName)
+    public void Present(PriceView view, string message)
     {
         busy = view.Busy;
         cooldownSeconds = view.CooldownSeconds;
@@ -797,10 +798,9 @@ internal sealed class GamePriceOverlay : Form
         listings.Exchange = view.Exchange;
         listings.ExchangeUnit = view.ExchangeUnit;
         if (priceLayout.RowStyles[0].Height != header.MeasuredHeight) priceLayout.RowStyles[0].Height = header.MeasuredHeight;
-        league.Text = string.IsNullOrEmpty(leagueName) ? "League  ▾" : $"{leagueName}  ▾";
         league.Enabled = !view.Busy;
         if (!ReferenceEquals(listings.Listings, view.Listings)) listings.Listings = view.Listings;
-        listings.Placeholder = view.Busy ? "Searching…" : message;
+        listings.Placeholder = view.Busy ? "Поиск…" : message;
         // Keep unsearched ticks until a new result replaces the modifiers.
         if (!ReferenceEquals(shownFilters, view.Filters))
         {
@@ -812,16 +812,16 @@ internal sealed class GamePriceOverlay : Form
         status.ForeColor = WindowTheme.Dim;
         tradeUrl = view.TradeUrl;
         tradeSite.Enabled = tradeUrl is not null && !view.Busy;
-        search.Text = cooldownSeconds > 0 ? $"Wait {cooldownSeconds}s" : view.Busy && view.HasItem ? "Searching…" : view.Exchange ? "Refresh" : "Search";
-        search.AccessibleName = cooldownSeconds > 0 ? "Trade API cooldown" : "Search";
-        tradeSite.Text = view.Exchange ? "Exchange site ↗" : "Trade site ↗";
-        tradeSite.AccessibleName = view.Exchange ? "Exchange site" : "Trade site";
+        search.Text = cooldownSeconds > 0 ? $"Ещё {cooldownSeconds} с" : view.Busy && view.HasItem ? "Поиск…" : view.Exchange ? "Обновить" : "Поиск";
+        search.AccessibleName = cooldownSeconds > 0 ? "Лимит запросов" : "Поиск";
+        tradeSite.Text = view.Exchange ? "Биржа ↗" : "Торговля ↗";
+        tradeSite.AccessibleName = view.Exchange ? "Сайт биржи" : "Сайт торговли";
         UpdateSearch();
         modifiers.Enabled = !view.Busy && cooldownSeconds == 0;
         if (!busy && hasItem && view.Total == 0 && modifiers.HasProperties && !view.Exchange && view.TradeUrl is not null && cooldownSeconds == 0)
         {
-            listings.Placeholder = "No matching listings";
-            status.Text = "Lower a minimum or untick a filter, then click Search.";
+            listings.Placeholder = "Предложений не найдено";
+            status.Text = "Снизьте минимум или снимите флажок и нажмите «Поиск».";
         }
         properties.Enabled = !view.Busy && cooldownSeconds == 0 && modifiers.HasValidMinimums;
         preset.Enabled = !view.Busy && cooldownSeconds == 0;
@@ -850,7 +850,7 @@ internal sealed class GamePriceOverlay : Form
         }
         var sellerOption = DesktopPreferences.ListingStatuses.First(entry => entry.Id == selectedStatus);
         sellers.Text = $"{sellerOption.Short}  ▾";
-        sellers.AccessibleName = $"Sellers: {sellerOption.Label}";
+        sellers.AccessibleName = $"Продавцы: {sellerOption.Label}";
     }
 
     private void CopyWhisper(Listing listing)
@@ -859,12 +859,12 @@ internal sealed class GamePriceOverlay : Form
         try
         {
             Clipboard.SetText(listing.Whisper);
-            status.Text = $"Whisper to {listing.AccountName} copied. In game: Enter, Ctrl+V.";
+            status.Text = $"Сообщение для {listing.AccountName} скопировано. В игре нажмите Enter, Ctrl+V.";
             status.ForeColor = WindowTheme.UpText;
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            status.Text = "The clipboard is busy. Try again.";
+            status.Text = "Буфер обмена занят. Повторите попытку.";
         }
     }
 
@@ -919,7 +919,7 @@ internal sealed class GamePriceOverlay : Form
         try
         {
             await GameHotkey.SendReplyAsync(game, command);
-            if (!IsDisposed) SetTradeStatus($"Sent: {description}.", WindowTheme.UpText);
+            if (!IsDisposed) SetTradeStatus($"Отправлено: {description}.", WindowTheme.UpText);
         }
         catch (InvalidOperationException error)
         {
@@ -944,7 +944,7 @@ internal sealed class GamePriceOverlay : Form
         }
         reloadTrades = false;
         loadingTrades = true;
-        SetTradeStatus("Reading recent trade whispers…", WindowTheme.Dim);
+        SetTradeStatus("Читаю сообщения о сделках…", WindowTheme.Dim);
         var settings = preferences();
         string requested = preferences().GameId;
         string? leagueId = selectedLeague;
@@ -958,7 +958,7 @@ internal sealed class GamePriceOverlay : Form
             trades.Trades = result;
             int requestCount = trades.Trades.Count;
             tradeTab.Badge = requestCount > 0 ? (requestCount > 9 ? "9+" : requestCount.ToString()) : null;
-            SetTradeStatus(requestCount == 0 ? "No open trade requests." : "Close game chat first. Each button sends one command.",
+            SetTradeStatus(requestCount == 0 ? "Открытых запросов нет." : "Закройте чат игры. Каждое нажатие отправляет одну команду.",
                 WindowTheme.Dim);
         }
         catch (Exception error)
@@ -1002,7 +1002,7 @@ internal sealed class TradeLauncher : Form
 
     public TradeLauncher()
     {
-        Text = "ExileWorth Trades Launcher";
+        Text = "ExileWorth — сделки";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
@@ -1011,7 +1011,7 @@ internal sealed class TradeLauncher : Form
         button = new FlatButton(ButtonKind.Launcher)
         {
             Dock = DockStyle.Fill, AutoSize = false, TabStop = false,
-            AccessibleName = "Open Trades", IconOnRight = true,
+            AccessibleName = "Открыть сделки", IconOnRight = true,
         };
         try { saved = System.Text.Json.JsonSerializer.Deserialize<Point>(File.ReadAllText(PositionFile)); }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { }
@@ -1082,11 +1082,11 @@ internal sealed class TradeLauncher : Form
 
     private void SetExpanded(bool expanded)
     {
-        int size = this.Px(30), width = expanded ? this.Px(88) : size;
+        int size = this.Px(30), width = expanded ? this.Px(94) : size;
         button.IconOnRight = origin.X - (width - size) >= area.Left;
         int x = button.IconOnRight ? origin.X - (width - size) : origin.X;
         Bounds = new Rectangle(x, origin.Y, width, size);
-        button.Text = expanded ? "Trades" : "";
+        button.Text = expanded ? "Сделки" : "";
     }
 
     public void SavePosition(Point point)

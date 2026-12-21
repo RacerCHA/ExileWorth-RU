@@ -48,12 +48,12 @@ interface NavItem {
 }
 
 const NAV_ITEMS: readonly NavItem[] = [
-  { route: 'home', label: 'Home', glyph: '⌂', key: '⌘0' },
-  { route: 'price-check', label: 'Price Check', glyph: '◈', key: '⌘1' },
-  { route: 'trade', label: 'Trades', glyph: '⇄', key: '⌘2' },
-  { route: 'currency', label: 'Currency', glyph: '◆', key: '⌘3' },
-  { route: 'news', label: 'What’s New', glyph: '✧', key: '' },
-  { route: 'settings', label: 'Settings', glyph: '⚙', key: '⌘4' },
+  { route: 'home', label: 'Главная', glyph: '⌂', key: '⌘0' },
+  { route: 'price-check', label: 'Оценка', glyph: '◈', key: '⌘1' },
+  { route: 'trade', label: 'Сделки', glyph: '⇄', key: '⌘2' },
+  { route: 'currency', label: 'Валюта', glyph: '◆', key: '⌘3' },
+  { route: 'news', label: 'Новое', glyph: '✧', key: '' },
+  { route: 'settings', label: 'Настройки', glyph: '⚙', key: '⌘4' },
 ];
 
 function Shell({ initialRoute }: { initialRoute: AppRoute }) {
@@ -101,9 +101,9 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
         <View style={styles.brandRow}>
           <Mark size={28} on={surfaces.rail} />
           <View>
-            <Text style={styles.brand}>ExileWorth</Text>
+            <Text style={styles.brand}>ExileWorth RU</Text>
             <Text style={styles.brandSub}>
-              {updates.status?.updateAvailable ? 'UPDATE READY' : 'PRICE CHECK'}
+              {updates.status?.updateAvailable ? 'ОБНОВЛЕНИЕ' : 'ПРОВЕРКА ЦЕН'}
             </Text>
           </View>
         </View>
@@ -124,7 +124,7 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
                   {item.label}
                 </Text>
                 {item.route === 'news' && news.unread ? (
-                  <Text style={styles.newBadge}>NEW</Text>
+                  <Text style={styles.newBadge}>●</Text>
                 ) : null}
                 {item.key !== '' ? (
                   <Text style={[styles.navKey, active && styles.navKeyActive]}>
@@ -142,12 +142,12 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
             style={styles.updateCard}
             onPress={updates.install}
             accessibilityRole="button"
-            accessibilityLabel={`Update to ExileWorth ${updates.status.latestVersion}`}
+            accessibilityLabel={`Обновить ExileWorth до ${updates.status.latestVersion}`}
             testID="sidebar-update"
           >
-            <Text style={styles.updateTitle}>↓ Update available</Text>
+            <Text style={styles.updateTitle}>↓ Есть обновление</Text>
             <Text style={styles.updateMeta}>
-              {`${updates.status.currentVersion} → ${updates.status.latestVersion} · click to install`}
+              {`${updates.status.currentVersion} → ${updates.status.latestVersion} · установить`}
             </Text>
           </Pressable>
         ) : null}
@@ -174,10 +174,12 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
         loginItem.status !== 'enabled' ? (
           <View style={styles.startupBanner}>
             <View style={styles.startupText}>
-              <Text style={styles.startupTitle}>Open ExileWorth when you log in?</Text>
+              <Text style={styles.startupTitle}>
+                Запускать ExileWorth при входе в систему?
+              </Text>
               <Text style={styles.startupHint}>
-                Launching PoE 1 or PoE 2 reopens the main window while ExileWorth is
-                running in the menu bar. Change this any time in Settings.
+                Если ExileWorth работает в строке меню, при запуске PoE или PoE 2 снова
+                откроется главное окно. Изменить это можно в настройках.
               </Text>
             </View>
             <Pressable
@@ -187,13 +189,13 @@ function Shell({ initialRoute }: { initialRoute: AppRoute }) {
                 update({ startupPromptAnswered: true });
               }}
             >
-              <Text style={styles.startupPrimaryText}>Turn on</Text>
+              <Text style={styles.startupPrimaryText}>Включить</Text>
             </Pressable>
             <Pressable
               style={styles.startupSecondary}
               onPress={() => update({ startupPromptAnswered: true })}
             >
-              <Text style={styles.startupSecondaryText}>Not now</Text>
+              <Text style={styles.startupSecondaryText}>Позже</Text>
             </Pressable>
           </View>
         ) : null}

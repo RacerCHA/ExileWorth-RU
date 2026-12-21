@@ -85,8 +85,7 @@ export function HistoryPlot({
   if (!valid.length)
     return (
       <Text style={styles.note}>
-        No completed trades for this pair in the sampled hours. Try another pair or
-        period.
+        За выбранные часы сделок по этой паре не было. Выберите другую пару или период.
       </Text>
     );
   return (
@@ -99,7 +98,7 @@ export function HistoryPlot({
         <Svg
           width={width}
           height={height}
-          accessibilityLabel={`Currency history, ${valid.length} recorded hourly rates. Missing hours are gaps.`}
+          accessibilityLabel={`История курса. Часовых значений — ${valid.length}. Разрывы показывают пропуски данных.`}
         >
           {[0, 0.5, 1].map((fraction) => {
             const value = min + (max - min) * fraction,
@@ -180,7 +179,7 @@ export function HistoryPlot({
                 top,
                 height: plotHeight,
               }}
-              accessibilityLabel={`${stamp(point.at)}: ${point.rate === null ? 'no trades' : amount(point.rate) + ' ' + unit}`}
+              accessibilityLabel={`${stamp(point.at)}: ${point.rate === null ? 'нет сделок' : amount(point.rate) + ' ' + unit}`}
               onHoverIn={() => setSelected(index)}
               onFocus={() => setSelected(index)}
               onPress={() => setSelected(index)}
@@ -190,7 +189,7 @@ export function HistoryPlot({
       </View>
       <Text style={styles.inspection} accessibilityLiveRegion="polite">
         {active
-          ? `${stamp(active.at)} · ${active.rate === null ? 'No trades recorded' : amount(active.rate) + ' ' + unit}${active.giveVolume !== null && active.wantVolume !== null ? ` · ${amount(active.giveVolume)} source / ${amount(active.wantVolume)} quote units traded` : active.giveVolume !== null ? ` · ${amount(active.giveVolume)} traded` : ''}`
+          ? `${stamp(active.at)} · ${active.rate === null ? 'Нет сделок' : amount(active.rate) + ' ' + unit}${active.giveVolume !== null && active.wantVolume !== null ? ` · обменяно ${amount(active.giveVolume)} на ${amount(active.wantVolume)}` : active.giveVolume !== null ? ` · объём ${amount(active.giveVolume)}` : ''}`
           : ''}
       </Text>
     </View>
@@ -261,7 +260,7 @@ export function CurrencyHistoryPanel({
               {index ? <Text style={styles.note}>→</Text> : null}
               <Pressable
                 style={styles.button}
-                accessibilityLabel={`${side === 'give' ? 'From' : 'To'} currency`}
+                accessibilityLabel={`Валюта — ${side === 'give' ? 'отдаю' : 'получаю'}`}
                 accessibilityState={{ expanded: picker === side }}
                 onPress={() => {
                   setPicker(picker === side ? null : side);
@@ -279,7 +278,7 @@ export function CurrencyHistoryPanel({
           {(['24h', '7d', '30d'] as const).map((range) => (
             <Pressable
               key={range}
-              accessibilityLabel={`${range} history`}
+              accessibilityLabel={`История за ${range}`}
               accessibilityState={{ selected: period === range }}
               style={[styles.button, period === range && { borderColor: theme.accent }]}
               onPress={() => {
@@ -297,10 +296,10 @@ export function CurrencyHistoryPanel({
           <TextInput
             value={search}
             onChangeText={setSearch}
-            placeholder="Search currencies…"
+            placeholder="Поиск валюты…"
             placeholderTextColor={palette.dim}
             style={styles.search}
-            accessibilityLabel="Search supported currencies"
+            accessibilityLabel="Поиск среди доступных валют"
             autoFocus
           />
           <ScrollView style={{ maxHeight: 180 }}>
@@ -318,7 +317,7 @@ export function CurrencyHistoryPanel({
               </Pressable>
             ))}
             {!available.length ? (
-              <Text style={styles.note}>No currencies match.</Text>
+              <Text style={styles.note}>Валюта не найдена.</Text>
             ) : null}
           </ScrollView>
         </View>
@@ -338,33 +337,33 @@ export function CurrencyHistoryPanel({
             ]}
           >
             {change === 0 ? '' : change > 0 ? '↑ ' : '↓ '}
-            {Math.abs(change).toFixed(1)}% between available samples
+            {Math.abs(change).toFixed(1)}% между доступными значениями
           </Text>
         ) : null}
       </View>
       {loading ? (
         <View style={styles.loading}>
           <ActivityIndicator size="small" color={theme.accentText} />
-          <Text style={styles.note}>Loading completed-hour exchange history…</Text>
+          <Text style={styles.note}>Загрузка истории обмена за полные часы…</Text>
         </View>
       ) : history ? (
         <HistoryPlot points={history.points} unit={unit} />
       ) : (
-        <Text style={styles.note}>Select a league to view history.</Text>
+        <Text style={styles.note}>Для просмотра истории выберите лигу.</Text>
       )}
       {history?.failedHours ? (
         <Pressable
           onPress={() => setRetry((value) => value + 1)}
-          accessibilityLabel="Retry unavailable history"
+          accessibilityLabel="Повторить загрузку истории"
         >
           <Text style={styles.note}>
-            Some history could not be loaded. Click to retry.
+            Часть истории недоступна. Нажмите, чтобы повторить.
           </Text>
         </Pressable>
       ) : null}
       <Text style={styles.note}>
-        GGG completed trades · volume-weighted hourly average
-        {period !== '24h' ? ' · sampled daily' : ''} · gaps mean no recorded data
+        Сделки GGG · средневзвешенный курс за час
+        {period !== '24h' ? ' · по дням' : ''} · разрывы означают отсутствие данных
       </Text>
     </View>
   );

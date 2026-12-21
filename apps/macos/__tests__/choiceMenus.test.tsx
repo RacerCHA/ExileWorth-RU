@@ -31,11 +31,11 @@ describe('sellers menu', () => {
     act(() => {
       tree = renderer.create(<SellersMenu status="available" onChange={change} />);
     });
-    expect(text(tree)).toBe('Both ▾');
+    expect(text(tree)).toBe('Все ▾');
     act(() => pressables(tree, 'button')[0]!.props.onPress());
     expect(
       pressables(tree, 'menuitem').map((node) => node.props.accessibilityLabel),
-    ).toEqual(['Instant Buyout', 'In Person', 'Instant Buyout and In Person']);
+    ).toEqual(['Мгновенный выкуп', 'Личный обмен', 'Выкуп и личный обмен']);
     act(() => pressables(tree, 'menuitem')[0]!.props.onPress());
     expect(change).toHaveBeenCalledWith('securable');
     expect(pressables(tree, 'menuitem')).toHaveLength(0);
@@ -85,6 +85,6 @@ describe('Price Check league dropdown', () => {
       );
     });
     act(() => pressables(tree, 'button')[0]!.props.onPress());
-    expect(text(tree)).toContain('only the permanent ones');
+    expect(text(tree)).toContain('показаны постоянные лиги');
   });
 });

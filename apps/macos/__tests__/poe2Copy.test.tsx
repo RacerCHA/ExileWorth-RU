@@ -170,6 +170,27 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     }
   });
 
+  it('displays the Russian copy while searching for the canonical base', async () => {
+    act(() => {
+      tree = renderer.create(<Overlay game="poe2" status="securable" />);
+    });
+    await flush();
+    const text =
+      'Класс предмета: Ремни\r\nРедкость: Обычный\r\nТяжёлый ремень\r\n--------\r\nУровень предмета: 82';
+    act(() =>
+      mockCopy.handler!({ text, persistent: false, game: 'poe2', switched: false }),
+    );
+    await flush();
+    expect(screenText(tree)).toContain('Тяжёлый ремень');
+    expect(screenText(tree)).toContain('Ур. предм. 82');
+    expect(mockCalls.find((c) => c.method === 'search')?.query).toMatchObject({
+      query: {
+        type: 'Heavy Belt',
+        filters: { type_filters: { filters: { rarity: { option: 'normal' } } } },
+      },
+    });
+  });
+
   it.each([
     ['Normal', 'Heavy Belt'],
     ['Magic', 'Heavy Belt of the Titan'],
@@ -226,7 +247,7 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     const toggle = () =>
       act(() => {
         tree.root
-          .findByProps({ accessibilityLabel: 'Edit item filters' })
+          .findByProps({ accessibilityLabel: 'Настроить фильтры предмета' })
           .props.onPress();
       });
     act(() => {
@@ -255,7 +276,7 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     await flush();
     // Still PoE 1 here: nothing may reach the PoE 1 trade site.
     expect(mockCalls).toEqual([]);
-    expect(screenText(tree)).toContain('Copied from Path of Exile 2');
+    expect(screenText(tree)).toContain('Предмет из Path of Exile 2');
 
     act(() => tree.update(<Overlay game="poe2" status="securable" />));
     await flush();
@@ -277,7 +298,7 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     expect(
       mockCalls.some((call) => call.method === 'search' && call.game === 'poe2'),
     ).toBe(true);
-    expect(screenText(tree)).not.toContain('Copied from');
+    expect(screenText(tree)).not.toContain('Предмет из');
     expect(screenText(tree)).toContain('Vortex Loop');
     act(() =>
       mockCopy.handler!({
@@ -290,7 +311,7 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     );
     await flush();
     expect(screenText(tree)).not.toContain('Vortex Loop');
-    expect(screenText(tree)).toContain('Runeshape combinations');
+    expect(screenText(tree)).toContain('Комбинации рун');
     act(() =>
       mockCopy.handler!({
         text: '',
@@ -307,7 +328,7 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
     await flush();
     expect(screenText(tree)).toContain('L17 · Skyfall');
     expect(screenText(tree)).toContain('Healing Runes');
-    expect(screenText(tree).match(/★ BEST/g)).toHaveLength(2);
+    expect(screenText(tree).match(/★ ЛУЧШЕЕ/g)).toHaveLength(2);
     expect(
       mockCalls.filter((c) => c.method === 'search').map((c) => c.query),
     ).toContainEqual(
@@ -328,10 +349,10 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
       }),
     );
     await flush();
-    expect(screenText(tree)).not.toContain('Runeshape combinations');
-    expect(screenText(tree)).toContain('No item was copied');
-    expect(screenText(tree)).toContain('Item Copy');
-    expect(screenText(tree)).not.toContain('Runeshape');
+    expect(screenText(tree)).not.toContain('Комбинации рун');
+    expect(screenText(tree)).toContain('Предмет не скопирован');
+    expect(screenText(tree)).toContain('Копирование предметов');
+    expect(screenText(tree)).not.toContain('комбинации рун');
     act(() =>
       mockCopy.handler!({
         text: '',
@@ -342,12 +363,12 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
       }),
     );
     await flush();
-    expect(screenText(tree)).toContain('tooltip');
-    expect(screenText(tree)).toContain('Only Runeshape scans');
+    expect(screenText(tree)).toContain('всплывающей подсказки');
+    expect(screenText(tree)).toContain('Запись экрана нужна только для распознавания');
     act(() =>
       tree.root
         .findByProps({
-          accessibilityLabel: 'Open Screen & System Audio Recording settings',
+          accessibilityLabel: 'Открыть настройки записи экрана и системного звука',
         })
         .props.onPress(),
     );
@@ -356,8 +377,8 @@ describe('a PoE 2 item copied while PoE 1 is chosen', () => {
       mockCopy.handler!({ text: ring, persistent: false, game: 'poe2', switched: false }),
     );
     await flush();
-    expect(screenText(tree)).not.toContain('Screen Recording settings');
-    expect(screenText(tree)).not.toContain('No item was copied');
+    expect(screenText(tree)).not.toContain('Настройки записи экрана');
+    expect(screenText(tree)).not.toContain('Предмет не скопирован');
     expect(screenText(tree)).toContain('Vortex Loop');
   });
 });
@@ -504,7 +525,7 @@ describe('Mac overlay trade cooldowns', () => {
       await act(async () => {
         mockCopy.handler!({ text, persistent: false, game, switched: false });
       });
-      expect(screenText(tree)).toContain('Refreshing in 3s');
+      expect(screenText(tree)).toContain('Повтор через 3 с');
       expect(client.backgroundDelayMs()).toBeGreaterThanOrEqual(3000);
       await act(async () => {
         jest.advanceTimersByTime(2999);
@@ -523,7 +544,7 @@ describe('Mac overlay trade cooldowns', () => {
       expect(query.stats[0].filters[0].id).toBe('explicit.stat_2974417149');
       for (const field of ['type', 'term', 'name'])
         expect(query).not.toHaveProperty(field);
-      expect(screenText(tree)).not.toContain('Refreshing');
+      expect(screenText(tree)).not.toContain('Повтор через');
     },
   );
 
@@ -595,7 +616,7 @@ describe('Mac overlay trade cooldowns', () => {
       await act(async () => {
         mockCopy.handler!({ text, persistent: false, game, switched: false });
       });
-      expect(screenText(tree)).toContain('Refreshing in 300s');
+      expect(screenText(tree)).toContain('Повтор через 300 с');
       await act(async () => {
         jest.advanceTimersByTime(299999);
       });
@@ -603,11 +624,11 @@ describe('Mac overlay trade cooldowns', () => {
       await act(async () => {
         jest.advanceTimersByTime(1);
       });
-      expect(screenText(tree)).toContain('Exchange site');
+      expect(screenText(tree)).toContain('Обмен ↗');
       if (two) {
-        expect(screenText(tree)).toContain('No exchange offers in Exalted');
-        expect(screenText(tree)).not.toContain('0 exalted each');
-      } else expect(screenText(tree)).toContain('3 in stack ≈ 15 chaos');
+        expect(screenText(tree)).toContain('Нет предложений за сферы возвышения');
+        expect(screenText(tree)).not.toContain('0 ex за шт.');
+      } else expect(screenText(tree)).toContain('3 шт. ≈ 15 c');
       await act(async () => {
         mockCopy.handler!({ text, persistent: false, game, switched: false });
       });

@@ -92,7 +92,8 @@ function addAttributeTotal(
     key: 'combined:attributes',
     kind: 'stat',
     statId: stat.id,
-    label: 'Total Attributes: ' + total,
+    label:
+      (item.language === 'ru' ? 'Сумма характеристик: ' : 'Total Attributes: ') + total,
     value: total,
     min: total,
     max: null,
@@ -100,12 +101,20 @@ function addAttributeTotal(
     weight: 50,
     combinedKeys: keys,
     tooltip:
-      Strength +
-      ' Strength + ' +
-      Dexterity +
-      ' Dexterity + ' +
-      Intelligence +
-      ' Intelligence. Match any mix instead of individual attribute minimums.',
+      item.language === 'ru'
+        ? 'Сила ' +
+          Strength +
+          ' + ловкость ' +
+          Dexterity +
+          ' + интеллект ' +
+          Intelligence +
+          '. Подойдёт любая комбинация с такой суммой.'
+        : Strength +
+          ' Strength + ' +
+          Dexterity +
+          ' Dexterity + ' +
+          Intelligence +
+          ' Intelligence. Match any mix instead of individual attribute minimums.',
   });
 }
 
@@ -152,14 +161,28 @@ export function buildPriceFilters(
     key: 'combined:elemental-resistance',
     kind: 'stat',
     statId: stat.id,
-    label: 'Total Elemental Resistance: ' + elemental + '%',
+    label:
+      (item.language === 'ru'
+        ? 'Сумма сопротивлений стихиям: '
+        : 'Total Elemental Resistance: ') +
+      elemental +
+      '%',
     value: elemental,
     min: elemental,
     max: null,
     selected: false,
     weight: 50,
     combinedKeys: elementalKeys,
-    tooltip: breakdown,
+    tooltip:
+      item.language === 'ru'
+        ? 'Огонь ' +
+          totals.Fire +
+          '% + холод ' +
+          totals.Cold +
+          '% + молния ' +
+          totals.Lightning +
+          '%'
+        : breakdown,
   });
   return filters;
 }

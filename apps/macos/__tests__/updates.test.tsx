@@ -35,9 +35,9 @@ describe('Mac update status', () => {
   it('describes the last check in plain words', () => {
     const now = Date.UTC(2026, 11, 11, 12);
     expect(describeLastCheck(null, now)).toBeNull();
-    expect(describeLastCheck(now - 10_000, now)).toBe('Last checked just now');
-    expect(describeLastCheck(now - 5 * 60_000, now)).toBe('Last checked 5 min ago');
-    expect(describeLastCheck(now - 3 * 3_600_000, now)).toBe('Last checked 3 h ago');
+    expect(describeLastCheck(now - 10_000, now)).toBe('Только что проверено');
+    expect(describeLastCheck(now - 5 * 60_000, now)).toBe('Проверено 5 мин назад');
+    expect(describeLastCheck(now - 3 * 3_600_000, now)).toBe('Проверено 3 ч назад');
   });
 });
 
@@ -58,8 +58,8 @@ describe('Mac update banner', () => {
     act(() => {
       tree = renderer.create(<UpdateBanner status={available} onUpdate={onUpdate} />);
     });
-    expect(text()).toContain('ExileWorth 0.1.17 is available');
-    expect(text()).toContain('You have 0.1.16');
+    expect(text()).toContain('Доступна версия ExileWorth 0.1.17');
+    expect(text()).toContain('У вас версия 0.1.16');
     const button = (testID: string) =>
       tree.root.find((node) => node.props.testID === testID && node.props.onPress);
     act(() => button('update-now').props.onPress());

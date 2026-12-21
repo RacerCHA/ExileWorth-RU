@@ -23,7 +23,7 @@ export interface WatchItem {
 
 export function tradeLink(raw: string, game: Game, league: string) {
   const match =
-    /^https:\/\/(?:www\.)?(pathofexile2\.com\/trade\/search\/poe2|pathofexile\.com\/trade2\/search\/poe2|pathofexile\.com\/trade\/search)\/([^/?#]+)\/([a-zA-Z0-9_-]{1,16384})={0,2}(?:\/live)?\/?(?:[?#].*)?$/.exec(
+    /^https:\/\/(?:(?:www|ru)\.)?(pathofexile2\.com\/trade\/search\/poe2|pathofexile\.com\/trade2\/search\/poe2|pathofexile\.com\/trade\/search)\/([^/?#]+)\/([a-zA-Z0-9_-]{1,16384})={0,2}(?:\/live)?\/?(?:[?#].*)?$/.exec(
       raw.trim(),
     );
   if (!match || (match[1]! === 'pathofexile.com/trade/search') !== (game === 'poe1'))

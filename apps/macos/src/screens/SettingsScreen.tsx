@@ -14,7 +14,6 @@ import {
   GAMES,
   gameLabel,
   LISTING_STATUSES,
-  listingStatusLabel,
   leagueChange,
   listingStatusChange,
   resolveLeagueId,
@@ -22,6 +21,7 @@ import {
 } from '@vaaluation/shared-types';
 import type { CopyModifiers, HotkeyAction } from '@vaaluation/shared-types';
 import { colors, radii, spacing, typography } from '@vaaluation/ui';
+import { listingStatusLabel } from '../components/SellersMenu';
 import { Section } from '../components/Section';
 import { useSettings } from '../state/SettingsContext';
 import { usePermissions } from '../hooks/usePermissions';
@@ -51,23 +51,24 @@ const WEBSITE_DOWNLOAD = 'https://wild-butterfly.github.io/ExileWorth/';
  */
 const HOTKEY_LABELS: Record<HotkeyAction, { title: string; detail: string }> = {
   priceCheck: {
-    title: 'Price check',
-    detail: 'Hover an item and press. The panel closes when you click elsewhere.',
+    title: 'Проверить цену',
+    detail:
+      'Наведите курсор на предмет и нажмите сочетание. Щелчок вне окна закроет его.',
   },
   priceCheckPersistent: {
-    title: 'Price check, keep open',
-    detail: 'The same, but the panel stays until you close it with Escape or ✕.',
+    title: 'Проверить цену и закрепить',
+    detail: 'Окно останется на экране, пока вы не нажмёте Escape или ✕.',
   },
   toggleOverlay: {
-    title: 'Show or hide the panel',
-    detail: 'Brings the last result back while Path of Exile is in front.',
+    title: 'Показать или скрыть окно',
+    detail: 'Показывает последний результат поверх активного окна Path of Exile.',
   },
 };
 
 const HOTKEY_ACTIONS = Object.keys(HOTKEY_LABELS) as HotkeyAction[];
 
 const COPY_MODIFIER_OPTIONS: ReadonlyArray<{ value: CopyModifiers; label: string }> = [
-  { value: 'control-option', label: '⌃⌥C (default)' },
+  { value: 'control-option', label: '⌃⌥C (по умолчанию)' },
   { value: 'control', label: '⌃C' },
   { value: 'control-shift', label: '⌃⇧C' },
   { value: 'command', label: '⌘C' },
@@ -125,24 +126,24 @@ export function SettingsScreen() {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Section title="Permissions">
+      <Section title="Разрешения">
         <Pressable
           style={styles.row}
           accessibilityRole="button"
-          accessibilityLabel="Open Accessibility settings"
+          accessibilityLabel="Открыть настройки универсального доступа"
           onPress={() => openSystemSettings('accessibility')}
         >
           <View style={styles.labelBlock}>
-            <Text style={styles.label}>Accessibility ↗</Text>
+            <Text style={styles.label}>Универсальный доступ ↗</Text>
             <Text style={styles.hint}>
-              Opens Device Control and Data Access or Accessibility in Privacy &amp;
-              Security. This lets ExileWorth copy the item under your cursor.
+              Откроется раздел «Управление устройством и доступ к данным» или
+              «Универсальный доступ». Разрешите копирование предметов под курсором.
             </Text>
           </View>
           <Text
             style={status?.accessibility === 'granted' ? styles.granted : styles.label}
           >
-            {status?.accessibility === 'granted' ? 'Granted' : 'Open settings ↗'}
+            {status?.accessibility === 'granted' ? 'Разрешено' : 'Настроить ↗'}
           </Text>
         </Pressable>
         {status !== null && status.accessibility !== 'granted' ? (
@@ -151,35 +152,36 @@ export function SettingsScreen() {
         <Pressable
           style={styles.row}
           accessibilityRole="button"
-          accessibilityLabel="Open Screen & System Audio Recording settings"
+          accessibilityLabel="Открыть настройки записи экрана и системного звука"
           onPress={() => openSystemSettings('screenRecording')}
         >
           <View style={styles.labelBlock}>
-            <Text style={styles.label}>Screen &amp; System Audio Recording ↗</Text>
+            <Text style={styles.label}>Запись экрана и системного звука ↗</Text>
             <Text style={styles.hint}>
-              Only needed to read PoE 2 Runeshape rewards. A scan captures one image of
-              the game window without audio. Regular price checks work without this
-              permission.
+              Требуется только для распознавания наград за комбинации рун в английском
+              клиенте PoE 2. Сканирование делает один снимок окна без звука. Для обычной
+              проверки цены разрешение не нужно.
             </Text>
           </View>
           <Text
             style={status?.screenRecording === 'granted' ? styles.granted : styles.label}
           >
-            {status?.screenRecording === 'granted' ? 'Granted' : 'Open settings ↗'}
+            {status?.screenRecording === 'granted' ? 'Разрешено' : 'Настроить ↗'}
           </Text>
         </Pressable>
         <View style={styles.row}>
           <View style={styles.labelBlock}>
-            <Text style={styles.label}>Input Monitoring</Text>
+            <Text style={styles.label}>Мониторинг ввода</Text>
             <Text style={styles.hint}>
-              Not required — shortcuts use a public macOS API that needs no permission.
+              Для сочетаний клавиш используется системный интерфейс macOS, не требующий
+              разрешения.
             </Text>
           </View>
-          <Text style={styles.notRequired}>Not required</Text>
+          <Text style={styles.notRequired}>Не требуется</Text>
         </View>
       </Section>
 
-      <Section title="Keyboard Shortcuts">
+      <Section title="Сочетания клавиш">
         {HOTKEY_ACTIONS.map((action) => {
           const error = errors[action];
           return (
@@ -192,7 +194,7 @@ export function SettingsScreen() {
                 <View style={styles.hotkeyControls}>
                   <Text style={styles.combo}>
                     {recording === action
-                      ? 'Press keys…'
+                      ? 'Нажмите клавиши…'
                       : formatCombo(settings.hotkeys[action])}
                   </Text>
                   <Pressable
@@ -204,7 +206,7 @@ export function SettingsScreen() {
                         intent, and readers had to work out that it was how a
                         shortcut gets rebound at all. */}
                     <Text style={styles.smallButtonText}>
-                      {recording === action ? 'Listening…' : 'Change'}
+                      {recording === action ? 'Ожидание…' : 'Изменить'}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -212,7 +214,7 @@ export function SettingsScreen() {
                     onPress={() => disable(action)}
                     disabled={settings.hotkeys[action] === null}
                   >
-                    <Text style={styles.smallButtonText}>Disable</Text>
+                    <Text style={styles.smallButtonText}>Отключить</Text>
                   </Pressable>
                 </View>
               </View>
@@ -221,27 +223,26 @@ export function SettingsScreen() {
           );
         })}
         <Text style={styles.hint}>
-          Press Change, then hold the keys you want. Every shortcut needs at least one
-          modifier (⌃⌥⇧⌘), so a bare letter cannot swallow your typing. Escape leaves the
-          shortcut as it was.
+          Нажмите «Изменить», затем зажмите нужные клавиши. Добавьте хотя бы одну клавишу
+          ⌃, ⌥, ⇧ или ⌘. Escape отменяет изменение.
         </Text>
       </Section>
 
-      <Section title="Trade Replies">
+      <Section title="Ответы покупателям">
         <Text style={styles.hint}>
-          Sent only when you press the matching button, one message per press.
+          Каждый щелчок по соответствующей кнопке отправляет одно сообщение.
         </Text>
 
-        <Text style={styles.fieldLabel}>Thanks button</Text>
+        <Text style={styles.fieldLabel}>Кнопка «Спасибо»</Text>
         <TextInput
           style={styles.textField}
           value={settings.thanksMessage}
           onChangeText={(value) => update({ thanksMessage: value })}
-          placeholder="Thanks, have a nice day!"
+          placeholder="Спасибо, хорошего дня!"
           placeholderTextColor={colors.textDisabled}
         />
 
-        <Text style={styles.fieldLabel}>Quick replies</Text>
+        <Text style={styles.fieldLabel}>Быстрые ответы</Text>
         {settings.quickReplies.map((reply, index) => (
           <View key={index} style={styles.replyEditRow}>
             <TextInput
@@ -265,25 +266,25 @@ export function SettingsScreen() {
                 })
               }
             >
-              <Text style={styles.smallButtonText}>Remove</Text>
+              <Text style={styles.smallButtonText}>Удалить</Text>
             </Pressable>
           </View>
         ))}
         <Pressable
           style={styles.smallButton}
           onPress={() =>
-            update({ quickReplies: [...settings.quickReplies, 'New reply'] })
+            update({ quickReplies: [...settings.quickReplies, 'Новый ответ'] })
           }
         >
-          <Text style={styles.smallButtonText}>Add reply</Text>
+          <Text style={styles.smallButtonText}>Добавить ответ</Text>
         </Pressable>
       </Section>
 
-      <Section title="Item Copy">
+      <Section title="Копирование предметов">
         <Text style={styles.hint}>
-          Path of Exile copies the advanced item description on Ctrl + Highlight + C.
-          Highlight defaults to Alt (Option on macOS). Change this only if you rebound
-          Highlight in the game's options.
+          Path of Exile копирует расширенное описание по Ctrl + клавиша подсветки + C. По
+          умолчанию подсветка — Alt (Option на Mac). Меняйте сочетание, только если
+          переназначили подсветку в игре.
         </Text>
         <View style={styles.copyRow}>
           {COPY_MODIFIER_OPTIONS.map((option) => {
@@ -301,7 +302,7 @@ export function SettingsScreen() {
         </View>
       </Section>
 
-      <Section title="Game">
+      <Section title="Игра">
         <View style={styles.leagueList}>
           {GAMES.map((game) => (
             <Pressable
@@ -320,12 +321,13 @@ export function SettingsScreen() {
           ))}
         </View>
         <Text style={styles.hint}>
-          Every page follows this choice. Bringing a game to the front selects it
-          automatically. Each game remembers its league, sellers and watchlist.
+          Выбор действует во всех разделах. При переходе в игру она выбирается
+          автоматически. Для каждой игры сохраняются своя лига, фильтры продавцов и список
+          наблюдения.
         </Text>
       </Section>
 
-      <Section title={`Sellers · ${gameLabel(settings.game)}`}>
+      <Section title={`Продавцы · ${gameLabel(settings.game)}`}>
         <View style={styles.leagueList}>
           {LISTING_STATUSES.map((status) => (
             <Pressable
@@ -341,19 +343,19 @@ export function SettingsScreen() {
           ))}
         </View>
         <Text style={styles.hint}>
-          Which listings price checks count. In Person prices can be bait from sellers who
-          never answer; Instant Buyout listings can be bought at the price shown.
+          Выберите тип объявлений для проверки цены. При личном обмене продавец может не
+          ответить. При мгновенном выкупе предмет доступен по указанной цене.
         </Text>
       </Section>
 
-      <Section title={`League · ${gameLabel(settings.game)}`}>
+      <Section title={`Лига · ${gameLabel(settings.game)}`}>
         {leagues.loading && leagues.leagues.length === 0 ? (
-          <Text style={styles.hint}>Loading leagues…</Text>
+          <Text style={styles.hint}>Загрузка лиг…</Text>
         ) : leagues.error !== null ? (
           <View>
             <Text style={styles.error}>{leagues.error}</Text>
             <Pressable style={styles.smallButton} onPress={leagues.reload}>
-              <Text style={styles.smallButtonText}>Retry</Text>
+              <Text style={styles.smallButtonText}>Повторить</Text>
             </Pressable>
           </View>
         ) : (
@@ -379,28 +381,27 @@ export function SettingsScreen() {
         {leagues.leagues.length > 0 &&
         leagues.leagues.every((entry) => entry.fallback === true) ? (
           <Text style={styles.hint}>
-            The trade site is not listing leagues right now, so only the permanent ones
-            are shown. A new league appears here once it is listed.
+            Список лиг недоступен. Пока показаны постоянные лиги. Новая лига появится,
+            когда её добавят на сайт торговли.
           </Text>
         ) : null}
         <Text style={styles.hint}>
-          Leagues load from the trade site, so a new league appears here as soon as GGG
-          opens it, with no update needed. Until you pick one, the newest trade league is
-          used.
+          Новые лиги появляются на сайте торговли и в приложении одновременно. По
+          умолчанию выбирается последняя торговая лига.
         </Text>
         <Text style={styles.hint}>
-          Private leagues are not listed: the trade search only exposes public leagues
-          without an account sign-in, which ExileWorth deliberately does not require.
+          Без входа в аккаунт сайт показывает только публичные лиги. Частные лиги здесь
+          недоступны.
         </Text>
       </Section>
 
-      <Section title="Startup">
+      <Section title="Запуск">
         <View style={styles.row}>
           <View style={styles.labelBlock}>
-            <Text style={styles.label}>Open at login</Text>
+            <Text style={styles.label}>Открывать при входе в систему</Text>
             <Text style={styles.hint}>
-              Starts ExileWorth at login. Launching PoE 1 or PoE 2 reopens the main window
-              if you closed or minimized it.
+              При запуске PoE или PoE 2 главное окно ExileWorth откроется снова, даже если
+              его закрыли или свернули.
             </Text>
           </View>
           <Switch
@@ -417,10 +418,11 @@ export function SettingsScreen() {
         {loginItem.status === 'requiresApproval' ? (
           <View style={styles.row}>
             <Text style={[styles.hint, styles.labelBlock]}>
-              macOS needs your approval in System Settings → General → Login Items.
+              Подтвердите запуск в macOS, открыв «Системные настройки → Основные → Объекты
+              входа».
             </Text>
             <Pressable style={styles.smallButton} onPress={loginItem.openSystemSettings}>
-              <Text style={styles.smallButtonText}>Open System Settings</Text>
+              <Text style={styles.smallButtonText}>Системные настройки</Text>
             </Pressable>
           </View>
         ) : null}
@@ -429,56 +431,56 @@ export function SettingsScreen() {
         ) : null}
         <View style={styles.row}>
           <View style={styles.labelBlock}>
-            <Text style={styles.label}>Start with the game (Steam)</Text>
+            <Text style={styles.label}>Запуск вместе с игрой (Steam)</Text>
             <Text style={styles.hint}>
               {steamFeedback ||
-                'Copy this option for PoE 1 or PoE 2. Paste it into Steam → Properties → Launch Options for each game. Copy again if you move ExileWorth.'}
+                'Скопируйте параметр, затем вставьте его в Steam → Свойства → Параметры запуска для каждой игры. После перемещения ExileWorth повторите копирование.'}
             </Text>
           </View>
           <Pressable
             style={styles.smallButton}
-            accessibilityLabel="Copy Steam launch option"
+            accessibilityLabel="Скопировать параметр запуска Steam"
             onPress={async () => {
               try {
                 await copySteamLaunchOption();
                 setSteamFeedback(
-                  'Copied. Paste into Steam → Properties → Launch Options for each game. Replace the old ExileWorth command. Copy again if you move the app.',
+                  'Скопировано. Вставьте в Steam → Свойства → Параметры запуска для каждой игры вместо прежней команды ExileWorth. После перемещения приложения повторите копирование.',
                 );
               } catch (error) {
                 setSteamFeedback(
                   error instanceof Error
                     ? error.message
-                    : 'Could not copy the Steam launch option.',
+                    : 'Не удалось скопировать параметр запуска Steam.',
                 );
               }
             }}
           >
-            <Text style={styles.smallButtonText}>Copy launch option</Text>
+            <Text style={styles.smallButtonText}>Скопировать</Text>
           </Pressable>
         </View>
       </Section>
 
-      <Section title="Updates">
+      <Section title="Обновления">
         <View style={styles.row}>
           <View style={styles.labelBlock}>
             <Text style={styles.label}>
               {updates.status?.updateAvailable
-                ? `ExileWorth ${updates.status.latestVersion} is available`
-                : `ExileWorth ${updates.status?.currentVersion ?? ''}`}
+                ? `Доступна версия ExileWorth ${updates.status.latestVersion}`
+                : `ExileWorth RU ${updates.status?.currentVersion ?? ''}`}
             </Text>
             <Text style={styles.hint}>
               {updates.status === null
-                ? 'Loading…'
+                ? 'Загрузка…'
                 : !updates.status.configured
-                  ? 'This build was not made for distribution, so it does not update itself.'
+                  ? 'В русской сборке отключены обновления из исходного проекта.'
                   : updates.status.checking
-                    ? 'Checking for updates…'
+                    ? 'Проверка обновлений…'
                     : [
                         updates.status.updateAvailable
-                          ? `You have ${updates.status.currentVersion}.`
+                          ? `Установлена версия ${updates.status.currentVersion}.`
                           : updates.status.problem
-                            ? `${updates.status.problem} You may not have the latest version.`
-                            : 'You have the latest version.',
+                            ? `${updates.status.problem} Возможно, доступна новая версия.`
+                            : 'Установлена последняя версия.',
                         updates.status.problem
                           ? null
                           : describeLastCheck(updates.status.lastChecked)?.concat('.'),
@@ -494,7 +496,7 @@ export function SettingsScreen() {
               accessibilityRole="button"
             >
               <Text style={styles.smallButtonText}>
-                {updates.status.updateAvailable ? 'Update now' : 'Check now'}
+                {updates.status.updateAvailable ? 'Обновить' : 'Проверить'}
               </Text>
             </Pressable>
           ) : null}
@@ -507,20 +509,18 @@ export function SettingsScreen() {
             accessibilityRole="link"
             testID="update-website"
           >
-            <Text style={styles.link}>
-              Download the latest version from the website ↗
-            </Text>
+            <Text style={styles.link}>Скачать последнюю версию с сайта ↗</Text>
           </Pressable>
         ) : null}
         {/* Builds that cannot update (no signing key) show no controls that do nothing. */}
         {updates.status?.configured ? (
           <View style={styles.row}>
             <View style={styles.labelBlock}>
-              <Text style={styles.label}>Check for updates automatically</Text>
+              <Text style={styles.label}>Автоматически проверять обновления</Text>
               <Text style={styles.hint}>
-                Looks for a new version when ExileWorth opens and every 15 minutes, and
-                shows it here and in the menu bar without interrupting the game. Updates
-                are signed and notarized, install in place, and keep your settings.
+                Проверка выполняется при запуске ExileWorth и каждые 15 минут. Уведомления
+                выводятся в приложении и в строке меню. При установке настройки
+                сохраняются.
               </Text>
             </View>
             <Switch
@@ -531,29 +531,13 @@ export function SettingsScreen() {
         ) : null}
       </Section>
 
-      <Section title="Privacy">
+      <Section title="Журнал">
         <View style={styles.row}>
           <View style={styles.labelBlock}>
-            <Text style={styles.label}>Count me as an ExileWorth user</Text>
+            <Text style={styles.label}>Отладочный журнал</Text>
             <Text style={styles.hint}>
-              While ExileWorth is open, it sends an anonymous count every ten minutes: a
-              random id, Mac, which game and the app version. Nothing else, no IP address
-              is kept, and it helps show how many people use the app.
-            </Text>
-          </View>
-          <Switch
-            value={settings.shareUsageCount}
-            onValueChange={(value) => update({ shareUsageCount: value })}
-          />
-        </View>
-      </Section>
-
-      <Section title="Logging">
-        <View style={styles.row}>
-          <View style={styles.labelBlock}>
-            <Text style={styles.label}>Debug logging</Text>
-            <Text style={styles.hint}>
-              Includes game items copied by the price-check shortcut in local logs.
+              Сохранять в локальном журнале описания предметов, скопированные при проверке
+              цены.
             </Text>
           </View>
           <Switch

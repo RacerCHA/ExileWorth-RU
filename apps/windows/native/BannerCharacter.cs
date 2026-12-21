@@ -1,3 +1,4 @@
+using System.IO;
 using System.Text.RegularExpressions;
 
 namespace ExileWorth.Windows;
@@ -6,8 +7,51 @@ namespace ExileWorth.Windows;
 internal sealed record BannerCharacter(string Name, string Role, string Base, int Level)
 {
     private static readonly Regex Event = new(
-        @"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d [^\[]*\[INFO Client \d+\] : ([\p{L}\p{M}\p{N}_'’\-]{1,64}) \(([A-Za-z \-]{1,48})\) is now level ([1-9]\d?|100)\.?\s*$",
+        @"^\d{4}/\d\d/\d\d \d\d:\d\d:\d\d [^\[]*\[INFO Client \d+\] : ([\p{L}\p{M}\p{N}_'’\-]{1,64}) \(([\p{L} \-]{1,48})\) (?:is now level (?<level>[1-9]\d?|100)|достигает (?<level>[1-9]\d?|100) уровня)\.?\s*$",
         RegexOptions.CultureInvariant);
+    public static readonly IReadOnlyDictionary<string, string> Poe2Labels = new Dictionary<string, string>
+    {
+        ["Witch"] = "Ведьма",
+        ["Infernalist"] = "Инферналист",
+        ["Blood Mage"] = "Маг крови",
+        ["Lich"] = "Лич",
+        ["Abyssal Lich"] = "Лич Бездны",
+        ["Ranger"] = "Охотница",
+        ["Deadeye"] = "Снайпер",
+        ["Pathfinder"] = "Следопыт",
+        ["Duelist"] = "Дуэлянт",
+        ["Master-at-Arms"] = "Мастер оружия",
+        ["Knight"] = "Рыцарь",
+        ["Shadow"] = "Тень",
+        ["Assassin"] = "Убийца",
+        ["Infiltrator"] = "Лазутчик",
+        ["Warrior"] = "Воин",
+        ["Titan"] = "Титан",
+        ["Warbringer"] = "Вестник войны",
+        ["Smith of Kitava"] = "Кузнец Китавы",
+        ["Sorceress"] = "Чародейка",
+        ["Stormweaver"] = "Ткач бурь",
+        ["Chronomancer"] = "Хрономант",
+        ["Disciple of Varashta"] = "Ученица Варашты",
+        ["Huntress"] = "Копейщица",
+        ["Amazon"] = "Амазонка",
+        ["Spirit Walker"] = "Ходящая среди духов",
+        ["Ritualist"] = "Ритуалист",
+        ["Mercenary"] = "Наёмник",
+        ["Tactician"] = "Тактик",
+        ["Witchhunter"] = "Охотник на ведьм",
+        ["Gemling Legionnaire"] = "Легионер каменитов",
+        ["Monk"] = "Монах",
+        ["Martial Artist"] = "Мастер боевых искусств",
+        ["Invoker"] = "Заклинатель стихий",
+        ["Acolyte of Chayula"] = "Служитель Чаюлы",
+        ["Druid"] = "Друид",
+        ["Oracle"] = "Оракул",
+        ["Shaman"] = "Шаман",
+    };
+
+    private static readonly Dictionary<string, string> RussianRoles = Poe2Labels
+        .ToDictionary(pair => pair.Value.Replace('ё', 'е'), pair => pair.Key, StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<(string Game, string Role), string> Roles = new()
     {
         [("poe1", "Duelist")] = "Duelist",
@@ -74,6 +118,7 @@ internal sealed record BannerCharacter(string Name, string Role, string Base, in
         [("poe2", "Blood Mage")] = "Witch",
         [("poe2", "Infernalist")] = "Witch",
         [("poe2", "Lich")] = "Witch",
+        [("poe2", "Abyssal Lich")] = "Witch",
     };
 
     public static BannerCharacter[] Recent(string path, string game)
@@ -85,11 +130,14 @@ internal sealed record BannerCharacter(string Name, string Role, string Base, in
         var latest = new Dictionary<string, BannerCharacter>(StringComparer.OrdinalIgnoreCase);
         while (reader.ReadLine() is string line)
         {
-            if (!line.Contains(" is now level ")) continue;
+            if (!line.Contains(" is now level ") && !line.Contains(" достигает ")) continue;
             var m = Event.Match(line);
-            if (!m.Success || !Roles.TryGetValue((game, m.Groups[2].Value), out var portrait)) continue;
+            if (!m.Success) continue;
+            string role = m.Groups[2].Value;
+            if (game == "poe2") role = RussianRoles.GetValueOrDefault(role.Replace('ё', 'е'), role);
+            if (!Roles.TryGetValue((game, role), out var portrait)) continue;
             string name = m.Groups[1].Value;
-            latest[name] = new(name, m.Groups[2].Value, portrait, int.Parse(m.Groups[3].Value));
+            latest[name] = new(name, role, portrait, int.Parse(m.Groups["level"].Value));
         }
         return latest.Values.OrderBy(c => c.Name).ToArray();
     }

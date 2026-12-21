@@ -21,9 +21,9 @@ function ageOf(iso: string): string {
   const then = Date.parse(iso);
   if (Number.isNaN(then)) return '';
   const minutes = Math.max(0, Math.round((Date.now() - then) / 60_000));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes}m ago`;
-  return `${Math.round(minutes / 60)}h ago`;
+  if (minutes < 1) return 'только что';
+  if (minutes < 60) return `${minutes} мин назад`;
+  return `${Math.round(minutes / 60)} ч назад`;
 }
 
 export function TradeScreen({ onHistory }: { onHistory: () => void }) {
@@ -44,7 +44,9 @@ export function TradeScreen({ onHistory }: { onHistory: () => void }) {
   const run = useCallback((command: { text: string }) => {
     setLastError(null);
     sendChatCommand(command.text).catch((cause: unknown) => {
-      setLastError(cause instanceof Error ? cause.message : 'Could not send command.');
+      setLastError(
+        cause instanceof Error ? cause.message : 'Не удалось отправить команду.',
+      );
     });
   }, []);
 
@@ -55,31 +57,30 @@ export function TradeScreen({ onHistory }: { onHistory: () => void }) {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.headerRow}>
         <View style={styles.headerText}>
-          <Text style={styles.heading}>Trade Requests · {gameLabel(game)}</Text>
+          <Text style={styles.heading}>Запросы на обмен · {gameLabel(game)}</Text>
           <Text style={styles.hint}>
             {enabled
               ? watching
-                ? `Watching the ${gameLabel(game)} client log${league ? ' for ' + league : ''}.`
-                : 'Starting…'
-              : 'Turn on to see sent and received trade whispers.'}
+                ? `Читаем журнал ${gameLabel(game)}${league ? ' · ' + league : ''}.`
+                : 'Запуск…'
+              : 'Включите отслеживание, чтобы видеть входящие и исходящие торговые сообщения.'}
           </Text>
         </View>
         <Pressable style={styles.button} onPress={onHistory}>
-          <Text style={styles.buttonText}>History</Text>
+          <Text style={styles.buttonText}>История</Text>
         </Pressable>
         <Pressable
           style={[styles.button, enabled && styles.buttonActive]}
           onPress={() => update({ tradeWhispersEnabled: !enabled })}
         >
-          <Text style={styles.buttonText}>{enabled ? 'On' : 'Off'}</Text>
+          <Text style={styles.buttonText}>{enabled ? 'Вкл.' : 'Выкл.'}</Text>
         </Pressable>
       </View>
 
       <Text style={styles.privacy}>
-        ExileWorth reads the game's log only from the moment you switch this on, keeps
-        only messages matching the game's trade-whisper format, and discards all other
-        chat immediately. Nothing is uploaded, and each button below sends exactly one
-        chat command — the same one you would type yourself.
+        После включения ExileWorth читает журнал игры и сохраняет только торговые
+        сообщения. Остальной чат сразу отбрасывается. Данные не отправляются на сервер.
+        Каждая кнопка отправляет в чат ровно одну команду.
       </Text>
 
       {error !== null ? <Text style={styles.error}>{error}</Text> : null}
@@ -89,20 +90,19 @@ export function TradeScreen({ onHistory }: { onHistory: () => void }) {
         <>
           <View style={styles.utilityRow}>
             <Pressable style={styles.button} onPress={() => run(hideoutCommand())}>
-              <Text style={styles.buttonText}>Go to Hideout</Text>
+              <Text style={styles.buttonText}>В убежище</Text>
             </Pressable>
             {requests.length > 0 ? (
               <Pressable style={styles.button} onPress={clear}>
-                <Text style={styles.buttonText}>Clear list</Text>
+                <Text style={styles.buttonText}>Очистить список</Text>
               </Pressable>
             ) : null}
           </View>
 
-          <Section title={`Incoming (${incoming.length})`}>
+          <Section title={`Входящие (${incoming.length})`}>
             {incoming.length === 0 ? (
               <Text style={styles.hint}>
-                No trade whispers yet. They appear here the moment someone messages you
-                about a listing.
+                Здесь появятся сообщения покупателей о ваших объявлениях.
               </Text>
             ) : (
               incoming.map((entry) => (
@@ -124,7 +124,7 @@ export function TradeScreen({ onHistory }: { onHistory: () => void }) {
           </Section>
 
           {outgoing.length > 0 ? (
-            <Section title={`Outgoing (${outgoing.length})`}>
+            <Section title={`Исходящие (${outgoing.length})`}>
               {outgoing.map((entry) => (
                 <RequestRow
                   key={entry.id}
@@ -189,7 +189,8 @@ function RequestRow({
       </Text>
       {request.kind === 'item' && request.stash !== null ? (
         <Text style={styles.stash}>
-          Tab “{request.stash.tab}” · left {request.stash.left}, top {request.stash.top}
+          Вкладка «{request.stash.tab}» · слева {request.stash.left}, сверху{' '}
+          {request.stash.top}
         </Text>
       ) : null}
 
@@ -198,25 +199,25 @@ function RequestRow({
           style={styles.action}
           onPress={() => onCommand(inviteCommand(request))}
         >
-          <Text style={styles.actionText}>Invite</Text>
+          <Text style={styles.actionText}>Пригласить</Text>
         </Pressable>
         <Pressable style={styles.action} onPress={() => onCommand(tradeCommand(request))}>
-          <Text style={styles.actionText}>Trade</Text>
+          <Text style={styles.actionText}>Обмен</Text>
         </Pressable>
         <Pressable style={styles.action} onPress={() => onCommand(kickCommand(request))}>
-          <Text style={styles.actionText}>Kick</Text>
+          <Text style={styles.actionText}>Исключить</Text>
         </Pressable>
         <Pressable
           style={styles.action}
           onPress={() => onCommand(thanksCommand(request, thanksMessage))}
         >
-          <Text style={styles.actionText}>Thanks</Text>
+          <Text style={styles.actionText}>Спасибо</Text>
         </Pressable>
         <Pressable style={styles.action} onPress={onToggleReply}>
-          <Text style={styles.actionText}>Reply</Text>
+          <Text style={styles.actionText}>Ответить</Text>
         </Pressable>
         <Pressable style={styles.action} onPress={onDone}>
-          <Text style={styles.actionText}>Done</Text>
+          <Text style={styles.actionText}>Готово</Text>
         </Pressable>
       </View>
 

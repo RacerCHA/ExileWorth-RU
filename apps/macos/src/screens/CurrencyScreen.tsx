@@ -1,3 +1,4 @@
+import { russianItemName } from '@vaaluation/item-parser';
 import { compareRewards } from '../state/runeshapes';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -27,6 +28,7 @@ import {
   loadItemHistory,
   loadMarket,
   marketProfile,
+  russianTradeMessage,
 } from '@vaaluation/trade-client';
 import type { MarketProfile } from '@vaaluation/trade-client';
 import { gameLabel, resolveLeagueId, selectedLeagueId } from '@vaaluation/shared-types';
@@ -49,19 +51,42 @@ import { useLeagues } from '../hooks/useLeagues';
 import { getCurrencyHistoryClient, getMarketCatalog } from '../services/trade';
 import { HistoryPlot } from '../components/CurrencyHistoryPanel';
 
+const CATEGORY_LABELS: Record<string, string> = {
+  Currency: 'Валюта',
+  Fragments: 'Фрагменты',
+  Runes: 'Руны',
+  Essences: 'Сущности',
+  Abyss: 'Кости Бездны',
+  Breach: 'Разлом',
+  Delirium: 'Делириум',
+  Ritual: 'Ритуал и знамения',
+  Expedition: 'Экспедиция',
+  Vaal: 'Ваал',
+  UncutGems: 'Неогранённые камни',
+  LineageSupportGems: 'Камни поддержки рода',
+  Waystones: 'Путевые камни',
+  Forgemarks: 'Метки кузни и крови',
+  Verisium: 'Веризий',
+  Other: 'Прочее',
+};
+
+function marketName(game: Game, name: string) {
+  return game === 'poe2' ? russianItemName(name) : name;
+}
+
 const MIRROR_ID = 'Metadata/Items/Currency/CurrencyDuplicate';
 /** The units offered first, in each game's own order of importance. */
 const FAVOURITE_UNITS: Readonly<Record<Game, readonly { id: string; label: string }[]>> =
   {
     poe1: [
-      { id: 'auto', label: 'Auto (Chaos or Divine)' },
+      { id: 'auto', label: 'Авто (хаос или божественная)' },
       { id: CHAOS_ID, label: 'Chaos Orb' },
       { id: DIVINE_ID, label: 'Divine Orb' },
       { id: EXALTED_ID, label: 'Exalted Orb' },
       { id: MIRROR_ID, label: 'Mirror of Kalandra' },
     ],
     poe2: [
-      { id: 'auto', label: 'Auto (Exalted or Divine)' },
+      { id: 'auto', label: 'Авто (возвышение или божественная)' },
       { id: EXALTED_ID, label: 'Exalted Orb' },
       { id: DIVINE_ID, label: 'Divine Orb' },
       { id: CHAOS_ID, label: 'Chaos Orb' },
@@ -171,7 +196,11 @@ export function CurrencyScreen() {
       setBaseIcon(catalog.item(base).icon);
     } catch (cause: unknown) {
       if (requested === revision.current)
-        setError(cause instanceof Error ? cause.message : 'Prices could not be loaded.');
+        setError(
+          cause instanceof Error
+            ? russianTradeMessage(cause.message)
+            : 'Не удалось загрузить цены.',
+        );
     } finally {
       if (requested === revision.current) setLoading(false);
     }
@@ -196,11 +225,14 @@ export function CurrencyScreen() {
   );
   const nameOf = useCallback(
     (id: string) =>
-      id === base
-        ? profile.baseName
-        : (snapshot?.rows.find((row) => row.item.id === id)?.item.name ??
-          profile.baseName),
-    [snapshot, base, profile],
+      marketName(
+        game,
+        id === base
+          ? profile.baseName
+          : (snapshot?.rows.find((row) => row.item.id === id)?.item.name ??
+              profile.baseName),
+      ),
+    [snapshot, base, profile, game],
   );
 
   const counts = useMemo(() => {
@@ -211,11 +243,16 @@ export function CurrencyScreen() {
   }, [snapshot]);
 
   const rows = useMemo(() => {
-    const needle = query.trim().toLowerCase();
+    const needle = query.trim().toLowerCase().replace(/ё/g, 'е');
     const filtered = (snapshot?.rows ?? []).filter(
       (row) =>
         (category === 'All' || row.item.category === category) &&
-        (needle === '' || row.item.name.toLowerCase().includes(needle)),
+        (needle === '' ||
+          row.item.name.toLowerCase().includes(needle) ||
+          marketName(game, row.item.name)
+            .toLowerCase()
+            .replace(/ё/g, 'е')
+            .includes(needle)),
     );
     const key = (row: MarketRow) =>
       sort === 'volume'
@@ -225,10 +262,15 @@ export function CurrencyScreen() {
           : row.chaos;
     const ordered =
       sort === 'name'
-        ? [...filtered].sort((a, b) => a.item.name.localeCompare(b.item.name))
+        ? [...filtered].sort((a, b) =>
+            marketName(game, a.item.name).localeCompare(
+              marketName(game, b.item.name),
+              'ru',
+            ),
+          )
         : [...filtered].sort((a, b) => key(a) - key(b));
     return descending ? ordered.reverse() : ordered;
-  }, [snapshot, category, query, sort, descending]);
+  }, [snapshot, category, query, sort, descending, game]);
 
   const comparingRewards = game === 'poe2' && comparing;
   const ranking = useMemo(
@@ -249,13 +291,20 @@ export function CurrencyScreen() {
             row.item.category === 'Currency' &&
             !favourites.some((favourite) => favourite.id === row.item.id),
         )
-        .sort((a, b) => a.item.name.localeCompare(b.item.name)),
-    [snapshot, favourites],
+        .sort((a, b) =>
+          marketName(game, a.item.name).localeCompare(
+            marketName(game, b.item.name),
+            'ru',
+          ),
+        ),
+    [snapshot, favourites, game],
   );
-  const unitLabel =
+  const unitLabel = marketName(
+    game,
     unit === 'auto'
-      ? 'Auto'
-      : (favourites.find((entry) => entry.id === unit)?.label ?? nameOf(unit));
+      ? 'Авто'
+      : (favourites.find((entry) => entry.id === unit)?.label ?? nameOf(unit)),
+  );
 
   const chooseSort = (next: Sort) => {
     setDescending(next === sort ? !descending : next !== 'name');
@@ -274,21 +323,21 @@ export function CurrencyScreen() {
     <View style={styles.container}>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Text style={styles.heading}>Currency · {gameLabel(game)}</Text>
+          <Text style={styles.heading}>Валюта · {gameLabel(game)}</Text>
           <Text style={styles.meta} numberOfLines={1}>
             {leagueError ??
               error ??
               (snapshot === null
-                ? `Loading ${gameLabel(game)} completed trades from GGG…`
-                : `${snapshot.league} · ${snapshot.rows.length.toLocaleString()} items · completed trades to ${updated}${snapshot.failedHours > 0 ? ` · ${snapshot.failedHours} hour(s) unavailable` : ''}`)}
+                ? `Загрузка данных GGG о сделках в ${gameLabel(game)}…`
+                : `${snapshot.league} · предметов — ${snapshot.rows.length.toLocaleString()} · сделки до ${updated}${snapshot.failedHours > 0 ? ` · нет данных за ${snapshot.failedHours} ч` : ''}`)}
           </Text>
         </View>
-        <Text style={styles.priceIn}>Price in</Text>
+        <Text style={styles.priceIn}>Валюта цен</Text>
         <View style={styles.selectWrap}>
           <Pressable
             style={[styles.select, unitOpen && styles.selectOpen]}
             onPress={() => setUnitOpen((value) => !value)}
-            accessibilityLabel={`Show prices in ${unitLabel}`}
+            accessibilityLabel={`Показывать цены в валюте «${unitLabel}»`}
           >
             {unit !== 'auto' && iconOf(unit) ? (
               <Image source={{ uri: iconOf(unit)! }} style={styles.selectIcon} />
@@ -332,7 +381,7 @@ export function CurrencyScreen() {
                       ]}
                       numberOfLines={1}
                     >
-                      {entry.label}
+                      {marketName(game, entry.label)}
                     </Text>
                     {unit === entry.id ? <Text style={styles.tick}>✓</Text> : null}
                   </Pressable>
@@ -345,10 +394,10 @@ export function CurrencyScreen() {
             key={value}
             style={[styles.chip, period === value && styles.chipActive]}
             onPress={() => setPeriod(value)}
-            accessibilityLabel={`Sparklines over ${value === '24h' ? '24 hours' : '7 days'}`}
+            accessibilityLabel={`Графики за ${value === '24h' ? '24 часа' : '7 дней'}`}
           >
             <Text style={[styles.chipText, period === value && styles.chipTextActive]}>
-              {value}
+              {value === '24h' ? '24 ч' : '7 д'}
             </Text>
           </Pressable>
         ))}
@@ -360,7 +409,7 @@ export function CurrencyScreen() {
           {loading ? (
             <ActivityIndicator size="small" color={theme.actionText} />
           ) : (
-            <Text style={styles.refreshText}>Refresh</Text>
+            <Text style={styles.refreshText}>Обновить</Text>
           )}
         </Pressable>
       </View>
@@ -383,7 +432,7 @@ export function CurrencyScreen() {
             style={styles.categories}
             contentContainerStyle={styles.categoriesContent}
           >
-            {[{ id: 'All', label: 'All items' }, ...profile.categories]
+            {[{ id: 'All', label: 'Все предметы' }, ...profile.categories]
               .filter((entry) => entry.id === 'All' || (counts.get(entry.id) ?? 0) > 0)
               .map((entry) => {
                 const active = category === entry.id;
@@ -404,7 +453,7 @@ export function CurrencyScreen() {
                       style={[styles.categoryText, active && styles.categoryTextActive]}
                       numberOfLines={1}
                     >
-                      {entry.label}
+                      {(game === 'poe2' && CATEGORY_LABELS[entry.id]) || entry.label}
                     </Text>
                     <Text
                       style={[styles.categoryCount, active && styles.categoryTextActive]}
@@ -425,7 +474,7 @@ export function CurrencyScreen() {
                   style={[styles.search, { flex: 1 }]}
                   value={query}
                   onChangeText={setQuery}
-                  placeholder="Search items…"
+                  placeholder="Поиск предметов…"
                   placeholderTextColor={palette.faint}
                 />
               )}
@@ -436,7 +485,7 @@ export function CurrencyScreen() {
                   onPress={() => setComparing(!comparing)}
                 >
                   <Text style={styles.selectText}>
-                    {comparingRewards ? 'Back to prices' : 'Runeshapes'}
+                    {comparingRewards ? 'К ценам' : 'Комбинации рун'}
                   </Text>
                 </Pressable>
               )}
@@ -444,33 +493,31 @@ export function CurrencyScreen() {
             {comparingRewards ? (
               <>
                 <Text style={styles.meta}>
-                  One reward per line, e.g. 6x Arcanist’s Etcher. Highest estimated total
-                  first (24h, ex).
+                  По одной награде на строку на русском или английском. Сверху — самые
+                  дорогие стопки (24 ч, ex).
                 </Text>
                 <TextInput
                   multiline
                   blurOnSubmit={false}
-                  accessibilityLabel="Runeshape rewards"
+                  accessibilityLabel="Награды за комбинации рун"
                   value={offers}
                   onChangeText={setOffers}
                   style={[styles.search, { height: 100, marginTop: spacing.sm }]}
-                  placeholder={'6x Arcanist’s Etcher\n1x Greater Resolve Rune'}
+                  placeholder={'6x Сфера возвышения\n1x Божественная сфера'}
                   placeholderTextColor={palette.faint}
                 />
                 <ScrollView>
-                  {!snapshot && (
-                    <Text style={styles.meta}>Waiting for exchange data…</Text>
-                  )}
+                  {!snapshot && <Text style={styles.meta}>Ожидание данных биржи…</Text>}
                   {ranking.map(({ label, total, each }, index) => (
                     <View key={index} style={{ marginBottom: spacing.lg }}>
                       <Text style={styles.price}>{label}</Text>
                       <Text style={styles.meta}>
                         {total === null || each === undefined
-                          ? 'No exact exchange price'
+                          ? 'Нет точного курса'
                           : Number(each.toPrecision(4)) +
-                            ' ex each · ' +
+                            ' ex за шт. · ' +
                             Number(total.toPrecision(4)) +
-                            ' ex total'}
+                            ' ex всего'}
                       </Text>
                     </View>
                   ))}
@@ -482,7 +529,7 @@ export function CurrencyScreen() {
                 <View style={styles.tableHead}>
                   <View style={styles.colIcon} />
                   <SortHead
-                    label="Item"
+                    label="Предмет"
                     active={sort === 'name'}
                     descending={descending}
                     onPress={() => chooseSort('name')}
@@ -490,7 +537,7 @@ export function CurrencyScreen() {
                     styles={styles}
                   />
                   <SortHead
-                    label="Price"
+                    label="Цена"
                     active={sort === 'price'}
                     descending={descending}
                     onPress={() => chooseSort('price')}
@@ -499,7 +546,7 @@ export function CurrencyScreen() {
                     align="right"
                   />
                   <SortHead
-                    label="Traded 24h"
+                    label="Объём 24 ч"
                     active={sort === 'volume'}
                     descending={descending}
                     onPress={() => chooseSort('volume')}
@@ -508,10 +555,10 @@ export function CurrencyScreen() {
                     align="right"
                   />
                   <Text style={[styles.headText, styles.colSpark, styles.center]}>
-                    {period === '7d' ? '7 DAYS' : '24 HOURS'}
+                    {period === '7d' ? '7 ДНЕЙ' : '24 ЧАСА'}
                   </Text>
                   <SortHead
-                    label="Change"
+                    label="Динамика"
                     active={sort === 'change'}
                     descending={descending}
                     onPress={() => chooseSort('change')}
@@ -524,7 +571,7 @@ export function CurrencyScreen() {
                   <View style={styles.placeholder}>
                     <ActivityIndicator color={palette.faint} />
                     <Text style={styles.placeholderText}>
-                      Loading the last 24 hours of trades…
+                      Загрузка сделок за последние сутки…
                     </Text>
                   </View>
                 ) : (
@@ -536,13 +583,14 @@ export function CurrencyScreen() {
                     ListEmptyComponent={
                       <Text style={[styles.placeholderText, styles.placeholder]}>
                         {query.trim() !== ''
-                          ? `Nothing traded matches “${query.trim()}”.`
-                          : 'Nothing traded in this category in the last 24 hours.'}
+                          ? `Нет сделок по запросу «${query.trim()}».`
+                          : 'В этой категории за последние сутки сделок не было.'}
                       </Text>
                     }
                     renderItem={({ item: row }) => (
                       <MarketRowView
                         row={row}
+                        name={marketName(game, row.item.name)}
                         price={inUnit(row.chaos, unit, rates, base)}
                         baseShort={profile.baseShort}
                         iconOf={iconOf}
@@ -558,9 +606,9 @@ export function CurrencyScreen() {
         </View>
       )}
       <Text style={styles.footnote}>
-        Prices are GGG's completed {gameLabel(game)} Currency Exchange trades over the
-        last 24 hours, volume-weighted, in {profile.baseName}s unless you choose another
-        unit. Item names: RePoE game data. Thinly traded items move more.
+        Средневзвешенная цена на бирже {gameLabel(game)} за последние сутки по данным GGG.
+        По умолчанию в качестве валюты выбрана {marketName(game, profile.baseName)}.
+        Источник названий — RePoE. При малом объёме торгов цены сильнее колеблются.
       </Text>
     </View>
   );
@@ -586,7 +634,11 @@ function SortHead({
   align?: 'right';
 }) {
   return (
-    <Pressable style={style} onPress={onPress} accessibilityLabel={`Sort by ${label}`}>
+    <Pressable
+      style={style}
+      onPress={onPress}
+      accessibilityLabel={`Сортировать по полю «${label}»`}
+    >
       <Text
         style={[
           styles.headText,
@@ -603,6 +655,7 @@ function SortHead({
 
 function MarketRowView({
   row,
+  name,
   price,
   baseShort,
   iconOf,
@@ -610,6 +663,7 @@ function MarketRowView({
   styles,
 }: {
   row: MarketRow;
+  name: string;
   price: { amount: number; unit: string } | null;
   baseShort: string;
   iconOf: (id: string) => string | null;
@@ -624,13 +678,13 @@ function MarketRowView({
       onPress={onPress}
       onHoverIn={() => setHovered(true)}
       onHoverOut={() => setHovered(false)}
-      accessibilityLabel={`${row.item.name}, ${price ? formatAmount(price.amount) : 'no price'}, ${formatChange(row.change)}`}
+      accessibilityLabel={`${name}, ${price ? formatAmount(price.amount) : 'нет цены'}, ${formatChange(row.change)}`}
     >
       <View style={[styles.colIcon, styles.iconTile]}>
         <MarketIcon item={row.item} size={28} />
       </View>
       <Text style={[styles.name, styles.colName]} numberOfLines={1}>
-        {row.item.name}
+        {name}
       </Text>
       <View style={[styles.colPrice, styles.priceCell]}>
         <Text style={styles.price}>{price ? formatAmount(price.amount) : '—'}</Text>
@@ -763,7 +817,11 @@ function MarketDetail({
       })
       .catch((cause: unknown) => {
         if (!cancelled)
-          setError(cause instanceof Error ? cause.message : 'History unavailable.');
+          setError(
+            cause instanceof Error
+              ? russianTradeMessage(cause.message)
+              : 'История недоступна.',
+          );
       });
     return () => {
       cancelled = true;
@@ -772,6 +830,7 @@ function MarketDetail({
 
   const divine = rates.get(DIVINE_ID);
   const category =
+    (profile.game === 'poe2' ? CATEGORY_LABELS[row.item.category] : undefined) ??
     profile.categories.find((entry) => entry.id === row.item.category)?.label ??
     row.item.category;
   const plotted: HistoryPoint[] = (points ?? []).map((point) => ({
@@ -785,7 +844,7 @@ function MarketDetail({
   return (
     <ScrollView style={styles.detail} contentContainerStyle={styles.detailContent}>
       <Pressable style={styles.back} onPress={onBack}>
-        <Text style={styles.backText}>← All items</Text>
+        <Text style={styles.backText}>← Все предметы</Text>
       </Pressable>
       <View style={styles.detailHeader}>
         <View style={styles.detailTile}>
@@ -793,7 +852,7 @@ function MarketDetail({
         </View>
         <View style={styles.detailTitle}>
           <Text style={styles.detailName} numberOfLines={1}>
-            {row.item.name}
+            {marketName(profile.game, row.item.name)}
           </Text>
           <Text style={styles.detailCategory}>{category.toUpperCase()}</Text>
         </View>
@@ -805,15 +864,14 @@ function MarketDetail({
                 <Image source={{ uri: unitIcon }} style={styles.detailUnit} />
               ) : null}
             </View>
-            <Text style={styles.detailCaption}>in {nameOf(chartUnit)}</Text>
+            <Text style={styles.detailCaption}>{nameOf(chartUnit)}</Text>
           </View>
         ) : null}
       </View>
       <Text style={styles.stats}>
-        {formatAmount(row.chaos)} {profile.baseName.replace(' Orb', '')}
-        {divine ? ` · ${formatAmount(row.chaos / divine)} Divine` : ''} ·{' '}
-        {row.volume.toLocaleString()} traded in 24h · {formatChange(row.change)} over the
-        table period
+        {formatAmount(row.chaos)} {profile.baseShort}
+        {divine ? ` · ${formatAmount(row.chaos / divine)} div` : ''} ·{' '}
+        {row.volume.toLocaleString()} за 24 ч · {formatChange(row.change)} за период
       </Text>
       <View style={styles.detailChips}>
         {(['24h', '7d', '30d'] as const).map((value) => (
@@ -823,7 +881,7 @@ function MarketDetail({
             onPress={() => setPeriod(value)}
           >
             <Text style={[styles.chipText, period === value && styles.chipTextActive]}>
-              {value}
+              {value === '24h' ? '24 ч' : value === '7d' ? '7 д' : '30 д'}
             </Text>
           </Pressable>
         ))}
@@ -833,18 +891,18 @@ function MarketDetail({
       ) : points === null ? (
         <View style={styles.placeholder}>
           <ActivityIndicator color={palette.faint} />
-          <Text style={styles.placeholderText}>Loading history…</Text>
+          <Text style={styles.placeholderText}>Загрузка истории…</Text>
         </View>
       ) : (
         <HistoryPlot points={plotted} unit={nameOf(chartUnit)} />
       )}
       <Text style={styles.footnote}>
         {period === '24h'
-          ? 'Each point is one hour of GGG completed trades.'
+          ? 'Каждая точка показывает сделки за один час по данным GGG.'
           : period === '7d'
-            ? 'Each point combines four sampled hours of one day.'
-            : 'Each point is one sampled hour per day; quiet days stay gaps.'}
-        {failed > 0 ? ` ${failed} hour(s) could not be loaded.` : ''}
+            ? 'Каждая точка объединяет четыре выбранных часа за день.'
+            : 'Каждая точка показывает один час за день. Пропуски означают отсутствие сделок.'}
+        {failed > 0 ? ` Не удалось загрузить данные за ${failed} ч.` : ''}
       </Text>
     </ScrollView>
   );

@@ -29,7 +29,7 @@ internal sealed class ReleaseNews : Panel
     private PictureBox Picture(int width, int height) => new()
     {
         Image = screenshot, Cursor = Cursors.Hand, SizeMode = PictureBoxSizeMode.Zoom,
-        Size = new Size(this.Px(width), this.Px(height)), AccessibleName = "Runeshape example"
+        Size = new Size(this.Px(width), this.Px(height)), AccessibleName = "Пример комбинаций рун"
     };
 
     public Card Preview(Action open)
@@ -42,7 +42,7 @@ internal sealed class ReleaseNews : Panel
         var copy = Ui.Stack();
         copy.Anchor = AnchorStyles.Left | AnchorStyles.Right;
         copy.Margin = new Padding(this.Px(10),0,this.Px(8),0);
-        copy.Add(Ui.Eyebrow("What’s new")).ForeColor = WindowTheme.AccentSoftText;
+        copy.Add(Ui.Eyebrow("Что нового")).ForeColor = WindowTheme.AccentSoftText;
         copy.Add(Ui.Label(notes.Title, WindowTheme.Sans(11,FontStyle.Bold),WindowTheme.Foreground,true));
         copy.Add(Ui.Label(notes.Summary, WindowTheme.Sans(9),WindowTheme.Body,true));
         copy.SizeChanged += (_,_) => {
@@ -50,10 +50,10 @@ internal sealed class ReleaseNews : Panel
                 foreach (Label label in copy.Controls) label.MaximumSize = new Size(copy.Width,0);
         };
         row.Controls.Add(copy,0,0);
-        var button = new FlatButton(ButtonKind.Primary,"What’s new →") { Anchor = AnchorStyles.Right };
+        var button = new FlatButton(ButtonKind.Primary,"Подробнее →") { Anchor = AnchorStyles.Right };
         button.Click += (_,_) => open();
         row.Controls.Add(button,1,0);
-        var dismiss = new FlatButton(ButtonKind.Icon,"×") { Anchor = AnchorStyles.Top, AccessibleName = "Dismiss announcement" };
+        var dismiss = new FlatButton(ButtonKind.Icon,"×") { Anchor = AnchorStyles.Top, AccessibleName = "Скрыть новость" };
         dismiss.Click += (_,_) => { card.Hide(); Mark("dismissed"); };
         row.Controls.Add(dismiss,2,0);
         card.Controls.Add(row);
@@ -62,7 +62,7 @@ internal sealed class ReleaseNews : Panel
 
     private readonly Label binding = Ui.Label("", WindowTheme.Sans(10, FontStyle.Bold), WindowTheme.Foreground, true);
     public void SetShortcut(Shortcut shortcut) =>
-        binding.Text = $"Your shortcut: {shortcut}    ·    Default: {Shortcut.Default}";
+        binding.Text = $"Ваше сочетание — {shortcut}    ·    По умолчанию — {Shortcut.Default}";
 
     public ReleaseNews()
     {
@@ -75,14 +75,14 @@ internal sealed class ReleaseNews : Panel
         BackColor = WindowTheme.Background;
         var content = Ui.Stack(this.Px(20));
         content.Dock = DockStyle.Top;
-        content.Add(Ui.Label("What’s New",WindowTheme.Display(18),WindowTheme.Foreground));
-        content.Add(Ui.Eyebrow("PoE 1 & PoE 2   /   Windows")).ForeColor = WindowTheme.AccentSoftText;
+        content.Add(Ui.Label("Что нового",WindowTheme.Display(18),WindowTheme.Foreground));
+        content.Add(Ui.Eyebrow("PoE 1 и PoE 2   /   Windows")).ForeColor = WindowTheme.AccentSoftText;
         var image = Picture(500,280);
         image.Dock = DockStyle.Top;
-        var enlarge = new FlatButton(ButtonKind.Ghost,"Enlarge screenshot ↗");
+        var enlarge = new FlatButton(ButtonKind.Ghost,"Увеличить снимок ↗");
         void Zoom(object? sender, EventArgs e)
         {
-            using var viewer = new Form { Text = "Runeshape example", StartPosition = FormStartPosition.CenterParent,
+            using var viewer = new Form { Text = "Пример комбинаций рун", StartPosition = FormStartPosition.CenterParent,
                 BackColor = WindowTheme.Background, ClientSize = new Size(Math.Min(screenshot.Width,Screen.FromControl(this).WorkingArea.Width-80),
                 Math.Min(screenshot.Height,Screen.FromControl(this).WorkingArea.Height-100)), ShowInTaskbar = false };
             var picture = Picture(0,0);
@@ -99,21 +99,21 @@ internal sealed class ReleaseNews : Panel
         foreach (var update in notes.Previous)
         {
             var changes = update.Windows is string tip ? update.Changes.Append(tip) : update.Changes;
-            content.Add(Ui.Section(update.Title, "Previous update · " + update.Version,
+            content.Add(Ui.Section(update.Title, "Прошлая версия · " + update.Version,
                 [Line(update.Summary), .. changes.Select(change => Line("•  " + change))]));
         }
-        content.Add(Ui.Section("Runeshape guide", "PoE 2", image,
+        content.Add(Ui.Section("Комбинации рун", "PoE 2", image,
             Ui.Label(notes.Caption, WindowTheme.Sans(9), WindowTheme.Secondary, true), enlarge));
-        content.Add(Ui.Section("Compare a long list", null,
+        content.Add(Ui.Section("Как сравнить длинный список", null,
             notes.Steps.Select((step,i) => Line($"{i+1}.  {step}")).ToArray()));
-        content.Add(Ui.Section("Reading the results", null, Line(notes.Pricing), Line(notes.Partial)));
+        content.Add(Ui.Section("Как читать результаты", null, Line(notes.Pricing), Line(notes.Partial)));
         var watch = notes.Watchlist;
         content.Add(Ui.Section(watch.Title, watch.Intro,
-            [Ui.Eyebrow("Watchlist guide · PoE 1 & PoE 2"),
+            [Ui.Eyebrow("Список наблюдения · PoE 1 и PoE 2"),
              .. watch.Steps.Select((step, i) => Line($"{i+1}.  {step}")), Line(watch.Live)]));
-        content.Add(Ui.Section("Windows settings", null, binding,
-            Line("Pin on open with Ctrl + Alt + E (Alt + Shift + E if your check uses Ctrl + Alt + E). Show or hide with Ctrl + Shift + Space."),
-            Line($"Change it under Settings → Price-check shortcut. Choose Reset to default to use {Shortcut.Default}."),
+        content.Add(Ui.Section("Настройки Windows", null, binding,
+            Line("Ctrl + Alt + E открывает закреплённый оверлей. Если сочетание занято обычной оценкой, используйте Alt + Shift + E. Ctrl + Shift + Пробел скрывает и возвращает оверлей."),
+            Line($"Меняйте сочетание в «Настройки → Клавиши оценки». Кнопка «Сбросить» вернёт {Shortcut.Default}."),
             Line(notes.Display)));
         Controls.Add(content);
     }

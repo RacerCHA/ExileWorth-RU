@@ -35,7 +35,7 @@ export type ThemeSetting = 'vaalRed';
 export interface AppSettings {
   /** Accent theme; switching it re-tints every screen. */
   readonly theme: ThemeSetting;
-  /** Which game price checks are for. Path of Exile 1 unless the user switches. */
+  /** Which game price checks are for. New Russian installations start with Path of Exile 2. */
   readonly game: Game;
   /**
    * Path of Exile 1 trade league id, e.g. "Standard". Null until the user
@@ -93,7 +93,7 @@ export const KEY_CODE_SPACE = 49;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'vaalRed',
-  game: 'poe1',
+  game: 'poe2',
   leagueId: null,
   poe2LeagueId: null,
   listingStatus: null,

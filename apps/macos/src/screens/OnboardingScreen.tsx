@@ -11,32 +11,32 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.heading}>Welcome to ExileWorth</Text>
+      <Text style={styles.heading}>Добро пожаловать в ExileWorth RU</Text>
       <View style={styles.step}>
-        <Text style={styles.stepTitle}>Accessibility permission</Text>
+        <Text style={styles.stepTitle}>Универсальный доступ</Text>
         {status === null ? (
-          <Text style={styles.stepBody}>Checking access…</Text>
+          <Text style={styles.stepBody}>Проверка доступа…</Text>
         ) : status.accessibility === 'granted' ? (
           <Text style={styles.grantedText}>
-            Granted — ExileWorth is ready to send the item-copy keystroke.
+            Доступ разрешён. ExileWorth может копировать описание предмета из игры.
           </Text>
         ) : (
           <View>
             <Text style={styles.stepBody}>
-              Allow ExileWorth to send the item-copy keystroke when you use the
-              price-check shortcut.
+              Разрешите ExileWorth копировать описание предмета при нажатии сочетания для
+              проверки цены.
             </Text>
             <AccessibilityHelp />
             <Pressable style={styles.secondaryButton} onPress={refresh}>
-              <Text style={styles.secondaryButtonText}>Check Permission Again</Text>
+              <Text style={styles.secondaryButtonText}>Проверить доступ ещё раз</Text>
             </Pressable>
           </View>
         )}
       </View>
 
       <Text style={styles.stepBody}>
-        Hover over an item in Path of Exile and press Control + E to check its price. You
-        can also paste an item into the desktop app to check it manually.
+        Наведите курсор на предмет в Path of Exile 2 и нажмите Control + E. Для ручной
+        проверки вставьте русское или английское описание предмета в разделе «Оценка».
       </Text>
 
       <Pressable
@@ -48,8 +48,8 @@ export function OnboardingScreen({ onDone }: { onDone: () => void }) {
       >
         <Text style={styles.buttonText}>
           {status?.accessibility === 'granted'
-            ? 'Get Started'
-            : 'Continue Without Shortcut'}
+            ? 'Начать'
+            : 'Продолжить без горячих клавиш'}
         </Text>
       </Pressable>
     </ScrollView>

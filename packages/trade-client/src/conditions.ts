@@ -42,7 +42,9 @@ export function itemConditions(
   }
   const flag = (id: string, label: string, value?: boolean) =>
     add(id, label, value === undefined ? 'any' : String(value), yesNo);
-  const lines = new Set(item.rawText?.split(/\r?\n/).map((line) => line.trim()));
+  const lines = new Set(
+    (item.normalizedText ?? item.rawText)?.split(/\r?\n/).map((line) => line.trim()),
+  );
   const marked = (line: string) => lines.has(line) || undefined;
   if (item.kind !== 'gem') {
     add('rarity', 'Item rarity', item.rarity, rarities);

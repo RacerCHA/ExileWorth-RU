@@ -30,13 +30,13 @@ final class ClipboardService {
     var message: String {
       switch self {
       case .permissionDenied:
-        return "Accessibility permission is required to send the copy keystroke."
+        return "Для копирования предметов разрешите универсальный доступ."
       case .gameNotRunning:
-        return "Path of Exile is not running."
+        return "Path of Exile не запущена."
       case .timeout:
-        return "The game did not place anything on the clipboard. Hover an item and try again."
+        return "В буфере обмена нет предмета. Наведите на него курсор и повторите попытку."
       case .notAnItem:
-        return "The copied text is not a Path of Exile item."
+        return "В буфере обмена нет описания предмета Path of Exile."
       }
     }
   }
@@ -69,8 +69,10 @@ final class ClipboardService {
 
   /// Quick shape check; full parsing happens in TypeScript.
   static func looksLikeItemText(_ text: String) -> Bool {
-    text.range(of: #"^Rarity: .+"#, options: .regularExpression) != nil
-      || text.range(of: #"^Item Class: .+"#, options: .regularExpression) != nil
+    text.range(
+      of: #"^\uFEFF?(?:Rarity|Item Class|Редкость|Класс предмет(?:а|ов))\h*:\h*\S"#,
+      options: .regularExpression
+    ) != nil
   }
 
   /// Sends a single configured copy shortcut to the game process, waits for the pasteboard to

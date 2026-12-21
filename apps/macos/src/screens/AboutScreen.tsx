@@ -8,27 +8,26 @@ const REPO_URL = 'https://github.com/wild-butterfly/ExileWorth';
 export function AboutScreen() {
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      <Text style={styles.appName}>ExileWorth</Text>
-      <Text style={styles.tagline}>Item price checking for Path of Exile on macOS.</Text>
+      <Text style={styles.appName}>ExileWorth RU</Text>
+      <Text style={styles.tagline}>
+        Русская версия для проверки цен в Path of Exile 2 на macOS.
+      </Text>
 
-      <Section title="Project">
+      <Section title="Проект">
         <Text style={styles.body}>
-          ExileWorth is free and open source under the MIT license. No accounts, no
-          tracking, no paid features.
+          ExileWorth — бесплатное приложение с открытым кодом под лицензией MIT. Это
+          независимая русская сборка без автоматического обновления из исходного проекта.
         </Text>
         <Pressable onPress={() => Linking.openURL(REPO_URL)}>
           <Text style={styles.link}>{REPO_URL}</Text>
         </Pressable>
       </Section>
 
-      <Section title="Disclaimer">
-        <Text style={styles.body}>
-          This product isn't affiliated with or endorsed by Grinding Gear Games in any
-          way.
-        </Text>
+      <Section title="Об авторах">
+        <Text style={styles.body}>Исходный проект создан сообществом Path of Exile.</Text>
         <Text style={[styles.body, styles.spacer]}>
-          ExileWorth is an independent community project and is not affiliated with or
-          endorsed by Grinding Gear Games.
+          Приложение не связано с Grinding Gear Games и не имеет официальной поддержки
+          компании.
         </Text>
       </Section>
     </ScrollView>

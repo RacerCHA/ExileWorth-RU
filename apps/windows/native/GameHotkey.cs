@@ -61,7 +61,7 @@ internal sealed class GameHotkey : IDisposable
         var pin = shortcut == new Shortcut(3, Keys.E) ? new Shortcut(5, Keys.E) : new Shortcut(3, Keys.E);
         if (!pinRegistered) pinRegistered = RegisterHotKey(window, PinnedId, 0x4000 | pin.Modifiers, (uint)pin.Key);
         if (!toggleRegistered) toggleRegistered = RegisterHotKey(window, ToggleId, 0x4006, (uint)Keys.Space);
-        Unavailable = !pinRegistered ? $"{pin} unavailable" : !toggleRegistered ? "Ctrl + Shift + Space unavailable" : null;
+        Unavailable = !pinRegistered ? $"Занято: {pin}" : !toggleRegistered ? "Занято: Ctrl + Shift + Space" : null;
     }
 
     public void SetShortcut(Shortcut value)
@@ -218,7 +218,7 @@ internal sealed class GameHotkey : IDisposable
             Key(Keys.C, true), Key(Keys.Menu, true), Key(Keys.ControlKey, true)
         ];
         if (SendInput((uint)input.Length, input, Marshal.SizeOf<Input>()) != (uint)input.Length)
-            throw new InvalidOperationException("Windows blocked the copy command. Run the game and ExileWorth at the same privilege level.");
+            throw new InvalidOperationException("Windows заблокировала копирование. Запустите игру и ExileWorth с одинаковыми правами.");
         for (int i = 0; i < 20; i++)
         {
             await Task.Delay(25);
@@ -229,7 +229,7 @@ internal sealed class GameHotkey : IDisposable
                 catch (ExternalException) { /* The game may still have the clipboard open. */ }
             }
         }
-        throw new TimeoutException("No item was copied. Hover an item in the English game client or copy it manually.");
+        throw new TimeoutException("Предмет не скопирован. Наведите на него курсор или скопируйте вручную (Ctrl + C).");
     }
 
     public static async Task SendReplyAsync(nint game, string reply)
@@ -237,19 +237,19 @@ internal sealed class GameHotkey : IDisposable
         // Only whispers (@name …) and chat commands (/invite, /tradewith, /kick,
         // /hideout) are typed; one press sends exactly one line.
         if (reply.Length < 3 || reply.Length > 240 || reply[0] is not ('@' or '/') || reply.Any(char.IsControl))
-            throw new InvalidOperationException("The chat command is invalid.");
+            throw new InvalidOperationException("Неверная команда чата.");
 
         void SendToGame(Input[] keys)
         {
             if (game == 0 || ForegroundGame() != game)
-                throw new InvalidOperationException("Focus Path of Exile before sending a command.");
+                throw new InvalidOperationException("Перед отправкой команды переключитесь в Path of Exile.");
             if (SendInput((uint)keys.Length, keys, Marshal.SizeOf<Input>()) != (uint)keys.Length)
-                throw new InvalidOperationException("Windows blocked game input. Run both apps at the same privilege level.");
+                throw new InvalidOperationException("Windows заблокировала ввод. Запустите обе программы с одинаковыми правами.");
         }
 
         if (Down(Keys.ControlKey) || Down(Keys.Menu) || Down(Keys.ShiftKey) ||
             Down(Keys.LWin) || Down(Keys.RWin))
-            throw new InvalidOperationException("Release the modifier keys before sending a reply.");
+            throw new InvalidOperationException("Перед ответом отпустите Ctrl, Alt, Shift и Win.");
 
         var enter = new[] { Key(Keys.Enter, false), Key(Keys.Enter, true) };
         SendToGame(enter);

@@ -32,6 +32,8 @@ export interface ModifierAnnotation {
 }
 
 export interface Modifier {
+  /** Text printed in the user's language, without roll ranges or tags. */
+  readonly displayText?: string;
   /** Modifier text with any advanced-description value ranges removed. */
   readonly text: string;
   readonly type: ModifierType;
@@ -72,6 +74,13 @@ export interface Requirements {
 
 /** Fields shared by every parsed item. */
 interface ItemBase {
+  /** Canonical English fields drive trade. Localized fields are display-only. */
+  readonly language?: 'ru';
+  readonly displayName?: string;
+  readonly displayItemClass?: string;
+  readonly displayBaseType?: string;
+  /** Translated property keys for the few trade filters which reread the copy. */
+  readonly normalizedText?: string;
   readonly stackSize?: { current: number; max: number };
   readonly itemClass: string;
   readonly rawText: string;
@@ -180,7 +189,24 @@ export interface CatalogueItem extends ItemBase {
 export type ParsedItem =
   CurrencyItem | DivinationCardItem | GemItem | EquipmentItem | MapItem | CatalogueItem;
 
-export function itemStateSuffix(item: ParsedItem): string {
+const russianStates: Record<string, string> = {
+  Normal: 'Обычный',
+  Magic: 'Волшебный',
+  Fractured: 'Расколотый',
+  Synthesised: 'Синтезированный',
+  Unidentified: 'Неопознано',
+  Corrupted: 'Осквернено',
+  'Twice corrupted': 'Дважды осквернено',
+  Unrevealed: 'Не раскрыто',
+  Desecrated: 'Очернено',
+  Sanctified: 'Освящено',
+  Mirrored: 'Отражено',
+};
+
+export function itemStateSuffix(
+  item: ParsedItem,
+  language: 'ru' | 'en' = item.language ?? 'en',
+): string {
   const flags: string[] = [];
   if ('rarity' in item && (item.rarity === 'normal' || item.rarity === 'magic'))
     flags.push(item.rarity === 'normal' ? 'Normal' : 'Magic');
@@ -194,7 +220,9 @@ export function itemStateSuffix(item: ParsedItem): string {
   if (item.kind === 'equipment' && item.desecrated) flags.push('Desecrated');
   if ('sanctified' in item && item.sanctified) flags.push('Sanctified');
   if ('mirrored' in item && item.mirrored) flags.push('Mirrored');
-  return flags.length ? ` (${flags.join(', ')})` : '';
+  return flags.length
+    ? ` (${flags.map((flag) => (language === 'ru' ? (russianStates[flag] ?? flag) : flag)).join(', ')})`
+    : '';
 }
 
 export type ParseErrorCode =

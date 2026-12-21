@@ -4,32 +4,32 @@ namespace ExileWorth.Windows;
 
 internal sealed class PriceWindow : Form
 {
-    private readonly FlatButton league = new(ButtonKind.Secondary, "League ▾") { AccessibleName = "Trade league" };
+    private readonly FlatButton league = new(ButtonKind.Secondary, "Лига ▾") { AccessibleName = "Лига" };
     private readonly ContextMenuStrip leagueMenu = WindowTheme.Menu();
-    private readonly FlatButton currencyFilter = new(ButtonKind.Chip, "All  ▾") { AccessibleName = "Listing currency" };
+    private readonly FlatButton currencyFilter = new(ButtonKind.Chip, "Все  ▾") { AccessibleName = "Валюта цены" };
     private readonly ContextMenuStrip currencyMenu = WindowTheme.Menu();
     private readonly FlatButton[] gameButtons =
     [
         new(ButtonKind.Chip, "PoE 1") { Tag = "poe1", AccessibleName = "Path of Exile 1" },
         new(ButtonKind.Chip, "PoE 2") { Tag = "poe2", AccessibleName = "Path of Exile 2" },
     ];
-    private readonly FlatButton sellersFilter = new(ButtonKind.Chip, "Instant  ▾") { AccessibleName = "Sellers" };
+    private readonly FlatButton sellersFilter = new(ButtonKind.Chip, "Выкуп  ▾") { AccessibleName = "Продавцы" };
     private readonly ContextMenuStrip sellersMenu = WindowTheme.Menu();
     private Modifier[] currentFilters = [];
     private string? listingCurrency;
     private readonly PriceHeader hero = new(compact: false) { Dock = DockStyle.Fill, BackColor = WindowTheme.Card };
     private readonly ListingView listings = new(compact: false) { Dock = DockStyle.Fill };
-    private readonly FlatButton properties = new(ButtonKind.Icon, "⚙") { AccessibleName = "Edit item filters" };
+    private readonly FlatButton properties = new(ButtonKind.Icon, "⚙") { AccessibleName = "Фильтры предмета" };
     private readonly ModifierView filters = new() { Dock = DockStyle.Fill };
-    private readonly FlatButton paste = new(ButtonKind.Secondary, "Check clipboard");
-    private readonly FlatButton search = new(ButtonKind.Primary, "Search") { Enabled = false };
-    private readonly FlatButton open = new(ButtonKind.Ghost, "Open trade site ↗") { Enabled = false };
+    private readonly FlatButton paste = new(ButtonKind.Secondary, "Из буфера");
+    private readonly FlatButton search = new(ButtonKind.Primary, "Поиск") { Enabled = false };
+    private readonly FlatButton open = new(ButtonKind.Ghost, "Торговля ↗") { Enabled = false };
     private readonly Label listingHint = Ui.Label("", WindowTheme.Sans(8.5f), WindowTheme.Dim);
-    private readonly Label pricesHeading = Ui.Eyebrow("Asking prices");
-    private readonly Label modifiersHeading = Ui.Eyebrow("Match modifiers");
+    private readonly Label pricesHeading = Ui.Eyebrow("Цены продавцов");
+    private readonly Label modifiersHeading = Ui.Eyebrow("Свойства");
     private readonly NotifyIcon tray;
     private readonly ContextMenuStrip menu = WindowTheme.Menu();
-    private readonly ToolStripMenuItem updateMenuItem = new("Update ExileWorth") { Visible = false };
+    private readonly ToolStripMenuItem updateMenuItem = new("Обновить ExileWorth") { Visible = false };
     private readonly ToolStripSeparator updateMenuSeparator = new() { Visible = false };
     private Control? updateBanner;
     private string? dismissedUpdate;
@@ -37,7 +37,6 @@ internal sealed class PriceWindow : Form
     private readonly Worker worker = new();
     private readonly GamePriceOverlay overlay;
     private readonly TradeWatcher tradeWatcher;
-    private readonly UsageCounter usageCounter;
     private Listing[] currentListings = [];
     /// <summary>Each game remembers its own league: PoE 1 keeps the original file.</summary>
     private static string LeaguePath(string game) => Path.Combine(
@@ -51,10 +50,10 @@ internal sealed class PriceWindow : Form
     private readonly Control pricePage;
     private readonly ReleaseNews news = new();
     private readonly HomePage home;
-    private readonly FlatButton watch = new(ButtonKind.Chip, "Watch item") { Visible = false };
+    private readonly FlatButton watch = new(ButtonKind.Chip, "Следить") { Visible = false };
     private WatchItem? draft;
     private readonly List<(FlatButton Button, Control Page)> navigation = [];
-    private readonly Label statusTitle = Ui.Label("Waiting for the game", WindowTheme.Sans(8.5f, FontStyle.Bold), WindowTheme.Foreground);
+    private readonly Label statusTitle = Ui.Label("Ожидание игры", WindowTheme.Sans(8.5f, FontStyle.Bold), WindowTheme.Foreground);
     private readonly Label statusMeta = Ui.Label("", WindowTheme.Mono(7.5f), WindowTheme.Muted);
     private readonly Panel statusDot = new() { Size = new Size(7, 7), Margin = new Padding(0, 6, 7, 0) };
     private readonly System.Windows.Forms.Timer gameWatch = new() { Interval = 3000 };
@@ -136,8 +135,8 @@ internal sealed class PriceWindow : Form
         ShowInTaskbar = true;
 
         league.Click += (_, _) => leagueMenu.Show(league, new Point(0, league.Height + 4));
-        listings.Placeholder = "Listings appear here after a price check.";
-        filters.Placeholder = "Modifiers you can match appear here.";
+        listings.Placeholder = "После оценки здесь появятся предложения.";
+        filters.Placeholder = "Здесь появятся свойства для сравнения.";
         filters.Changed += () => search.Enabled = hasItem && !busy && CooldownSeconds == 0 && filters.HasValidMinimums;
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
 
@@ -160,7 +159,7 @@ internal sealed class PriceWindow : Form
                 _ = RunAsync(() => ContinueRewardsAsync(target, revision));
             else if (overlay.WatchingRewards)
             {
-                statusText = "Press the price shortcut to start a new scan";
+                statusText = "Нажмите клавиши оценки для нового сканирования";
                 Render();
             }
         };
@@ -188,9 +187,9 @@ internal sealed class PriceWindow : Form
         updateMenuItem.Click += async (_, _) => { Reveal(); await InstallUpdateAsync(); };
         menu.Items.Add(updateMenuItem);
         menu.Items.Add(updateMenuSeparator);
-        menu.Items.Add("Open ExileWorth", null, (_, _) => Reveal());
+        menu.Items.Add("Открыть ExileWorth", null, (_, _) => Reveal());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Quit", null, (_, _) => { quitting = true; Close(); });
+        menu.Items.Add("Выход", null, (_, _) => { quitting = true; Close(); });
         tray = new() { Text = "ExileWorth", Icon = Icon, Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => Reveal();
         tray.BalloonTipClicked += (_, _) => { if (pages.Updates.Available is not null) Reveal(); };
@@ -202,7 +201,7 @@ internal sealed class PriceWindow : Form
         paste.Click += async (_, _) => await RunAsync(async () =>
         {
             ClearPrice();
-            if (!Clipboard.ContainsText()) throw new InvalidOperationException("Copy item text from Path of Exile first (Ctrl + C).");
+            if (!Clipboard.ContainsText()) throw new InvalidOperationException("Сначала скопируйте предмет в Path of Exile (Ctrl + C).");
             await CheckAsync(Clipboard.GetText(), null);
         });
         search.Click += async (_, _) => await RunAsync(() => CheckAsync(null, !filters.HasFilters ? null : filters.Selected, filters.Minimums));
@@ -223,7 +222,6 @@ internal sealed class PriceWindow : Form
 
         tradeWatcher.BuyRequest += target => { if (!IsDisposed) overlay.OpenTrades(target); };
         tradeWatcher.Tick += () => overlay.FollowGame();
-        usageCounter = new UsageCounter(() => preferences);
         gameWatch.Tick += (_, _) => { CheckForGameLaunch(); home.Poll(); if (Visible) UpdateGameStatus(); };
         gameWatch.Start();
         cooldownTimer.Tick += (_, _) =>
@@ -269,7 +267,7 @@ internal sealed class PriceWindow : Form
         var name = Ui.Label("ExileWorth", WindowTheme.Sans(11f, FontStyle.Bold), WindowTheme.Foreground);
         name.Margin = new Padding(0, S(1), 0, 0);
         // The version makes a stale copy left running in the tray easy to spot.
-        var sub = Ui.Label($"PRICE CHECK · v{Program.Version}", WindowTheme.Mono(6.5f), WindowTheme.Dim);
+        var sub = Ui.Label($"ОЦЕНКА · v{Program.Version}", WindowTheme.Mono(6.5f), WindowTheme.Dim);
         sub.Margin = Padding.Empty;
         brand.Controls.Add(name, 1, 0);
         brand.Controls.Add(sub, 1, 1);
@@ -279,14 +277,14 @@ internal sealed class PriceWindow : Form
         nav.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         foreach (var (label, glyph, page) in new (string, string, Control)[]
         {
-            ("Home", "home", home), ("Price Check", "search", pricePage), ("Trades", "trades", pages.Trades), ("Currency", "currency", pages.Currency),
-            ("What’s New", "sparkle", news), ("Settings", "settings", pages.Settings),
+            ("Главная", "home", home), ("Оценка", "search", pricePage), ("Сделки", "trades", pages.Trades), ("Валюта", "currency", pages.Currency),
+            ("Что нового", "sparkle", news), ("Настройки", "settings", pages.Settings),
         })
         {
             var button = new FlatButton(ButtonKind.Nav, label)
             {
                 Glyph = glyph, Dock = DockStyle.Top, Height = S(38),
-                Hint = page == news ? (news.Unread ? "NEW" : null) : page == pages.Settings ? "Ctrl+4" : $"Ctrl+{navigation.Count}",
+                Hint = page == news ? (news.Unread ? "НОВОЕ" : null) : page == pages.Settings ? "Ctrl+4" : $"Ctrl+{navigation.Count}",
             };
             button.Click += (_, _) => ShowPage(page);
             navigation.Add((button, page));
@@ -335,8 +333,8 @@ internal sealed class PriceWindow : Form
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var titles = Ui.Stack();
-        titles.Add(Ui.Label("Price Check", WindowTheme.Display(18f), WindowTheme.Foreground)).Margin = Padding.Empty;
-        titles.Add(Ui.Label($"Hover an item in Path of Exile and press {preferences.Shortcut}.", WindowTheme.Sans(9f), WindowTheme.Muted))
+        titles.Add(Ui.Label("Оценка", WindowTheme.Display(18f), WindowTheme.Foreground)).Margin = Padding.Empty;
+        titles.Add(Ui.Label($"Наведите на предмет и нажмите {preferences.Shortcut}.", WindowTheme.Sans(9f), WindowTheme.Muted, wrap: true))
             .Name = "shortcutHint";
         top.Controls.Add(titles, 0, 0);
         // Game switch beside the league, so PoE 1 / PoE 2 is always in view.
@@ -347,7 +345,7 @@ internal sealed class PriceWindow : Form
             string id = (string)button.Tag!;
             button.Margin = new Padding(0, 0, S(4), 0);
             button.Click += async (_, _) => await SelectGame(id);
-            gameTip.SetToolTip(button, $"Price check {DesktopPreferences.GameName(id)} items");
+            gameTip.SetToolTip(button, $"Оценка предметов в {DesktopPreferences.GameName(id)}");
             games.Controls.Add(button);
         }
         RefreshGameButtons();
@@ -378,7 +376,10 @@ internal sealed class PriceWindow : Form
         mods.Controls.Add(Ui.Row(properties, modifiersHeading), 0, 0);
         filters.Margin = new Padding(0, 0, 0, S(10));
         mods.Controls.Add(filters, 0, 1);
-        mods.Controls.Add(Ui.Row(search, paste), 0, 2);
+        var actions = Ui.Row(search, paste);
+        actions.WrapContents = true;
+        actions.Dock = DockStyle.Fill;
+        mods.Controls.Add(actions, 0, 2);
         modCard.Controls.Add(mods);
         page.Controls.Add(modCard, 0, 2);
 
@@ -403,7 +404,7 @@ internal sealed class PriceWindow : Form
             sellersMenu.Items.Add(option);
         }
         sellersFilter.Click += (_, _) => sellersMenu.Show(sellersFilter, new Point(0, sellersFilter.Height + 4));
-        new ToolTip().SetToolTip(sellersFilter, "Count Instant Buyout listings, In Person (whisper) listings, or both.\nIn Person prices can be bait from sellers who never answer.");
+        new ToolTip().SetToolTip(sellersFilter, "Выберите мгновенный выкуп, личную встречу или оба варианта.\nПри личной встрече продавец может занизить цену и не отвечать.");
         listTop.Controls.Add(sellersFilter, 1, 0);
         currencyFilter.Margin = new Padding(0, 0, 0, S(6));
         currencyMenu.ShowImageMargin = true;
@@ -414,7 +415,7 @@ internal sealed class PriceWindow : Form
             currencyMenu.Items.Add(option);
         }
         currencyFilter.Click += (_, _) => currencyMenu.Show(currencyFilter, new Point(0, currencyFilter.Height + 4));
-        new ToolTip().SetToolTip(currencyFilter, "Only show listings priced in one currency");
+        new ToolTip().SetToolTip(currencyFilter, "Показывать цены только в выбранной валюте");
         listTop.Controls.Add(currencyFilter, 2, 0);
         RefreshSellersFilter();
         list.Controls.Add(listTop, 0, 0);
@@ -447,7 +448,7 @@ internal sealed class PriceWindow : Form
     {
         var entry = DesktopPreferences.ListingStatuses.First(option => option.Id == ListingStatus);
         sellersFilter.Text = $"{entry.Short}  ▾";
-        sellersFilter.AccessibleName = $"Sellers: {entry.Label}";
+        sellersFilter.AccessibleName = $"Продавцы: {entry.Label}";
         foreach (ToolStripMenuItem item in sellersMenu.Items)
             item.Checked = Equals(item.Tag, entry.Id);
     }
@@ -514,11 +515,11 @@ internal sealed class PriceWindow : Form
         statusDot.Invalidate();
         statusTitle.Text = error switch
         {
-            1409 => "Shortcut in use",
-            0 => running ? "Overlay armed" : "Waiting for the game",
-            _ => $"Shortcut error {error}",
+            1409 => "Клавиши заняты",
+            0 => running ? "Оверлей готов" : "Ожидание игры",
+            _ => $"Ошибка клавиш {error}",
         };
-        statusMeta.Text = error == 0 ? hotkey?.Unavailable ?? $"{preferences.Shortcut} on hover" : "Change in Settings";
+        statusMeta.Text = error == 0 ? hotkey?.Unavailable ?? $"{preferences.Shortcut} при наведении" : "Смените в настройках";
     }
 
     /// <summary>
@@ -539,13 +540,13 @@ internal sealed class PriceWindow : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var text = Ui.Stack();
-        text.Add(Ui.Label("Start ExileWorth when your computer starts?", WindowTheme.Sans(10f, FontStyle.Bold), WindowTheme.Foreground)).Margin = Padding.Empty;
+        text.Add(Ui.Label("Запускать ExileWorth вместе с Windows?", WindowTheme.Sans(10f, FontStyle.Bold), WindowTheme.Foreground)).Margin = Padding.Empty;
         var hint = text.Add(Ui.Label(
-            "It waits in the notification area and opens the main window when you launch PoE 1 or PoE 2. " +
-            "You can change this any time in Settings.", WindowTheme.Sans(8.5f), WindowTheme.Muted, wrap: true));
+            "Приложение останется в трее и откроет окно при запуске PoE 1 или PoE 2. " +
+            "Это можно изменить в настройках.", WindowTheme.Sans(8.5f), WindowTheme.Muted, wrap: true));
         hint.Margin = new Padding(0, S(2), S(12), 0);
-        var turnOn = new FlatButton(ButtonKind.Primary, "Turn on") { Anchor = AnchorStyles.Right };
-        var notNow = new FlatButton(ButtonKind.Ghost, "Not now") { Anchor = AnchorStyles.Right, Margin = Padding.Empty };
+        var turnOn = new FlatButton(ButtonKind.Primary, "Включить") { Anchor = AnchorStyles.Right };
+        var notNow = new FlatButton(ButtonKind.Ghost, "Не сейчас") { Anchor = AnchorStyles.Right, Margin = Padding.Empty };
         layout.Controls.Add(text, 0, 0);
         layout.Controls.Add(turnOn, 1, 0);
         layout.Controls.Add(notNow, 2, 0);
@@ -559,7 +560,7 @@ internal sealed class PriceWindow : Form
                 try { Startup.SetEnabled(true); }
                 catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
                 {
-                    hint.Text = "Windows did not allow it. Try Start with Windows in Settings.";
+                    hint.Text = "Windows запретила автозапуск. Попробуйте включить его в настройках.";
                     hint.ForeColor = WindowTheme.Down;
                     return;
                 }
@@ -602,9 +603,9 @@ internal sealed class PriceWindow : Form
         var hint = text.Add(Ui.Label("", WindowTheme.Sans(8.5f), WindowTheme.Muted, wrap: true));
         hint.Margin = new Padding(0, S(2), S(12), 0);
         hint.Name = "updateHint";
-        var install = new FlatButton(ButtonKind.Primary, "Update now") { Anchor = AnchorStyles.Right, Name = "updateInstall" };
-        var notes = new FlatButton(ButtonKind.Ghost, "What's new ↗") { Anchor = AnchorStyles.Right, Name = "updateNotes" };
-        var later = new FlatButton(ButtonKind.Ghost, "Later") { Anchor = AnchorStyles.Right, Margin = Padding.Empty, Name = "updateLater" };
+        var install = new FlatButton(ButtonKind.Primary, "Обновить") { Anchor = AnchorStyles.Right, Name = "updateInstall" };
+        var notes = new FlatButton(ButtonKind.Ghost, "Что нового ↗") { Anchor = AnchorStyles.Right, Name = "updateNotes" };
+        var later = new FlatButton(ButtonKind.Ghost, "Позже") { Anchor = AnchorStyles.Right, Margin = Padding.Empty, Name = "updateLater" };
         layout.Controls.Add(text, 0, 0);
         layout.Controls.Add(install, 1, 0);
         layout.Controls.Add(notes, 2, 0);
@@ -631,19 +632,19 @@ internal sealed class PriceWindow : Form
         var updates = pages.Updates;
         var release = updates.Available;
         updateMenuItem.Visible = updateMenuSeparator.Visible = release is not null;
-        if (release is not null) updateMenuItem.Text = $"Update to {release.Version}";
-        tray.Text = release is null ? "ExileWorth" : $"ExileWorth · {release.Version} available";
+        if (release is not null) updateMenuItem.Text = $"Обновить до {release.Version}";
+        tray.Text = release is null ? "ExileWorth" : $"ExileWorth · доступна версия {release.Version}";
         overlay.ShowUpdate(release?.Version, updates.Installing);
 
         updateBanner.Visible = release is not null && (updates.Installing || dismissedUpdate != release.Version);
         if (release is not null)
         {
             if (updateBanner.Controls.Find("updateTitle", true).FirstOrDefault() is Label title)
-                title.Text = updates.Installing ? $"Updating to ExileWorth {release.Version}" : $"ExileWorth {release.Version} is available";
+                title.Text = updates.Installing ? $"Установка ExileWorth {release.Version}" : $"Доступен ExileWorth {release.Version}";
             if (updateBanner.Controls.Find("updateHint", true).FirstOrDefault() is Label hint)
-                hint.Text = updates.Installing ? updates.Progress ?? "Preparing the update…" :
-                    $"You have {Program.Version}. Update now to get the latest fixes: ExileWorth downloads it from GitHub, " +
-                    "checks it, and restarts in about a minute. Your settings stay.";
+                hint.Text = updates.Installing ? updates.Progress ?? "Подготовка обновления…" :
+                    $"Установлена версия {Program.Version}. ExileWorth загрузит обновление с GitHub, " +
+                    "проверит его и перезапустится примерно через минуту. Настройки сохранятся.";
             foreach (string name in new[] { "updateInstall", "updateNotes", "updateLater" })
                 if (updateBanner.Controls.Find(name, true).FirstOrDefault() is FlatButton button) button.Enabled = !updates.Installing;
         }
@@ -651,8 +652,8 @@ internal sealed class PriceWindow : Form
         // One notification per version, even across restarts.
         if (release is not null && !updates.Installing && UpdateService.NotifiedVersion != release.Version)
         {
-            tray.ShowBalloonTip(10_000, $"ExileWorth {release.Version} is available",
-                "Click to open ExileWorth and update. It takes about a minute and keeps your settings.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(10_000, $"Доступен ExileWorth {release.Version}",
+                "Нажмите, чтобы открыть ExileWorth и обновить его. Настройки сохранятся.", ToolTipIcon.Info);
             UpdateService.NotifiedVersion = release.Version;
         }
     }
@@ -670,7 +671,7 @@ internal sealed class PriceWindow : Form
         }
         catch (UpdateException error)
         {
-            var answer = MessageBox.Show(this, $"{error.Message}\n\nOpen the download page on GitHub?", "ExileWorth update",
+            var answer = MessageBox.Show(this, $"{error.Message}\n\nОткрыть страницу загрузки на GitHub?", "Обновление ExileWorth",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (answer == DialogResult.Yes) Process.Start(new ProcessStartInfo(release.PageUrl) { UseShellExecute = true });
         }
@@ -685,14 +686,14 @@ internal sealed class PriceWindow : Form
         news.SetShortcut(updated.Shortcut);
         if (themeChanged) WindowTheme.ApplyTheme(updated.Theme);
         if (pricePage.Controls.Find("shortcutHint", true).FirstOrDefault() is Label hint)
-            hint.Text = $"Hover an item in Path of Exile and press {updated.Shortcut}.";
+            hint.Text = $"Наведите на предмет и нажмите {updated.Shortcut}.";
         UpdateGameStatus();
         if (!hasItem && !busy) ShowShortcutHint();
     }
 
     private void ShowShortcutHint()
     {
-        statusText = $"Hover an item in Path of Exile and press {preferences.Shortcut}, or copy it and use Check clipboard.";
+        statusText = $"Наведите на предмет и нажмите {preferences.Shortcut} или скопируйте его и выберите «Из буфера».";
         Render();
     }
 
@@ -730,7 +731,7 @@ internal sealed class PriceWindow : Form
         if (justUpdated)
         {
             UpdateService.CleanUpAfterUpdate();
-            tray.ShowBalloonTip(6_000, $"ExileWorth updated to {Program.Version}", "Your settings and shortcut are unchanged.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(6_000, $"ExileWorth обновлён до {Program.Version}", "Настройки и сочетание клавиш сохранены.", ToolTipIcon.Info);
         }
         WindowTheme.ApplyTitleBar(Handle, WindowTheme.Background);
         hotkey = new GameHotkey(Handle, preferences.Shortcut, active =>
@@ -862,7 +863,7 @@ internal sealed class PriceWindow : Form
     {
         // Hide only for the screenshot. Restore the previous ranking at its
         // dragged position while OCR runs, so another scroll can be queued.
-        statusText = "Reading next rewards…";
+        statusText = "Распознавание следующих наград…";
         overlay.HideForCapture();
         Task<string[]> read;
         try
@@ -878,13 +879,13 @@ internal sealed class PriceWindow : Form
         var page = await read;
         if (!CanScrollRewards(target, revision))
         {
-            if (!IsDisposed) statusText = "Scan paused · Press the price shortcut to resume";
+            if (!IsDisposed) statusText = "Пауза. Нажмите клавиши оценки, чтобы продолжить.";
             return;
         }
         var rows = rewardPages.AppendScroll(page, leagueName, revision, target, Environment.TickCount64);
         if (rows == null)
         {
-            statusText = "No new offers · Scroll again or close to reset";
+            statusText = "Новых предложений нет. Листайте дальше или закройте окно.";
             return;
         }
         tradeUrl = null;
@@ -897,7 +898,7 @@ internal sealed class PriceWindow : Form
         await Task.Delay(50);
         if (IsDisposed || GameHotkey.ForegroundGame() != target) return;
         string league = leagueName;
-        if (string.IsNullOrWhiteSpace(league)) { statusText = "Select your PoE 2 league first."; return; }
+        if (string.IsNullOrWhiteSpace(league)) { statusText = "Сначала выберите лигу PoE 2."; return; }
         var prices = RewardRates(league);
         // Never merge a provisional read into pinned pages or select a winner.
         bool previewShown = false;
@@ -909,11 +910,11 @@ internal sealed class PriceWindow : Form
                 if (IsDisposed || game != "poe2" || leagueName != league ||
                     GameHotkey.ForegroundGame() != target || overlay.CombiningPages) return;
                 var rates = prices.IsCompletedSuccessfully ? prices.Result : null;
-                itemName = "Runeshape combinations";
-                meta = "Verifying rows…";
+                itemName = "Комбинации рун";
+                meta = "Проверка строк…";
                 var rank = Runeshapes.Rank(provisional, rates?.Rows.Select(r => (r.Name, r.Chaos)) ?? [],
                     new Dictionary<string, Runeshapes.Quote?>(), false);
-                rewardSummary = rank.Priced > 0 ? rank.Text : "Reading rewards and loading exchange prices…";
+                rewardSummary = rank.Priced > 0 ? rank.Text : "Распознавание наград и загрузка курсов…";
                 previewShown = true;
                 overlay.Open(target, false);
                 Render();
@@ -932,7 +933,7 @@ internal sealed class PriceWindow : Form
         rows = rewardPages.Add(rows, overlay.CombiningPages, leagueName, overlay.ComparisonRevision, target, Environment.TickCount64);
         if (rows.Length == 0)
         {
-            statusText = "No reward recognized. Keep the English list and tooltip visible and try again.";
+            statusText = "Награды не распознаны. Откройте весь список. Для русского текста нужен пакет OCR Windows (русский).";
             return;
         }
         await PriceRewardsAsync(target, league, rows, prices, emptyPage);
@@ -954,23 +955,22 @@ internal sealed class PriceWindow : Form
         {
             var rank = Runeshapes.Rank(rows, rewardMarket?.Rows.Select(r => (r.Name, r.Chaos)) ?? [], quotes, done);
             bool combined = rewardPages.Scans > 1;
-            rewardSummary = combined ? rank.Text.Replace("★ BEST   ", "★ BEST SEEN   ") : rank.Text;
-            if (emptyPage) rewardSummary = "No new rows read · showing earlier offers\n" + rewardSummary;
+            rewardSummary = combined ? rank.Text.Replace("★ ЛУЧШЕЕ   ", "★ ЛУЧШЕЕ ИЗ ВИДИМЫХ   ") : rank.Text;
+            if (emptyPage) rewardSummary = "Новых строк нет. Показаны предыдущие предложения.\n" + rewardSummary;
             meta = done
-                ? $"{rank.Priced}/{rank.Detected} priced · {(combined ? $"{rewardPages.Scans} scans · " : "in view · ")}{(rank.Partial ? "Partial scan · verify" : "asks & 24h exchange")} · ex"
+                ? $"Оценено {rank.Priced}/{rank.Detected} · {(combined ? $"сканов {rewardPages.Scans} · " : "на экране · ")}{(rank.Partial ? "не всё видно, сверьте" : "цены и курс за сутки")} · ex"
                 : statusText;
             if (done)
             {
                 statusText = overlay.CombiningPages
-                    ? "Scroll the game list and pause · Close to reset"
-                    : "Pin and scroll the game list to scan more offers";
-                if (Uri.TryCreate(rank.Url, UriKind.Absolute, out var link) &&
-                    link.Scheme == Uri.UriSchemeHttps && link.Host == "www.pathofexile.com") tradeUrl = link;
+                    ? "Прокрутите список и подождите. Закройте для сброса."
+                    : "Закрепите окно и прокрутите список в игре.";
+                tradeUrl = TradeLink(rank.Url);
             }
             Render();
         }
-        itemName = "Runeshape combinations";
-        statusText = rewardMarket == null ? "Loading exchange prices…" : "Checking offers…";
+        itemName = "Комбинации рун";
+        statusText = rewardMarket == null ? "Загрузка курсов…" : "Проверка предложений…";
         ShowRanking(false);
         if (scrollRevision == null) overlay.Open(target, false);
         Render();
@@ -978,7 +978,7 @@ internal sealed class PriceWindow : Form
         {
             rewardMarket = await prices;
             if (!Current()) return;
-            statusText = "Checking offers…";
+            statusText = "Проверка предложений…";
             ShowRanking(false);
         }
         foreach (var row in gems)
@@ -988,7 +988,7 @@ internal sealed class PriceWindow : Form
             for (int attempt = 0; attempt < 2; attempt++)
             {
                 if (!Current()) return;
-                statusText = $"Checking {quotes.Count + 1} of {gems.Length} gems…";
+                statusText = $"Проверка камня {quotes.Count + 1} из {gems.Length}…";
                 ShowRanking(false);
                 try
                 {
@@ -1004,11 +1004,11 @@ internal sealed class PriceWindow : Form
                     if (attempt != 0 || e.RetryAfterMs is not (> 0 and <= 30000))
                     {
                         ShowRanking(true);
-                        statusText = "Trade cooldown. Some prices unavailable.";
+                        statusText = "Лимит запросов. Часть цен недоступна.";
                         return;
                     }
                     var wait = (int)Math.Ceiling(e.RetryAfterMs.Value) + 250;
-                    statusText = $"Trade cooldown · retrying in {(wait + 999) / 1000}s…";
+                    statusText = $"Лимит запросов. Повтор через {(wait + 999) / 1000} с…";
                     ShowRanking(false);
                     await Task.Delay(wait);
                 }
@@ -1041,23 +1041,23 @@ internal sealed class PriceWindow : Form
 
     private Task CaptureAsync(nint game, bool pinOnOpen = false) => RunAsync(async () =>
     {
-        statusText = "Copying item from Path of Exile…";
+        statusText = "Копирование предмета из Path of Exile…";
         ClearPrice(capturing: true);
         Render();
         string? text;
         try
         {
             text = await GameHotkey.CopyItemAsync(game, pinOnOpen ? Keys.E : preferences.Shortcut.Key, preferences.AdvancedItemCopy != true);
-            if (this.game == "poe2" && text is not null && !text.Contains("Rarity:", StringComparison.OrdinalIgnoreCase))
+            if (this.game == "poe2" && text is not null && Runeshapes.NeedsScan(text))
             {
-                statusText = "Reading Runeshape rewards…";
+                statusText = "Распознавание наград экспедиции…";
                 await ScanRewardsAsync(game);
                 return;
             }
         }
         catch (TimeoutException) when (game == GameHotkey.ForegroundGame() && this.game == "poe2")
         {
-            statusText = "Reading Runeshape rewards…";
+            statusText = "Распознавание наград экспедиции…";
             await ScanRewardsAsync(game);
             return;
         }
@@ -1072,7 +1072,7 @@ internal sealed class PriceWindow : Form
         if (IsDisposed) return;
         if (text is null)
         {
-            statusText = "Item copy cancelled. Release the shortcut keys and try again.";
+            statusText = "Копирование отменено. Отпустите клавиши и повторите попытку.";
             return;
         }
         rewardPages.Reset();
@@ -1081,11 +1081,11 @@ internal sealed class PriceWindow : Form
 
     private string CooldownMessage(int seconds)
     {
-        string message = pendingPrice is null ? $"Trade API cooldown · {seconds}s" : $"Refreshing in {seconds}s…";
+        string message = pendingPrice is null ? $"Лимит запросов · {seconds} с" : $"Обновление через {seconds} с…";
         if (cachedPrice is not { } price) return message;
         long age = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - price.At) / 1000;
         return age is >= 0 and < 300
-            ? $"Cached · {price.Amount:G5} {price.Currency} · {age}s ago · {message}"
+            ? $"Из кэша · {price.Amount:G5} {price.Currency} · {age} с назад · {message}"
             : message;
     }
 
@@ -1112,14 +1112,14 @@ internal sealed class PriceWindow : Form
                 // The engine parses the copied item before contacting the API and
                 // retains it, so Search can retry even if the first lookup failed.
                 if (copiedItem is not null) hasItem = true;
-                statusText = $"Ready. Hover an item and press {preferences.Shortcut} again.";
+                statusText = $"Готово. Наведите на предмет и снова нажмите {preferences.Shortcut}.";
                 cooldownTimer.Start();
             }
             else
             {
                 if (error is TradeException { Code: "not_searchable" } && copiedItem is not null)
                 {
-                    itemName = "Item cannot be priced";
+                    itemName = "Не удалось оценить предмет";
                     meta = "";
                 }
                 statusText = error.Message;
@@ -1154,7 +1154,7 @@ internal sealed class PriceWindow : Form
         filters.Enabled = !busy && CooldownSeconds == 0;
         currencyFilter.Enabled = sellersFilter.Enabled = !busy && CooldownSeconds == 0;
         search.Enabled = hasItem && !busy && CooldownSeconds == 0 && filters.HasValidMinimums;
-        search.Text = CooldownSeconds > 0 ? $"Wait {CooldownSeconds}s" : busy && hasItem ? "Searching…" : exchange is not null ? "Refresh" : "Search";
+        search.Text = CooldownSeconds > 0 ? $"Ещё {CooldownSeconds} с" : busy && hasItem ? "Поиск…" : exchange is not null ? "Обновить" : "Поиск";
         watch.Visible = draft != null && !busy && tradeUrl != null;
         open.Enabled = tradeUrl is not null && !busy;
     }
@@ -1164,28 +1164,28 @@ internal sealed class PriceWindow : Form
     {
         int seconds = CooldownSeconds;
         string message = seconds > 0 ? CooldownMessage(seconds) : statusText;
-        string title = itemName ?? (busy ? "Checking prices…" : hasItem ? "Unknown item" : "No item checked yet");
+        string title = itemName ?? (busy ? "Проверка цен…" : hasItem ? "Неизвестный предмет" : "Выберите предмет");
         hero.Show(title, rewardSummary is not null || exchange is not null && seconds == 0 ? meta : message, typical, total, exchange is not null);
         listings.Exchange = exchange is not null;
         listings.ExchangeUnit = exchange?.Unit ?? "chaos";
-        pricesHeading.Text = exchange is null ? "TRADE LISTINGS" : "EXCHANGE OFFERS";
+        pricesHeading.Text = exchange is null ? "ПРЕДЛОЖЕНИЯ" : "КУРСЫ ОБМЕНА";
         properties.Visible = filters.HasProperties;
         properties.Selected = filters.PropertiesOpen;
         properties.Enabled = !busy;
-        modifiersHeading.Text = exchange is null ? "MATCH MODIFIERS" : "EXCHANGE INFO";
+        modifiersHeading.Text = exchange is null ? "СВОЙСТВА" : "ОБ ОБМЕНЕ";
         currencyFilter.Visible = sellersFilter.Visible = exchange is null;
-        open.Text = exchange is null ? "Open trade site ↗" : "Open exchange site ↗";
+        open.Text = exchange is null ? "Торговля ↗" : "Биржа ↗";
         open.AccessibleName = open.Text;
         listingHint.Text = currentListings.Any(listing => listing.Whisper is not null)
-            ? "Click a listing to copy its whisper." : "";
+            ? "Клик по цене копирует сообщение." : "";
         if (!ReferenceEquals(listings.Listings, currentListings)) listings.Listings = currentListings;
-        listings.Placeholder = rewardSummary ?? (busy ? "Searching…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"No exchange offers in {UnitName(exchange.Unit)}. The source remains Exchange; try again later." : hasItem ? "No asking prices matched. Try fewer modifiers or All currencies."
-            : "Listings appear here after a price check.");
+        listings.Placeholder = rewardSummary ?? (busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
+            : "После оценки здесь появятся предложения.");
         if (overlay.Visible)
         {
             overlay.Present(new PriceView(itemName ?? "ExileWorth", meta.Length > 0 && seconds == 0 ? meta : message, currentListings,
                 currentFilters, typical, total, listingCurrency, busy, hasItem, tradeUrl, seconds, exchange is not null,
-                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary), message, leagueName);
+                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary), message);
         }
     }
 
@@ -1200,13 +1200,18 @@ internal sealed class PriceWindow : Form
 
     private async Task LoadLeaguesAsync()
     {
-        statusText = "Loading trade leagues…";
+        statusText = "Загрузка лиг…";
         Render();
         var data = await worker.SendAsync<LeagueResult>(new { action = "leagues", preferred, game });
         if (IsDisposed) return;
         SetLeagues(data.Leagues, data.Selected);
         ShowShortcutHint();
     }
+
+    private static Uri? TradeLink(string? address) =>
+        Uri.TryCreate(address, UriKind.Absolute, out var url) &&
+        url.Scheme == Uri.UriSchemeHttps && url.Host is "www.pathofexile.com" or "ru.pathofexile.com"
+            ? url : null;
 
     private async Task CheckAsync(string? text, string[]? enabled, Dictionary<string, double>? minimums = null, bool retry = false)
     {
@@ -1224,7 +1229,7 @@ internal sealed class PriceWindow : Form
         total = 0;
         meta = "";
         currentListings = [];
-        statusText = "Checking item or exchange prices…";
+        statusText = "Проверка цен и курсов…";
         Render();
         PriceResult result;
         try
@@ -1234,7 +1239,7 @@ internal sealed class PriceWindow : Form
             result = await worker.SendAsync<PriceResult>(new { action = "check", progress = true, preferred, text, enabled, minimums, currency = listingCurrency, game, status = ListingStatus },
                 progress: message => {
                     if (IsDisposed || nextCapture != null) return;
-                    statusText = message.Length == 0 ? "Checking listings…" : message + " · Checking listings…";
+                    statusText = message.Length == 0 ? "Проверка объявлений…" : message + " · Проверка объявлений…";
                     Render();
                 });
         }
@@ -1253,35 +1258,40 @@ internal sealed class PriceWindow : Form
         hasItem = true;
         filters.SetItems(result.Filters);
         currentFilters = result.Filters;
-        itemName = result.ItemName ?? "Price Check";
+        itemName = result.ItemName ?? "Оценка";
         typical = result.Typical;
         exchange = result.Exchange;
         total = result.Total;
         currentListings = result.Listings;
         _ = CurrencyIcons.LoadAsync(pages.Worker, game, currentListings.Select(listing => listing.Currency).Distinct());
-        if (Uri.TryCreate(result.TradeUrl, UriKind.Absolute, out var url) &&
-            url.Scheme == Uri.UriSchemeHttps && url.Host == "www.pathofexile.com")
-            tradeUrl = url;
+        tradeUrl = TradeLink(result.TradeUrl);
         if (exchange is not null)
         {
-            meta = exchange.PerItemChaos is null ? $"Exchange · no offers in {UnitName(exchange.Unit)}"
+            meta = exchange.PerItemChaos is null ? $"Биржа · нет предложений за {UnitName(exchange.Unit)}"
                 : exchange.Quantity > 1 && exchange.StackChaos is double stack
-                    ? $"Stack {exchange.Quantity} ≈ {WindowTheme.ExchangeAmount(stack)} {exchange.Unit}" : "Exchange · bulk offers";
+                    ? $"Стопка {exchange.Quantity} шт. ≈ {WindowTheme.ExchangeAmount(stack)} {exchange.Unit}" : "Биржа · оптовые предложения";
             var checkedAt = DateTimeOffset.FromUnixTimeMilliseconds(exchange.UpdatedAt).ToLocalTime();
-            statusText = $"Bulk asking rates · {result.Total} offers · checked {checkedAt:HH:mm} · cached up to 5 min. Not live in-game orders.";
-            if (exchange.Item.Id == exchange.Unit) statusText = "Exchange · " + ReferenceText(exchange);
+            statusText = $"Оптовых предложений на сайте: {result.Total} · {checkedAt:HH:mm} · кэш до 5 мин.";
+            if (exchange.Item.Id == exchange.Unit) statusText = "Биржа · " + ReferenceText(exchange);
             filters.Placeholder = exchange.Item.Id == exchange.Unit ? ReferenceText(exchange)
-                : $"Bulk Item Exchange asking rates.\nChecked {checkedAt:HH:mm} · cached up to 5 min.\nSellers may require bulk purchases.\nNot live in-game exchange orders.";
+                : $"Курсы оптового обмена на сайте торговли.\nПроверено в {checkedAt:HH:mm} · кэш до 5 мин.\nУ продавца может быть минимальный объём.\nЗаявки из игры здесь не учитываются.";
             return;
         }
-        filters.Placeholder = filters.HasProperties ? "Use ⚙ to edit item filters." : "Modifiers you can match appear here.";
+        filters.Placeholder = filters.HasProperties ? "Нажмите ⚙, чтобы изменить фильтры." : "Здесь появятся свойства для сравнения.";
         string currency = GamePriceOverlay.CurrencyFilters.First(entry => entry.Id == listingCurrency).Short;
         string sellers = DesktopPreferences.ListingStatuses.First(entry => entry.Id == ListingStatus).Short;
-        string scope = listingCurrency is null ? $"{result.Selected} · {sellers}" : $"{result.Selected} · {sellers} · {currency} only";
-        meta = result.Total == 0 ? $"Trade · {scope} · no matches" : $"Trade · {scope} · {result.Total:N0} matches";
+        string title = result.Leagues.FirstOrDefault(entry => entry.Id == result.Selected)?.DisplayName ?? result.Selected;
+        string scope = listingCurrency is null ? $"{title} · {sellers}" : $"{title} · {sellers} · {currency}";
+        meta = result.Total == 0 ? $"{scope} · ничего не найдено" : $"{scope} · найдено {result.Total:N0}";
         statusText = result.Total == 0
-            ? filters.HasProperties ? "No matches. Open ⚙ to lower or untick an item filter, then Search." : $"Trade · no matches in {scope}. Try All currencies or fewer modifiers."
-            : $"Trade · {scope} · {result.Total:N0} matches · showing the {result.Listings.Length} cheapest asking prices.";
+            ? filters.HasProperties ? "Нет совпадений. Измените фильтры ⚙ и нажмите «Поиск»." : $"Нет совпадений в {scope}. Снимите фильтры или выберите «Все валюты»."
+            : $"Показано {result.Listings.Length} из {result.Total:N0} · от дешёвых к дорогим · {scope}";
+        if (result.SkippedRolls > 0)
+        {
+            string warning = $"Не учтено свойств: {result.SkippedRolls} · ";
+            meta = warning + meta;
+            statusText = warning + statusText;
+        }
     }
 
     private void CopyWhisper(Listing listing)
@@ -1290,11 +1300,11 @@ internal sealed class PriceWindow : Form
         try
         {
             Clipboard.SetText(listing.Whisper);
-            listingHint.Text = $"Whisper to {listing.AccountName} copied. Paste it in game chat.";
+            listingHint.Text = $"Сообщение для {listing.AccountName} скопировано. Вставьте в чат игры.";
         }
         catch (System.Runtime.InteropServices.ExternalException)
         {
-            listingHint.Text = "The clipboard is busy. Try again.";
+            listingHint.Text = "Буфер обмена занят. Повторите попытку.";
         }
     }
 
@@ -1306,15 +1316,15 @@ internal sealed class PriceWindow : Form
         leagueName = current?.Text ?? selected ?? "";
         if (game == "poe2" && !string.IsNullOrWhiteSpace(leagueName) && rewardLeague != leagueName)
             _ = WarmRewardsAsync(leagueName);
-        home.SelectScope(game, selected, leagueName);
-        league.Text = current is null ? "League ▾" : $"{current.Text}  ▾";
+        home.SelectScope(game, selected, current?.DisplayName ?? leagueName);
+        league.Text = current is null ? "Лига ▾" : $"{current.DisplayName}  ▾";
         var items = leagueMenu.Items.OfType<ToolStripMenuItem>().ToArray();
         if (!items.Select(item => (item.Tag as League)?.Id).SequenceEqual(available.Select(entry => (string?)entry.Id)))
         {
             while (leagueMenu.Items.Count > 0) leagueMenu.Items[0].Dispose();
             foreach (var entry in available)
             {
-                var option = new ToolStripMenuItem(entry.Text) { Tag = entry };
+                var option = new ToolStripMenuItem(entry.DisplayName) { Tag = entry };
                 option.Click += async (_, _) => await SelectLeague(entry);
                 leagueMenu.Items.Add(option);
             }
@@ -1334,11 +1344,11 @@ internal sealed class PriceWindow : Form
         return null;
     }
 
-    private static string UnitName(string unit) => unit == "exalted" ? "Exalted" : unit == "chaos" ? "Chaos" : unit;
+    private static string UnitName(string unit) => unit == "exalted" ? "сферы возвышения" : unit == "chaos" ? "сферы хаоса" : unit;
 
     private static string ReferenceText(ExchangeQuote quote) => quote.Unit == "exalted"
-        ? "Exalted is the reference currency: 1 Exalted Orb = 1 exalted."
-        : "Chaos is the reference currency: 1 Chaos Orb = 1 chaos.";
+        ? "Базовая валюта — сфера возвышения (1 ex)."
+        : "Базовая валюта — сфера хаоса (1 chaos).";
 
     /// <summary>
     /// Switches price checks between Path of Exile 1 and 2. The worker keeps a
@@ -1417,7 +1427,6 @@ internal sealed class PriceWindow : Form
             sellersMenu.Dispose();
             gameWatch.Dispose();
             tradeWatcher.Dispose();
-            usageCounter.Dispose();
             cooldownTimer.Dispose();
             tray?.Dispose();
             menu.Dispose();

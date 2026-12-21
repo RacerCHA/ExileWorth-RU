@@ -1,4 +1,9 @@
-export { parseLogLine, parseTradeWhisper, requestFromMessage } from './parse';
+export {
+  parseLogLine,
+  parseTradeWhisper,
+  requestFromMessage,
+  sameTradeLeague,
+} from './parse';
 export type { ParsedLine } from './parse';
 export {
   describeRequest,

@@ -27,6 +27,7 @@ import {
 } from './sections';
 import { isAnnotationLine, parseAnnotation, stripRanges } from './advanced';
 import { separateReminders } from './reminders';
+import { normalizeRussianCopy, russianItem } from './russian';
 
 const RARITIES: Record<string, ItemRarity | 'currency' | 'gem' | 'divination'> = {
   Normal: 'normal',
@@ -75,6 +76,11 @@ const FLAG_LINES = new Set([
 
 /** Usage hints the game appends; never modifiers. */
 const USAGE_PREFIXES = [
+  'Нажмите ПКМ',
+  'Щёлкните правой кнопкой',
+  'Поместите этот предмет',
+  'Поместите в',
+  'Используйте этот предмет',
   'Right click',
   'Right-click',
   'Can be used',
@@ -505,6 +511,21 @@ function selectModifiers(
 }
 
 export function parseItemText(text: string): ParseResult {
+  const normalized = normalizeRussianCopy(text);
+  if (normalized === undefined) return parseCanonical(text);
+  const result = parseCanonical(normalized);
+  if (!result.ok)
+    return {
+      ...result,
+      message:
+        result.code === 'unsupported_language'
+          ? 'Не удалось определить редкость. Скопируйте предмет целиком из PoE 2.'
+          : 'Не удалось прочитать предмет. Наведите на него курсор в PoE 2 и повторите проверку.',
+    };
+  return { ok: true, item: russianItem(result.item, text, normalized) };
+}
+
+function parseCanonical(text: string): ParseResult {
   if (text.trim() === '') {
     return { ok: false, code: 'empty', message: 'No text to parse.' };
   }
@@ -540,8 +561,7 @@ export function parseItemText(text: string): ParseResult {
     return {
       ok: false,
       code: 'not_an_item',
-      message:
-        'Missing item name. Copy an item in the game (English client) and try again.',
+      message: 'Missing item name. Copy an item in the game and try again.',
     };
   }
 
@@ -552,7 +572,7 @@ export function parseItemText(text: string): ParseResult {
       return {
         ok: false,
         code: 'not_an_item',
-        message: 'Copy a complete item from the English game client.',
+        message: 'Copy a complete item from the game client.',
       };
     }
     const state = scanSections(rest, {
@@ -585,7 +605,7 @@ export function parseItemText(text: string): ParseResult {
     return {
       ok: false,
       code: 'unsupported_language',
-      message: `Unrecognized rarity "${header.rarity}". Only the English game client is supported.`,
+      message: `Unrecognized rarity "${header.rarity}". Use an English or Russian PoE 2 item.`,
     };
   }
 
@@ -602,6 +622,7 @@ function buildItem(
   const isMap =
     header.itemClass === 'Maps' ||
     header.itemClass === 'Waystones' ||
+    /^Путев(?:ые камни|ой камень)$/i.test(header.itemClass) ||
     rest.some((section) =>
       section.some((line) => /^(?:Map|Waystone) Tier: /.test(line.trim())),
     );
@@ -668,8 +689,8 @@ function buildItem(
   // usual Unidentified flag. Other items can have individual hidden mods.
   const unrevealedHeart =
     rarity === 'unique' &&
-    name === 'Heart of the Well' &&
-    baseType === 'Diamond' &&
+    (name === 'Heart of the Well' || name === 'Сердце Колодца') &&
+    (baseType === 'Diamond' || baseType === 'Алмаз') &&
     /^\s*Take this item to the Well of Souls\b/im.test(rawText);
   const identified = !state.unidentified && !unrevealedHeart;
 

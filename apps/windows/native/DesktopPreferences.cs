@@ -40,17 +40,13 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
     string? ListingStatus = null, bool? UpdateChecks = null, bool? TradePopup = null,
     bool? UsageCount = null, string? Poe2ListingStatus = null)
 {
-    /// <summary>The anonymous "ExileWorth is open" count is sent unless turned off in Settings.</summary>
-    [JsonIgnore]
-    public bool SharesUsageCount => UsageCount != false;
-
     /// <summary>A buy request opens the Trades panel in game unless turned off in Settings.</summary>
     [JsonIgnore]
     public bool OpensTradesOnWhisper => TradePopup != false;
 
-    /// <summary>Automatic update checks are on unless turned off in Settings.</summary>
+    /// <summary>The Russian build checks upstream metadata only when explicitly requested or enabled.</summary>
     [JsonIgnore]
-    public bool ChecksForUpdates => UpdateChecks != false;
+    public bool ChecksForUpdates => UpdateChecks == true;
 
     /// <summary>
     /// Which sellers price checks count, as the trade site's status option: "securable" (Instant Buyout),
@@ -59,9 +55,9 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
     /// </summary>
     public static readonly (string Label, string Id, string Short)[] ListingStatuses =
     [
-        ("Instant Buyout", "securable", "Instant"),
-        ("In Person", "online", "In person"),
-        ("Instant Buyout and In Person", "available", "Both"),
+        ("Мгновенный выкуп", "securable", "Выкуп"),
+        ("Лично", "online", "Лично"),
+        ("Все предложения", "available", "Все"),
     ];
 
     /// <summary>
@@ -113,7 +109,7 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Vaaluation", "desktop-settings.json");
-    public static readonly DesktopPreferences Default = new(Shortcut.Default, true, AdvancedItemCopy: false, ShortcutDefaultsVersion: 1);
+    public static readonly DesktopPreferences Default = new(Shortcut.Default, true, AdvancedItemCopy: false, ShortcutDefaultsVersion: 1, Game: "poe2");
 
     internal static DesktopPreferences Upgrade(DesktopPreferences saved)
     {

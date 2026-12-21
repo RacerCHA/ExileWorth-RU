@@ -30,8 +30,8 @@ function ageOf(iso: string): string {
   if (Number.isNaN(then)) return '';
   const minutes = Math.max(0, Math.round((Date.now() - then) / 60_000));
   if (minutes < 1) return 'now';
-  if (minutes < 60) return `${minutes}m`;
-  return `${Math.round(minutes / 60)}h`;
+  if (minutes < 60) return `${minutes} мин`;
+  return `${Math.round(minutes / 60)} ч`;
 }
 
 export function TradeOverlay({
@@ -66,7 +66,9 @@ export function TradeOverlay({
   const run = useCallback((command: { text: string }) => {
     setSendError(null);
     sendChatCommand(command.text).catch((cause: unknown) => {
-      setSendError(cause instanceof Error ? cause.message : 'Could not send command.');
+      setSendError(
+        cause instanceof Error ? cause.message : 'Не удалось отправить команду.',
+      );
     });
   }, []);
 
@@ -78,16 +80,18 @@ export function TradeOverlay({
       >
         <View style={styles.waitingRow}>
           <View style={[styles.live, styles.liveOff]} />
-          <Text style={styles.waitingLabel}>Not watching</Text>
+          <Text style={styles.waitingLabel}>Отключено</Text>
         </View>
-        <Text style={styles.waitingText}>Track trade requests you send and receive.</Text>
+        <Text style={styles.waitingText}>
+          Отслеживайте входящие и исходящие торговые сообщения.
+        </Text>
         <Text style={styles.fineprint}>
-          ExileWorth reads the game's chat log from the moment you switch this on, keeps
-          only lines matching its trade-whisper wording, and discards the rest. Nothing is
-          uploaded, and the game's own options need no change.
+          После включения ExileWorth читает журнал игры и сохраняет только торговые
+          сообщения. Остальной чат сразу отбрасывается. Данные остаются на этом Mac.
+          Менять настройки игры не требуется.
         </Text>
         <Pressable style={styles.enable} onPress={onEnable}>
-          <Text style={styles.enableText}>Watch for trade whispers</Text>
+          <Text style={styles.enableText}>Отслеживать торговые сообщения</Text>
         </Pressable>
       </View>
     );
@@ -100,7 +104,7 @@ export function TradeOverlay({
       {needsPermission ? (
         <View style={styles.errorRow}>
           <Text style={styles.error}>
-            Buttons need Accessibility permission to send chat commands.
+            Для отправки команд разрешите универсальный доступ.
           </Text>
           <Pressable
             style={styles.fixButton}
@@ -108,7 +112,7 @@ export function TradeOverlay({
               requestAccessibility().catch(() => {});
             }}
           >
-            <Text style={styles.fixButtonText}>Grant…</Text>
+            <Text style={styles.fixButtonText}>Разрешить…</Text>
           </Pressable>
         </View>
       ) : null}
@@ -118,14 +122,14 @@ export function TradeOverlay({
         <View style={styles.errorRow}>
           <Text style={styles.error}>{sendError}</Text>
           {/* A permission failure is actionable, so offer the fix in place. */}
-          {sendError.includes('Accessibility') ? (
+          {/Accessibility|универсальный доступ/i.test(sendError) ? (
             <Pressable
               style={styles.fixButton}
               onPress={() => {
                 requestAccessibility().catch(() => {});
               }}
             >
-              <Text style={styles.fixButtonText}>Grant…</Text>
+              <Text style={styles.fixButtonText}>Разрешить…</Text>
             </Pressable>
           ) : null}
         </View>
@@ -141,11 +145,11 @@ export function TradeOverlay({
           <View style={styles.waiting}>
             <View style={styles.waitingRow}>
               <View style={styles.live} />
-              <Text style={styles.waitingLabel}>Watching chat</Text>
+              <Text style={styles.waitingLabel}>Читаем журнал чата</Text>
             </View>
             <Text style={styles.waitingText}>
-              Trade requests appear here when you message a seller or a buyer messages
-              you.
+              Когда вы напишете продавцу или покупатель напишет вам, запрос появится
+              здесь.
             </Text>
           </View>
         ) : (
@@ -170,7 +174,7 @@ export function TradeOverlay({
         onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}
       >
         <Pressable style={styles.hideout} onPress={() => run(hideoutCommand())}>
-          <Text style={styles.hideoutText}>Go to Hideout</Text>
+          <Text style={styles.hideoutText}>В убежище</Text>
         </Pressable>
       </View>
     </View>
@@ -201,7 +205,7 @@ function Row({
       <View style={styles.rowHead}>
         <Text style={styles.character} numberOfLines={1}>
           {request.direction === 'outgoing'
-            ? `To ${request.character}`
+            ? `Кому — ${request.character}`
             : request.character}
         </Text>
         <Text style={styles.age}>{ageOf(request.receivedAt)}</Text>
@@ -212,7 +216,7 @@ function Row({
       {/* The raw whisper, so the user can see exactly what was said. */}
       <View style={styles.whisperStrip}>
         <Text style={styles.whisperLabel}>
-          {request.direction === 'outgoing' ? 'sent' : 'wtb'}
+          {request.direction === 'outgoing' ? 'исх.' : 'вх.'}
         </Text>
         <Text style={styles.whisperText} numberOfLines={2}>
           {request.raw}
@@ -225,15 +229,15 @@ function Row({
       ) : null}
 
       <View style={styles.actions}>
-        <Action label="Invite" onPress={() => onCommand(inviteCommand(request))} />
-        <Action label="Trade" onPress={() => onCommand(tradeCommand(request))} />
+        <Action label="Пригласить" onPress={() => onCommand(inviteCommand(request))} />
+        <Action label="Обмен" onPress={() => onCommand(tradeCommand(request))} />
         <Action
-          label="Thanks"
+          label="Спасибо"
           onPress={() => onCommand(thanksCommand(request, thanksMessage))}
         />
-        <Action label="Kick" onPress={() => onCommand(kickCommand(request))} />
-        <Action label={showReply ? 'Hide' : 'Reply'} onPress={onToggleReply} />
-        <Action label="Done" onPress={onDone} />
+        <Action label="Исключить" onPress={() => onCommand(kickCommand(request))} />
+        <Action label={showReply ? 'Скрыть' : 'Ответить'} onPress={onToggleReply} />
+        <Action label="Готово" onPress={onDone} />
       </View>
 
       {showReply ? (

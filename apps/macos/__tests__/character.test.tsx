@@ -2,7 +2,7 @@ import React from 'react';
 import { AccessibilityInfo, NativeModules, Settings, Text, View } from 'react-native';
 import renderer, { act, type ReactTestRenderer } from 'react-test-renderer';
 import { CharacterBanner } from '../src/components/CharacterBanner';
-import { classes, detected, resolveCharacter } from '../src/state/character';
+import { classes, classLabel, detected, resolveCharacter } from '../src/state/character';
 jest.mock('react-native/Libraries/Settings/Settings', () => ({
   default: { get: jest.fn(), set: jest.fn() },
 }));
@@ -25,6 +25,29 @@ it('resolves base classes and ascendancies only in the correct game', () => {
   ).toMatchObject({ level: '43', ascendancy: 'Blood Mage' });
   expect(detected('poe1', { ...event, role: 'Duelist', level: 101 })).toBeNull();
 });
+
+it('resolves Russian classes and ascendancies to the existing PoE 2 identifiers', () => {
+  const event = { name: 'Искра', level: 12, role: 'Наемник' };
+  expect(detected('poe2', event)).toEqual({
+    name: 'Искра',
+    base: 'Mercenary',
+    ascendancy: '',
+    level: '12',
+  });
+  expect(detected('poe1', event)).toBeNull();
+  expect(detected('poe2', { ...event, role: 'Неизвестный' })).toBeNull();
+  for (const [base, options] of Object.entries(classes.poe2)) {
+    for (const id of [base, ...options]) {
+      const role = classLabel('poe2', id).toLowerCase();
+      expect(role).toMatch(/[а-яё]/);
+      expect(detected('poe2', { ...event, role })).toMatchObject({
+        base,
+        ascendancy: id === base ? '' : id,
+      });
+    }
+  }
+});
+
 it.each(['poe1', 'poe2'] as const)(
   'allows every %s portrait to be previewed and pinned without XP',
   async (game) => {
@@ -36,13 +59,13 @@ it.each(['poe1', 'poe2'] as const)(
       act(async () => {
         tree.root.findByProps({ accessibilityLabel: label }).props.onPress();
       });
-    await click('Find character');
-    await click('Enter manually');
+    await click('Найти персонажа');
+    await click('Ввести вручную');
     for (const [base, options] of Object.entries(classes[game])) {
-      await click(base);
-      await click(options[0]!);
+      await click(classLabel(game, base));
+      await click(classLabel(game, options[0]!));
     }
-    await click('Pin character');
+    await click('Закрепить персонажа');
     expect(Settings.set).toHaveBeenCalledWith({
       ['ew.character.' + game]: expect.objectContaining({ base: 'Witch' }),
     });
@@ -52,8 +75,8 @@ it.each(['poe1', 'poe2'] as const)(
         .map((t) => t.props.children)
         .join(''),
     ).not.toMatch(/XP|%/);
-    await click('Compact ⌃');
-    await click('Expand ⌄');
+    await click('Свернуть ⌃');
+    await click('Развернуть ⌄');
     await act(async () => tree.unmount());
   },
 );
@@ -85,7 +108,7 @@ it.each(['poe1', 'poe2'] as const)(
       });
       const button = (label: string) =>
         tree.root.findByProps({ accessibilityLabel: label }).props;
-      expect(button('Find character').disabled).toBe(false);
+      expect(button('Найти персонажа').disabled).toBe(false);
       const banner = tree.root.findAllByType(View).find((v) => v.props.onLayout)!;
       act(() => banner.props.onLayout({ nativeEvent: { layout: { width: 740 } } }));
       const portrait = () =>
@@ -102,25 +125,33 @@ it.each(['poe1', 'poe2'] as const)(
         .map((t) => t.props.children)
         .join('|');
       expect(copy).toContain(game === 'poe1' ? 'Bone Crypt' : 'Chimeral Wetlands');
-      expect(copy).toContain(game === 'poe1' ? 'Area level 81' : 'Area level 36');
-      expect(copy).toContain('1m 5s this visit');
-      act(() => button('Choose artwork').onPress());
-      expect(button('Automatic').accessibilityState.selected).toBe(true);
-      act(() => button('Ranger').onHoverIn());
-      expect(button('Ranger').accessibilityState.selected).toBe(false);
-      act(() => button('Ranger').onPress());
-      expect(button('Automatic').accessibilityState.selected).toBe(false);
-      expect(button('Ranger').accessibilityState.selected).toBe(true);
+      expect(copy).toContain(
+        game === 'poe1' ? 'Уровень области 81' : 'Уровень области 36',
+      );
+      expect(copy).toContain('1 мин 5 с за посещение');
+      act(() => button('Выбрать фон').onPress());
+      expect(button('Автоматически').accessibilityState.selected).toBe(true);
+      act(() => button(game === 'poe2' ? 'Охотница' : 'Ranger').onHoverIn());
+      expect(
+        button(game === 'poe2' ? 'Охотница' : 'Ranger').accessibilityState.selected,
+      ).toBe(false);
+      act(() => button(game === 'poe2' ? 'Охотница' : 'Ranger').onPress());
+      expect(button('Автоматически').accessibilityState.selected).toBe(false);
+      expect(
+        button(game === 'poe2' ? 'Охотница' : 'Ranger').accessibilityState.selected,
+      ).toBe(true);
       expect(Settings.set).toHaveBeenCalledWith({ ['ew.artwork.' + game]: 'Ranger' });
-      act(() => button('Done').onPress());
+      act(() => button('Готово').onPress());
       act(() => {
         jest.advanceTimersByTime(60000);
       });
       expect(portrait()).toBe('portrait-Ranger');
-      act(() => button('Choose artwork').onPress());
-      expect(button('Ranger').accessibilityState.selected).toBe(true);
-      act(() => button('Done').onPress());
-      expect(button('Find character').disabled).toBe(false);
+      act(() => button('Выбрать фон').onPress());
+      expect(
+        button(game === 'poe2' ? 'Охотница' : 'Ranger').accessibilityState.selected,
+      ).toBe(true);
+      act(() => button('Готово').onPress());
+      expect(button('Найти персонажа').disabled).toBe(false);
     } finally {
       await act(async () => tree?.unmount());
       motion.mockRestore();
@@ -138,7 +169,9 @@ it.each(['poe1', 'poe2'] as const)(
       .mockResolvedValue(false);
     const scan = jest
       .fn()
-      .mockResolvedValue([{ name: 'Tester', role: 'Witch', level: 42 }]);
+      .mockResolvedValue([
+        { name: 'Tester', role: game === 'poe2' ? 'Ведьма' : 'Witch', level: 42 },
+      ]);
     NativeModules.VLTrade = { recentCharacters: scan };
     let tree!: ReactTestRenderer;
     try {
@@ -151,17 +184,20 @@ it.each(['poe1', 'poe2'] as const)(
         act(async () => {
           await tree.root.findByProps({ accessibilityLabel: label }).props.onPress();
         });
-      await click('Find character');
+      await click('Найти персонажа');
       expect(scan).not.toHaveBeenCalled();
       jest.mocked(Settings.set).mockClear();
-      await click('Scan game log');
+      await click('Проверить журнал');
       expect(scan).toHaveBeenCalledWith(game);
-      await click('Tester · Witch · Level 42');
+      await click(
+        game === 'poe2' ? 'Tester · Ведьма · Уровень 42' : 'Tester · Witch · Уровень 42',
+      );
       expect(Settings.set).not.toHaveBeenCalled();
-      await click('Pin character');
+      await click('Закрепить персонажа');
       expect(Settings.set).toHaveBeenCalledWith({
         ['ew.character.' + game]: expect.objectContaining({
           name: 'Tester',
+          base: 'Witch',
           level: '42',
         }),
       });
@@ -200,9 +236,9 @@ it('shows the current area independently of character identity or XP', async () 
       .map((t) => t.props.children)
       .join('|');
     expect(copy).toContain('Chimeral Wetlands');
-    expect(copy).toContain('Area level 36');
-    expect(copy).toContain('2m 22s this visit');
-    expect(copy).not.toMatch(/Level [0-9]|XP/);
+    expect(copy).toContain('Уровень области 36');
+    expect(copy).toContain('2 мин 22 с за посещение');
+    expect(copy).not.toMatch(/Уровень [0-9]|XP/);
   } finally {
     await act(async () => tree?.unmount());
     motion.mockRestore();
@@ -223,13 +259,13 @@ it('keeps the loaded crop until the latest artwork loads during rapid switches',
     const image = (testID: string) => tree.root.findByProps({ testID }).props;
     const banner = tree.root.findAllByType(View).find((v) => v.props.onLayout)!;
     act(() => banner.props.onLayout({ nativeEvent: { layout: { width: 740 } } }));
-    click('Choose artwork');
-    click('Duelist');
+    click('Выбрать фон');
+    click('Дуэлянт');
     const first = image('portrait-Duelist');
     act(() => first.onLoad());
-    click('Warrior');
+    click('Воин');
     expect(image('previous-Duelist').style).toEqual(first.style);
-    click('Witch');
+    click('Ведьма');
     expect(image('previous-Duelist').style).toEqual(first.style);
     expect(tree.root.findAllByProps({ testID: 'portrait-Warrior' })).toHaveLength(0);
     act(() => image('portrait-Witch').onLoad());

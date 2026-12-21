@@ -1,7 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Game } from '@vaaluation/shared-types';
 import type { TradeRequest } from '@vaaluation/trade-whispers';
-import { describeRequest, parseTradeWhisper } from '@vaaluation/trade-whispers';
+import {
+  describeRequest,
+  parseTradeWhisper,
+  sameTradeLeague,
+} from '@vaaluation/trade-whispers';
 import { appendTradeHistory, drainPendingLogLines, onLogLines } from '../native/VLTrade';
 import { log } from '../native/VLLog';
 
@@ -112,7 +116,10 @@ export function useTradeRequests(enabled: boolean, game: Game, league?: string |
       setRequests((current) =>
         league === undefined
           ? []
-          : current.filter((entry) => entry.request.league !== league),
+          : current.filter(
+              (entry) =>
+                league === null || !sameTradeLeague(entry.request.league, league),
+            ),
       ),
     [league],
   );
@@ -120,6 +127,8 @@ export function useTradeRequests(enabled: boolean, game: Game, league?: string |
   const visible =
     league === undefined
       ? requests
-      : requests.filter((entry) => entry.request.league === league);
+      : requests.filter(
+          (entry) => league !== null && sameTradeLeague(entry.request.league, league),
+        );
   return { requests: visible, error, watching, markDone, dismiss, clear };
 }

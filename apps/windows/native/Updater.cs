@@ -76,7 +76,10 @@ internal sealed class UpdateService : IDisposable
     /// <summary>Install progress text ("Downloading 45 %"), or null when idle.</summary>
     public string? Progress { get; private set; }
 
-    public AvailableRelease? Available => Status is { UpdateAvailable: true, Latest: { } latest } ? latest : null;
+    // The only configured feed publishes the original English app. Inspect its
+    // metadata on request, but never offer its archives to this localized build.
+    private static bool HasLocalizedFeed => false;
+    public AvailableRelease? Available => HasLocalizedFeed && Status is { UpdateAvailable: true, Latest: { } latest } ? latest : null;
 
     public UpdateService(Worker worker, Func<bool> automatic)
     {
@@ -124,24 +127,24 @@ internal sealed class UpdateService : IDisposable
     /// <summary>One line for Settings: what is installed, what is available, and when GitHub last answered.</summary>
     public string Describe()
     {
-        if (Installing) return Progress ?? "Installing the update…";
-        if (checking) return "Checking for updates…";
-        if (Status is null) return automatic() ? "Checks GitHub on startup, on reopen and every 15 minutes." : "Automatic checks are off.";
+        if (Installing) return Progress ?? "Установка обновления…";
+        if (checking) return "Проверка обновлений…";
+        if (Status is null) return automatic() ? "Проверка GitHub при запуске, открытии из трея и каждые 15 минут." : "Автопроверка отключена.";
         string checkedText = Status.CheckedAt is double at
-            ? $" Last checked {DateTimeOffset.FromUnixTimeMilliseconds((long)at).LocalDateTime:g}."
+            ? $" Последняя проверка {DateTimeOffset.FromUnixTimeMilliseconds((long)at).LocalDateTime:g}."
             : "";
         string problem = Status.Problem switch
         {
-            "offline" => " Could not reach GitHub; you may be offline.",
-            "rate-limited" => " GitHub asked us to wait before checking again.",
-            "unavailable" => " GitHub's release list is unavailable right now.",
+            "offline" => " Нет соединения с GitHub.",
+            "rate-limited" => " GitHub просит подождать перед повторной проверкой.",
+            "unavailable" => " Список выпусков на GitHub временно недоступен.",
             _ => "",
         };
-        if (Available is { } release) return $"ExileWorth {release.Version} is available.{checkedText}{problem}";
-        if (Status.Problem is not null) return $"Could not verify the latest Windows version.{problem}{checkedText}";
-        if (Status.Latest is null) return $"No Windows release found yet.{checkedText}{problem}";
-        if (Status.FromCache) return $"Last known Windows release: {Status.Latest.Version}.{checkedText}";
-        return $"Latest Windows release: {Status.Latest.Version}.{checkedText}";
+        if (Available is { } release) return $"Доступен ExileWorth {release.Version}.{checkedText}{problem}";
+        if (Status.Problem is not null) return $"Не удалось проверить версию для Windows.{problem}{checkedText}";
+        if (Status.Latest is null) return $"Выпусков для Windows пока нет.{checkedText}{problem}";
+        if (Status.FromCache) return $"Последняя известная версия оригинала для Windows — {Status.Latest.Version}.{checkedText}";
+        return $"Версия оригинала для Windows — {Status.Latest.Version}.{checkedText}";
     }
 
     /// <summary>
@@ -150,21 +153,21 @@ internal sealed class UpdateService : IDisposable
     /// </summary>
     public async Task<bool> InstallAsync(AvailableRelease release)
     {
-        if (Installing) return false;
+        if (!HasLocalizedFeed || Installing) return false;
         Installing = true;
-        SetProgress("Preparing the update…");
+        SetProgress("Подготовка обновления…");
         try
         {
             string target = AppContext.BaseDirectory;
             if (!CanWrite(target))
-                throw new UpdateException($"Windows does not allow ExileWorth to change its folder ({target}). Download the new ZIP instead.");
+                throw new UpdateException($"Windows запретила изменение папки ExileWorth ({target}). Скачайте архив вручную.");
             string staged = await DownloadAsync(release);
             var info = new ProcessStartInfo(Path.Combine(staged, "ExileWorth.exe")) { UseShellExecute = false, WorkingDirectory = staged };
             info.ArgumentList.Add(ApplyArgument);
             info.ArgumentList.Add(Environment.ProcessId.ToString());
             info.ArgumentList.Add(target.TrimEnd(Path.DirectorySeparatorChar));
             Process.Start(info)?.Dispose();
-            SetProgress("Restarting ExileWorth…");
+            SetProgress("Перезапуск ExileWorth…");
             return true;
         }
         catch (Exception error) when (error is UpdateException or IOException or HttpRequestException or TaskCanceledException
@@ -172,7 +175,7 @@ internal sealed class UpdateService : IDisposable
         {
             Installing = false;
             SetProgress(null);
-            throw new UpdateException(error is UpdateException ? error.Message : $"The update could not be installed: {error.Message}");
+            throw new UpdateException(error is UpdateException ? error.Message : $"Не удалось установить обновление. {error.Message}");
         }
     }
 
@@ -186,9 +189,9 @@ internal sealed class UpdateService : IDisposable
     {
         var download = release.Download;
         if (!download.Url.StartsWith(DownloadPrefix, StringComparison.Ordinal))
-            throw new UpdateException("The update is not hosted on ExileWorth's GitHub releases.");
+            throw new UpdateException("Обновление отсутствует в официальных выпусках ExileWorth на GitHub.");
         if (download.Sha256 is not { Length: 64 } expected)
-            throw new UpdateException("GitHub has no checksum for this download, so it cannot be verified. Download the new ZIP instead.");
+            throw new UpdateException("На GitHub нет контрольной суммы файла. Проверка невозможна.");
 
         // Only one update is kept: earlier downloads are removed first.
         TryDelete(UpdatesFolder);
@@ -211,29 +214,29 @@ internal sealed class UpdateService : IDisposable
             while ((read = await input.ReadAsync(buffer)) > 0)
             {
                 received += read;
-                if (received > download.Size) throw new UpdateException("The download is larger than GitHub said it would be.");
+                if (received > download.Size) throw new UpdateException("Размер файла превышает указанный на GitHub.");
                 hash.AppendData(buffer, 0, read);
                 await output.WriteAsync(buffer.AsMemory(0, read));
                 int percent = (int)(received * 100 / download.Size);
-                if (percent != lastPercent) { lastPercent = percent; SetProgress($"Downloading ExileWorth {release.Version} · {percent} %"); }
+                if (percent != lastPercent) { lastPercent = percent; SetProgress($"Загрузка ExileWorth {release.Version} · {percent} %"); }
             }
-            if (received != download.Size) throw new UpdateException("The download was incomplete. Try again.");
+            if (received != download.Size) throw new UpdateException("Файл загружен не полностью. Попробуйте ещё раз.");
             string actual = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
             if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
-                throw new UpdateException("The download did not match GitHub's checksum, so it was not installed.");
+                throw new UpdateException("Контрольная сумма отличается от указанной на GitHub. Установка отменена.");
         }
 
-        SetProgress("Unpacking the update…");
+        SetProgress("Распаковка обновления…");
         string unpacked = Path.Combine(folder, "unpacked");
         // ExtractToDirectory refuses entries that would land outside the folder.
         await Task.Run(() => ZipFile.ExtractToDirectory(zip, unpacked));
         File.Delete(zip);
         string? app = new[] { unpacked }.Concat(Directory.GetDirectories(unpacked))
             .FirstOrDefault(path => File.Exists(Path.Combine(path, "ExileWorth.exe")) && File.Exists(Path.Combine(path, "worker.cjs")));
-        if (app is null) throw new UpdateException("The download does not contain ExileWorth.exe.");
+        if (app is null) throw new UpdateException("В архиве отсутствует ExileWorth.exe.");
         string? version = FileVersionInfo.GetVersionInfo(Path.Combine(app, "ExileWorth.exe")).ProductVersion?.Split('+')[0];
         if (version != release.Version)
-            throw new UpdateException($"The download contains version {version ?? "unknown"}, not {release.Version}.");
+            throw new UpdateException($"Версия в архиве ({version ?? "неизвестна"}) отличается от ожидаемой ({release.Version}).");
         return app;
     }
 
@@ -304,7 +307,7 @@ internal static class UpdateApplier
             try
             {
                 using var old = Process.GetProcessById(pid);
-                if (!old.WaitForExit(30_000)) { Fail(target, launch, "The running copy of ExileWorth did not close, so it was not updated.", restart: false); return 3; }
+                if (!old.WaitForExit(30_000)) { Fail(target, launch, "Запущенная копия ExileWorth не закрылась. Обновление отменено.", restart: false); return 3; }
             }
             catch (ArgumentException) { } // Already gone.
         }
@@ -343,7 +346,7 @@ internal static class UpdateApplier
                 }
                 catch (Exception restore) when (restore is IOException or UnauthorizedAccessException) { }
             }
-            Fail(target, launch, $"The update could not be installed ({error.Message}). Your current version is unchanged.");
+            Fail(target, launch, $"Ошибка установки обновления ({error.Message}). Текущая версия сохранена.");
             return 4;
         }
 
@@ -366,7 +369,7 @@ internal static class UpdateApplier
     private static void Fail(string target, bool launch, string message, bool restart = true)
     {
         if (!launch) { Console.Error.WriteLine(message); return; }
-        MessageBox.Show(message + "\n\nYou can download the new version from GitHub instead.", "ExileWorth update",
+        MessageBox.Show(message + "\n\nДля обновления скачайте новую русскую сборку.", "Обновление ExileWorth",
             MessageBoxButtons.OK, MessageBoxIcon.Warning);
         if (restart) Start(target, null);
     }

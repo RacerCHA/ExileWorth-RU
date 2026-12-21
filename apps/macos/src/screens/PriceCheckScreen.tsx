@@ -21,6 +21,8 @@ import {
   buildPriceFilters,
   buildQuery,
   detectPriceWarnings,
+  russianTradeMessage,
+  russianTradeWarning,
   summarize,
   toPricedListings,
   tradeSearchUrl,
@@ -68,20 +70,21 @@ type SearchState =
 
 function relativeAge(iso: string): string {
   const then = Date.parse(iso);
-  if (Number.isNaN(then)) return 'unknown';
+  if (Number.isNaN(then)) return '—';
   const minutes = Math.max(0, Math.round((Date.now() - then) / 60_000));
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return `${minutes} мин назад`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.round(hours / 24)}d ago`;
+  if (hours < 24) return `${hours} ч назад`;
+  return `${Math.round(hours / 24)} дн. назад`;
 }
 
 function itemTitle(item: ParsedItem): string {
+  const name = item.displayName ?? item.name;
   const title =
     (item.kind === 'equipment' || item.kind === 'map') && item.name !== item.baseType
-      ? `${item.name} — ${item.baseType}`
-      : item.name;
-  return title + itemStateSuffix(item);
+      ? `${name} — ${item.displayBaseType ?? item.baseType}`
+      : name;
+  return title + itemStateSuffix(item, 'ru');
 }
 
 export function PriceCheckScreen({
@@ -193,7 +196,9 @@ export function PriceCheckScreen({
             status: 'error',
             rateLimited,
             message:
-              cause instanceof Error ? cause.message : 'Could not load modifier filters.',
+              cause instanceof Error
+                ? russianTradeMessage(cause.message)
+                : 'Не удалось загрузить фильтры свойств.',
           });
         }
       });
@@ -324,7 +329,9 @@ export function PriceCheckScreen({
               },
         );
         const message =
-          cause instanceof Error ? cause.message : 'The trade search failed.';
+          cause instanceof Error
+            ? russianTradeMessage(cause.message)
+            : 'Ошибка поиска на сайте торговли.';
         const retryAfterMs = (cause as { retryAfterMs?: number } | null)?.retryAfterMs;
         setState({
           status: 'error',
@@ -363,9 +370,7 @@ export function PriceCheckScreen({
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.headerRow}>
-        <Text style={styles.heading}>
-          {item === null ? 'Price Check' : itemTitle(item)}
-        </Text>
+        <Text style={styles.heading}>{item === null ? 'Оценка' : itemTitle(item)}</Text>
         <View style={styles.headerControls}>
           <GameSwitch game={game} onChange={(next) => update({ game: next })} />
           <LeaguePicker
@@ -379,15 +384,15 @@ export function PriceCheckScreen({
       {item === null ? (
         <View style={styles.card}>
           <Text style={styles.hint}>
-            Hover an item in Path of Exile and press your price-check shortcut, or paste
-            item text below.
+            Наведите курсор на предмет и нажмите сочетание для проверки цены. Или вставьте
+            сюда описание из русского или английского клиента PoE 2.
           </Text>
           <TextInput
             style={styles.input}
             multiline
             value={text}
             onChangeText={setText}
-            placeholder={'Item Class: …\nRarity: …'}
+            placeholder={'Класс предмета: …\nРедкость: …'}
             placeholderTextColor={colors.textDisabled}
           />
           <View style={styles.row}>
@@ -399,28 +404,28 @@ export function PriceCheckScreen({
                   .catch(() => {});
               }}
             >
-              <Text style={styles.buttonText}>Read Clipboard</Text>
+              <Text style={styles.buttonText}>Вставить из буфера</Text>
             </Pressable>
           </View>
           {text.trim() !== '' && !parsed.ok ? (
             <Text style={[styles.warning, { color: theme.accentText }]}>
-              {parsed.message}
+              {russianTradeMessage(parsed.message)}
             </Text>
           ) : null}
         </View>
       ) : (
         <>
           {state.status === 'searching' && state.preview ? (
-            <Text style={styles.hint}>{state.preview}</Text>
+            <Text style={styles.hint}>{russianTradeMessage(state.preview)}</Text>
           ) : null}
           {filters.length > 0 ? (
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>Modifiers to match</Text>
+              <Text style={styles.cardTitle}>Свойства для сравнения</Text>
               <Text style={styles.hint}>
                 {item.kind === 'catalogue' ||
                 (item.kind === 'equipment' && /Cluster Jewel(?:\s|$)/.test(item.baseType))
-                  ? 'The item’s modifiers are selected. Edit a value or untick a modifier, then Search to compare prices.'
-                  : 'Relevant modifiers are preselected. Edit the values or choose which modifiers to match.'}
+                  ? 'Выбраны свойства предмета. Уточните значения или снимите отметки, затем нажмите «Найти».'
+                  : 'Основные свойства уже выбраны. Измените значения или отметьте нужные для сравнения свойства.'}
               </Text>
               <PriceModifiers
                 filters={filters}
@@ -446,12 +451,12 @@ export function PriceCheckScreen({
             >
               <Text style={styles.buttonText}>
                 {cooldown.seconds > 0
-                  ? `Wait ${cooldown.seconds}s`
+                  ? `Ждать ${cooldown.seconds} с`
                   : state.status === 'searching'
-                    ? 'Searching…'
+                    ? 'Поиск…'
                     : state.status === 'exchange'
-                      ? 'Refresh'
-                      : 'Search'}
+                      ? 'Обновить'
+                      : 'Найти'}
               </Text>
             </Pressable>
             {/* Beside Search, as in the game window, so it is seen before searching. */}
@@ -473,7 +478,7 @@ export function PriceCheckScreen({
                 setState({ status: 'idle' });
               }}
             >
-              <Text style={styles.buttonText}>Clear</Text>
+              <Text style={styles.buttonText}>Очистить</Text>
             </Pressable>
           </View>
 
@@ -489,7 +494,7 @@ export function PriceCheckScreen({
                   void runSearch();
                 }}
               >
-                <Text style={styles.buttonText}>Retry</Text>
+                <Text style={styles.buttonText}>Повторить</Text>
               </Pressable>
             </View>
           ) : null}
@@ -497,13 +502,11 @@ export function PriceCheckScreen({
           {state.status === 'done' ? (
             <View style={styles.card}>
               <View style={styles.headerRow}>
-                <Text style={styles.cardTitle}>
-                  Trade · {state.total} listing{state.total === 1 ? '' : 's'}
-                </Text>
+                <Text style={styles.cardTitle}>Предложений · {state.total}</Text>
                 {state.summary ? (
                   <Text style={styles.summary}>
                     {state.summary.min} – {state.summary.max} {state.summary.currency}
-                    {'  ·  median '}
+                    {'  ·  медиана '}
                     {state.summary.median}
                   </Text>
                 ) : null}
@@ -511,24 +514,25 @@ export function PriceCheckScreen({
 
               {onWatch && !dirty ? (
                 <Pressable style={styles.button} onPress={() => onWatch(state.watch)}>
-                  <Text style={styles.buttonText}>＋ Watch item</Text>
+                  <Text style={styles.buttonText}>＋ Отслеживать</Text>
                 </Pressable>
               ) : null}
               <Text style={styles.disclaimer}>
-                These are current asking prices for comparable listings, not a valuation.
+                Показаны текущие цены продавцов за похожие предметы. Фактическая цена
+                продажи может отличаться.
               </Text>
 
               {state.warnings.map((warning, index) => (
                 <Text key={index} style={[styles.warning, { color: theme.accentText }]}>
-                  {warning.message}
+                  {russianTradeWarning(warning)}
                 </Text>
               ))}
 
               {state.listings.length === 0 ? (
                 <Text style={styles.hint}>
                   {filters.some((row) => row.key.startsWith('base:'))
-                    ? 'No matches. Open ⚙ Item filters to lower or untick a minimum, then Search.'
-                    : 'No priced listings matched. Try deselecting a modifier.'}
+                    ? 'Совпадений нет. Откройте «⚙ Фильтры», уменьшите минимум или снимите отметку и повторите поиск.'
+                    : 'Предложений с ценой нет. Попробуйте отключить одно из свойств.'}
                 </Text>
               ) : (
                 state.listings.map((listing) => (
@@ -564,7 +568,7 @@ export function PriceCheckScreen({
                     }
                   }}
                 >
-                  <Text style={styles.buttonText}>Open on Trade Site</Text>
+                  <Text style={styles.buttonText}>Открыть на сайте торговли</Text>
                 </Pressable>
               </View>
               {league !== null && !dirty ? (
@@ -584,7 +588,7 @@ export function PriceCheckScreen({
                   void Linking.openURL(state.quote.url);
                 }}
               >
-                <Text style={styles.buttonText}>Exchange site</Text>
+                <Text style={styles.buttonText}>Обмен ↗</Text>
               </Pressable>
             </View>
           ) : null}
@@ -658,7 +662,7 @@ const styles = StyleSheet.create({
     marginBottom: spacing.md,
   },
   // Above the results, so the sellers menu opens over them.
-  searchRow: { zIndex: 10, alignItems: 'center' },
+  searchRow: { flexWrap: 'wrap', zIndex: 10, alignItems: 'center' },
   button: {
     backgroundColor: 'rgba(255,255,255,0.07)',
     borderColor: borders.glass,

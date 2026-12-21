@@ -29,7 +29,7 @@ export function useLoginItem() {
       setStatus(await setOpenAtLogin(enabled));
     } catch (cause: unknown) {
       setError(
-        cause instanceof Error ? cause.message : 'macOS did not allow the change.',
+        cause instanceof Error ? cause.message : 'macOS не разрешила изменить настройку.',
       );
     }
   }, []);

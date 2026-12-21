@@ -462,6 +462,11 @@ export class TradeClient {
     league: string,
     check?: PriceRequest,
   ): Promise<ExchangeQuote | null> {
+    if (item.language === 'ru' && this.game !== 'poe2')
+      throw new TradeError(
+        'not_searchable',
+        'Для предметов из русского клиента выберите PoE 2.',
+      );
     if (!canUseExchange(item)) return null;
     this.exchangeItems ??= new ExchangeItemIndex(await this.getStaticData());
     const entry = this.exchangeItems.resolve(item);

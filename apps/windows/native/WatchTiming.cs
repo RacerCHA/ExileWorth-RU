@@ -6,7 +6,7 @@ internal static class WatchTiming
 
     public static string? AutoLabel(long checkedAt, long autoChecked) =>
         checkedAt > 0 && checkedAt == autoChecked && checkedAt <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
-            ? $"Auto-checked {DateTimeOffset.FromUnixTimeMilliseconds(checkedAt).ToLocalTime():HH:mm:ss}"
+            ? $"Автопроверка в {DateTimeOffset.FromUnixTimeMilliseconds(checkedAt).ToLocalTime():HH:mm:ss}"
             : null;
 
     public static string? LiveLink(string? raw, string game, string? league) =>
@@ -19,8 +19,8 @@ internal static class WatchTiming
             uri.Scheme != "https" || !uri.IsDefaultPort || uri.UserInfo.Length != 0) return null;
         string? prefix = (uri.Host, game) switch
         {
-            ("www.pathofexile.com", "poe1") => "/trade/search/",
-            ("www.pathofexile.com", "poe2") => "/trade2/search/poe2/",
+            ("www.pathofexile.com" or "ru.pathofexile.com", "poe1") => "/trade/search/",
+            ("www.pathofexile.com" or "ru.pathofexile.com", "poe2") => "/trade2/search/poe2/",
             ("pathofexile2.com", "poe2") => "/trade/search/poe2/",
             _ => null
         };

@@ -22,7 +22,9 @@ export function settingsFromJSON(json: string | null): AppSettings {
     const merged = { ...DEFAULT_SETTINGS, ...(parsed as Partial<AppSettings>) };
     return {
       ...merged,
-      game: normalizeGame(merged.game),
+      // Older settings omit the game and belong to PoE 1. Only a fresh
+      // installation should inherit the new PoE 2 default.
+      game: normalizeGame((parsed as Partial<AppSettings>).game),
       listingStatus: isListingStatus(merged.listingStatus) ? merged.listingStatus : null,
       poe2ListingStatus: isListingStatus(merged.poe2ListingStatus)
         ? merged.poe2ListingStatus

@@ -15,12 +15,28 @@ internal static class Program
             return;
         }
         VerifyShortcutDefaults();
+        VerifyRussianWhispers();
+        VerifyRussianLevelUp();
         WatchTimingChecks.Run();
+        foreach (var header in new[] {
+            "Класс предмета: Кольца\r\nРедкость: Редкий",
+            "Класс предметов: Кольца",
+            "\uFEFFРедкость: Валюта",
+            "Rarity: Currency",
+            "Item Class: Body Parts",
+        })
+            if (ExileWorth.Windows.Runeshapes.NeedsScan(header))
+                throw new Exception($"Item copy incorrectly routed to OCR: {header}");
+        if (!ExileWorth.Windows.Runeshapes.NeedsScan("1x Greater Resolve Rune"))
+            throw new Exception("Non-item text must preserve the reward scanner fallback.");
+        var russianStack = ExileWorth.Windows.Runeshapes.Compare("2х Сфера хаоса", [("Сфера хаоса", 3)]);
+        if (!russianStack.StartsWith("2× Сфера хаоса") || !russianStack.EndsWith("6 ex всего"))
+            throw new Exception("Russian quantity prefix not recognized.");
         var offers = ExileWorth.Windows.Runeshapes.Compare(
             "Ix Greater Resolve Rune;6x Arcanist’s Etcher\r\nResolve Rune;1x Resolv",
             [("Greater Resolve Rune", 2.51), ("Arcanist's Etcher", 0.78), ("Resolve Rune", 2.63)]);
         if (!offers.StartsWith("6× Arcanist's Etcher") ||
-            !offers.Contains("1× Greater Resolve Rune") || !offers.EndsWith("No exact exchange price"))
+            !offers.Contains("1× Greater Resolve Rune") || !offers.EndsWith("Нет точного курса"))
             throw new InvalidOperationException("Runeshape comparison failed.");
         var ranked = ExileWorth.Windows.Runeshapes.Rank(
             ["Skill Level 17: Skyfall", "Support: Healing Runes", "2x Storm Rune", "1x Unknown"],
@@ -29,8 +45,8 @@ internal static class Program
                 ["Skill Level 17: Skyfall"] = new([new(1, "exalted")], "skyfall"),
                 ["Support: Healing Runes"] = new([new(1, "regal")], "healing")
             }, true);
-        if (ranked.Priced != 3 || ranked.Text.Split("★ BEST SEEN").Length != 3 ||
-            ranked.Url != "skyfall" || !ranked.Partial || !ranked.Text.Contains("Partial scan"))
+        if (ranked.Priced != 3 || ranked.Text.Split("★ ЛУЧШЕЕ ИЗ ВИДИМЫХ").Length != 3 ||
+            ranked.Url != "skyfall" || !ranked.Partial || !ranked.Text.Contains("Неполный скан"))
             throw new InvalidOperationException("Runeshape bundle, conversion or tie failed.");
         var orbs = ExileWorth.Windows.Runeshapes.Rank(
             ["?x Perfect Chaos Orb", "1x Perfect Chaos Or", "1x Perfect Chaos Orb", "3x Chaos Orb"],
@@ -40,7 +56,7 @@ internal static class Program
             throw new Exception("Perfect and ordinary Chaos Orb stacks must rank separately.");
         var missingOrb = ExileWorth.Windows.Runeshapes.Rank(
             ["1x Perfect Chaos Orb"], [("Chaos Orb", 7)], new(), true);
-        if (missingOrb.Priced != 0 || !missingOrb.Text.Contains("Perfect Chaos Orb · no exchange price"))
+        if (missingOrb.Priced != 0 || !missingOrb.Text.Contains("Perfect Chaos Orb · нет курса"))
             throw new Exception("Never substitute an ordinary orb price.");
         var clippedOrb = ExileWorth.Windows.Runeshapes.Rank(
             ["1x Perfect Chaos Or"], [("Perfect Chaos Orb", 80)], new(), true);
@@ -49,8 +65,8 @@ internal static class Program
             ["?x Rune of Reach", "1x Lesser Ward Rune", "1x lesser ward rune", "1x Rune of Renown", "1x Rune of"],
             [("Rune of Reach", 35), ("Lesser Ward Rune", 24.84), ("Rune of Renown", 23.68)],
             new(), true);
-        if (runePanel.Priced != 2 || runePanel.Text.Contains("★ BEST") || !runePanel.Text.StartsWith("1× Lesser Ward Rune") ||
-            !runePanel.Text.Contains("check quantity"))
+        if (runePanel.Priced != 2 || runePanel.Text.Contains("★ ЛУЧШЕЕ") || !runePanel.Text.StartsWith("1× Lesser Ward Rune") ||
+            !runePanel.Text.Contains("сверьте количество"))
             throw new InvalidOperationException("Uncertain rune quantity must not win a stack comparison.");
         (string Name, double Rate)[] thanes = [
             ("Thane Girt's Rune of Wildness", 1.094), ("Thane Grannell's Rune of Mastery", 5.72),
@@ -58,11 +74,11 @@ internal static class Program
         var named = ExileWorth.Windows.Runeshapes.Rank(
             ["#visible=4", "1x Thane Girt's Rune of Wildness", "1x Thane Grannell's Rune of Masiery",
              "1x Thane Leld's Rune of Spring", "1x Thane Myrk's Rune of Summer"], thanes, new(), true);
-        if (named.Priced != 4 || !named.Text.StartsWith("★ BEST SEEN   1× Thane Grannell's Rune of Mastery") ||
-            !named.Text.Contains("verify")) throw new Exception("Verify named runes against their complete owner.");
+        if (named.Priced != 4 || !named.Text.StartsWith("★ ЛУЧШЕЕ ИЗ ВИДИМЫХ   1× Thane Grannell's Rune of Mastery") ||
+            !named.Text.Contains("проверьте")) throw new Exception("Verify named runes against their complete owner.");
         var missing = ExileWorth.Windows.Runeshapes.Rank(
             ["?x Thane Grannell's Rune of Mastery", "1x Thane Leld's Rune of Spring"], thanes, new(), true);
-        if (missing.Text.Contains("BEST") || missing.Priced != 1 || !missing.Partial || missing.Url != null)
+        if (missing.Text.Contains("ЛУЧШЕЕ") || missing.Priced != 1 || !missing.Partial || missing.Url != null)
             throw new Exception("An unknown stack must block the winner highlight.");
         var pages = new ExileWorth.Windows.RewardPages();
         pages.Add(["#visible=2","1x Adept Rune","3x Artificer's Orb"], false, "A", 0, 1, 0);
@@ -80,7 +96,7 @@ internal static class Program
         firstPage[9] = "?x Reward 9";
         var seen = longList.Add(firstPage, false, "A", 7, 1, 0);
         var initialRank = ExileWorth.Windows.Runeshapes.Rank(seen, longMarket, new(), true);
-        if (initialRank.Priced != 8 || initialRank.Detected != 9 || initialRank.Text.Contains("BEST"))
+        if (initialRank.Priced != 8 || initialRank.Detected != 9 || initialRank.Text.Contains("ЛУЧШЕЕ"))
             throw new Exception("A missing quantity cannot be ranked.");
         var lastPage = RewardPage(9);
         if (longList.AppendScroll(lastPage, "B", 7, 1, 10) != null ||
@@ -92,7 +108,7 @@ internal static class Program
         var allOffers = longList.AppendScroll(lastPage, "A", 7, 1, 20) ?? throw new Exception("Missed second page.");
         var allPrices = ExileWorth.Windows.Runeshapes.Rank(allOffers, longMarket, new(), true);
         if (allPrices.Priced != 17 || allPrices.Detected != 17 || allPrices.Partial ||
-            !allPrices.Text.StartsWith("★ BEST   1× Reward 17"))
+            !allPrices.Text.StartsWith("★ ЛУЧШЕЕ   1× Reward 17"))
             throw new Exception("Expected all 17 rewards and the winner from the last page.");
         if (longList.AppendScroll(lastPage, "A", 7, 1, 30) != null ||
             longList.AppendScroll(firstPage, "A", 7, 1, 40) != null || longList.Scans != 2 ||
@@ -109,37 +125,37 @@ internal static class Program
         if (longList.CanContinue("A", 7, 1, 50)) throw new Exception("Reset must stop scroll checks.");
         var loading = ExileWorth.Windows.Runeshapes.Rank(
             ["#visible=3", "1x Adept Rune", "Support: Healing Runes"], [], new(), false);
-        if (loading.Partial || loading.Text != "Checking reward prices…")
+        if (loading.Partial || loading.Text != "Проверка цен наград…")
             throw new InvalidOperationException("Pending rates must not display an empty result.");
         var inProgress = ExileWorth.Windows.Runeshapes.Rank(
             ["#visible=3", "1x Adept Rune", "Support: Healing Runes"], [("Adept Rune", 3)], new(), false);
-        if (!inProgress.Text.Contains("3 ex total") || !inProgress.Text.Contains("Checking") ||
-            inProgress.Text.Contains("BEST") || inProgress.Text.Contains("unread"))
+        if (!inProgress.Text.Contains("3 ex всего") || !inProgress.Text.Contains("Проверка") ||
+            inProgress.Text.Contains("ЛУЧШЕЕ") || inProgress.Text.Contains("Не распознано строк"))
             throw new InvalidOperationException("Show confirmed prices while gem checks are pending.");
         var coverage = ExileWorth.Windows.Runeshapes.Rank(
             ["#visible=4", "1x Resolve Rune", "Support: Healing Runes", "1x Greater Resolv"],
             [("Resolve Rune", 2), ("Greater Resolve Rune", 100)], new(), true);
         if (coverage.Detected != 4 || coverage.Priced != 1 || !coverage.Partial ||
-            !coverage.Text.Contains("2 unread") || !coverage.Text.Contains("Unavailable"))
+            !coverage.Text.Contains("Не распознано строк: 2") || !coverage.Text.Contains("Нет данных"))
             throw new InvalidOperationException("Incomplete scans should separate unread rows from missing prices.");
         string[] photographed = ["#visible=9", "1x Olroth's Saga", "1x Vorana's Saga", "1x Uhtred's Saga",
             "1x Medved Saga", "3x Artificer", "3x Artificer's Orb", "1x Greater Robust Rene", "?x Greater Robust Rune",
             "?x Greater Resolve Rune", "1x Greater Adept Rune"];
         var offline = ExileWorth.Windows.Runeshapes.Rank(photographed, [], new(), true);
-        if (!offline.Partial || offline.Priced != 0 || !offline.Text.Contains("Exchange prices unavailable")
-            || !offline.Text.Contains("olroth's saga") || offline.Text.Contains("BEST"))
+        if (!offline.Partial || offline.Priced != 0 || !offline.Text.Contains("Курсы недоступны")
+            || !offline.Text.Contains("olroth's saga") || offline.Text.Contains("ЛУЧШЕЕ"))
             throw new Exception("Missing exchange prices must retain readable labels without guessing values.");
         var recovered = ExileWorth.Windows.Runeshapes.Rank(photographed,
             [("Olroth's Saga", 31), ("Vorana's Saga", 23), ("Uhtred's Saga", 52), ("Medved's Saga", 16),
              ("Artificer's Shard", 5), ("Artificer's Orb", 1.3), ("Greater Robust Rune", 4), ("Greater Resolve Rune", 60), ("Greater Adept Rune", 3)],
             new(), true);
-        if (recovered.Text.Contains("Shard") || recovered.Priced != 7 || recovered.Detected != 9 || recovered.Text.Contains("★ BEST") || !recovered.Text.StartsWith("1× Uhtred's Saga")
-            || !recovered.Text.Contains("check quantity") || !recovered.Text.Contains("1 unread"))
+        if (recovered.Text.Contains("Shard") || recovered.Priced != 7 || recovered.Detected != 9 || recovered.Text.Contains("★ ЛУЧШЕЕ") || !recovered.Text.StartsWith("1× Uhtred's Saga")
+            || !recovered.Text.Contains("сверьте количество") || !recovered.Text.Contains("Не распознано строк: 1"))
             throw new Exception("Saga and Greater Rune recovery must preserve quantities and gaps.");
         var repaired = ExileWorth.Windows.Runeshapes.Rank(
             ["1x Rune of the Hun", "3x Regal Or", "1x Rune of Accumulaiion"],
             [("Rune of the Hunt", 1), ("Regal Orb", 2), ("Rune of Accumulation", 3)], new(), true);
-        if (!repaired.Partial || repaired.Priced != 3 || !repaired.Text.Contains("6 ex total (verify)"))
+        if (!repaired.Partial || repaired.Priced != 3 || !repaired.Text.Contains("6 ex всего (проверьте)"))
             throw new Exception("Clipped offer recovery failed.");
         var ambiguous = ExileWorth.Windows.Runeshapes.Rank(
             ["#visible=2", "3x Regal Or", "1x Rune of Accumulaiion"],
@@ -149,8 +165,8 @@ internal static class Program
             ["1x Clroth's Saga", "1x Uhtrd's Saga", "1x Vorana's Saga", "1x Medved's", "?x Olroth's Saga", "3x Artifice"],
             [("Olroth's Saga", 25), ("Uhtred's Saga", 39), ("Vorana's Saga", 18), ("Medved's Saga", 15), ("Artificer's Orb", 99)],
             new(), true);
-        if (!sagaPanel.Partial || sagaPanel.Priced != 3 || !sagaPanel.Text.StartsWith("★ BEST SEEN   1× Uhtred's Saga")
-            || !sagaPanel.Text.Contains("Possible Medved's Saga") || sagaPanel.Text.Contains("Artificer's Orb"))
+        if (!sagaPanel.Partial || sagaPanel.Priced != 3 || !sagaPanel.Text.StartsWith("★ ЛУЧШЕЕ ИЗ ВИДИМЫХ   1× Uhtred's Saga")
+            || !sagaPanel.Text.Contains("Возможно, Medved's Saga") || sagaPanel.Text.Contains("Artificer's Orb"))
             throw new InvalidOperationException("Saga scan correction or ambiguity handling failed.");
         if (args.Length >= 3 && args[0] == "--capture")
         {
@@ -215,7 +231,7 @@ internal static class Program
                 File.Delete(verifiedReplies);
                 var start = new ProcessStartInfo(args[0]);
                 if (exchangeCapture) start.Environment["EXILEWORTH_TEST_EXCHANGE"] = "1";
-                // The Trades run also offers a newer version, so the in-game update bar is checked.
+                // A newer English release must not appear over the game.
                 if (tradesPopup) start.Environment["EXILEWORTH_TEST_UPDATE"] = "1";
                 start.Environment["EXILEWORTH_TEST_REPLIES"] = verifiedReplies;
                 string verifiedFilters = Path.Combine(logFolder, "filters-verified");
@@ -231,7 +247,8 @@ internal static class Program
                     foreach (string file in new[] { "hostfxr.dll", "hostpolicy.dll", "coreclr.dll" })
                         Assert(modules.Contains(Path.Combine(folder, file), StringComparer.OrdinalIgnoreCase),
                             $"Expected {file} to load from the extracted app folder.");
-                    Assert(!Directory.EnumerateFiles(folder, "*.resources.dll", SearchOption.AllDirectories).Any(),
+                    Assert(Directory.EnumerateFiles(folder, "*.resources.dll", SearchOption.AllDirectories)
+                        .All(path => Path.GetFileName(Path.GetDirectoryName(path)) is "ru" or "en"),
                         "Unexpected language packages in portable app.");
                 }
                 nint desktop = FindAppWindow(app.Id);
@@ -245,7 +262,7 @@ internal static class Program
 
                 if (tradesPopup)
                 {
-                    await Until(() => FindButton(desktop, "Update now") is not null, "update offered on launch");
+                    Assert(FindButton(desktop, "Обновить") is null, "No English update should be offered on launch.");
                     Foreground(game.Handle);
                     await Until(() => GetForegroundWindow() == game.Handle, "game focus");
                     // The whisper already in the log is old: it must not open anything.
@@ -253,7 +270,7 @@ internal static class Program
                     Assert(FindAppWindow(app.Id, desktop) == 0, "An old whisper in the log opened the overlay.");
                     nint launcher = FindAppWindow(app.Id, desktop, launcher: true);
                     Assert(launcher != 0 && IsTopmost(launcher), "Missing Trades launcher before the first whisper.");
-                    Assert(FindButton(launcher, "Open Trades") is not null, "Missing Open Trades button.");
+                    Assert(FindButton(launcher, "Открыть сделки") is not null, "Missing Open Trades button.");
                     Cursor.Position = GameBackground(game.Handle);
                     await Until(() => GetWindowRect(launcher, out var rect) && rect.Right - rect.Left == rect.Bottom - rect.Top,
                         "compact square Trades logo");
@@ -284,7 +301,7 @@ internal static class Program
                         rect.Left >= Screen.FromHandle(game.Handle).WorkingArea.Left, "hover expands inward at the left edge");
                     Click(movedLogo);
                     await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 &&
-                        FindButton(overlay, "Go to hideout") is not null, "launcher opens Trades");
+                        FindButton(overlay, "В убежище") is not null, "launcher opens Trades");
                     void AssertAnchored()
                     {
                         Assert(GetWindowRect(overlay, out var panel) &&
@@ -295,7 +312,7 @@ internal static class Program
                     AssertAnchored();
                     Assert(!IsWindowVisible(launcher) && GetForegroundWindow() == game.Handle, "Launcher remained visible or stole focus.");
                     // UI Automation Invoke can activate the window. Exercise the player's actual mouse path.
-                    var closeBounds = FindButton(overlay, "Hide overlay")?.Current.BoundingRectangle
+                    var closeBounds = FindButton(overlay, "Скрыть оверлей")?.Current.BoundingRectangle
                         ?? throw new InvalidOperationException("Missing close button.");
                     Click(new Point((int)(closeBounds.Left + closeBounds.Width / 2), (int)(closeBounds.Top + closeBounds.Height / 2)));
                     await Until(() => !IsWindowVisible(overlay), "click closes Trades");
@@ -319,7 +336,7 @@ internal static class Program
                     SendLogLine("@To SomeSeller: Hi, I would like to buy your Tabula Rasa listed for 5 chaos in Covens");
                     await Until(() => (overlay = FindAppWindow(app.Id, desktop)) != 0 && IsTopmost(overlay), "Trades panel opened by a sent whisper");
                     Assert(GetForegroundWindow() == game.Handle, "The Trades panel took focus from the game.");
-                    await Until(() => FindButton(overlay, "Trades") is not null, "Trades tab");
+                    await Until(() => FindButton(overlay, "Сделки") is not null, "Trades tab");
                     await Task.Delay(1200); // Let the trade list load.
                     AssertAnchored();
                     // A click in the game and Escape (closing game panels) must not put it away.
@@ -331,18 +348,13 @@ internal static class Program
                     Assert(IsWindowVisible(overlay), "Escape closed the pinned Trades panel.");
                     Assert(GetForegroundWindow() == game.Handle, "The pinned Trades panel took focus from the game.");
                     if (args.Length > 1) CaptureOverlay(overlay, args[1]);
-                    // Players see a waiting update in the game, not only in the main window.
-                    Assert(FindButton(overlay, "Update now") is not null, "The in-game panel does not offer the waiting update.");
-                    Assert(AutomationElement.FromHandle(overlay).FindFirst(TreeScope.Descendants,
-                        new PropertyCondition(AutomationElement.NameProperty, "ExileWorth 9.9.9 is ready, with fixes")) is not null,
-                        "The in-game update bar does not name the new version.");
-                    Console.WriteLine("PASS: The in-game panel shows the waiting update with Update now.");
-                    // One whisper: a short strip of buttons (plus the update bar), not a 430-pixel panel over the game.
+                    Assert(FindButton(overlay, "Обновить") is null, "The overlay must not offer an English update.");
+                    // One whisper should take only a short strip of buttons.
                     int Px(int points) => (int)Math.Round(points * GetDpiForWindow(overlay) / 96.0);
                     Assert(GetWindowRect(overlay, out var popup) && popup.Bottom - popup.Top < Px(258),
                         $"The Trades popup is {popup.Bottom - popup.Top}px tall for one whisper; it should fit its rows.");
                     // Done on the last open request puts the popup away.
-                    var row = new WindowPoint { X = Px(8), Y = Px(66) + Px(30) + Px(30) + Px(4) };
+                    var row = new WindowPoint { X = Px(8), Y = Px(66) + Px(30) + Px(4) };
                     Assert(ClientToScreen(overlay, ref row), "Could not find the Trades list on screen.");
                     int doneChip = Math.Min(Px(72), (Px(430) - Px(12) - Px(8) - 2 * Px(10) - 5 * Px(4)) / 6);
                     Click(new Point(row.X + Px(10) + 5 * (doneChip + Px(4)) + doneChip / 2, row.Y + Px(50)));
@@ -362,12 +374,12 @@ internal static class Program
                     SendChord(Keys.E);
                     await Until(() => copies > 0 && GetWindowRect(overlay, out var priceBounds) &&
                         priceBounds.Left > movedLogo.X, "price check leaves Trades for the inventory");
-                    var tradeBounds = FindButton(overlay, "Trades")!.Current.BoundingRectangle;
+                    var tradeBounds = FindButton(overlay, "Сделки")!.Current.BoundingRectangle;
                     Click(new Point((int)(tradeBounds.Left + tradeBounds.Width / 2), (int)(tradeBounds.Top + tradeBounds.Height / 2)));
-                    await Until(() => FindButton(overlay, "Go to hideout") is not null, "Trades after a price check");
+                    await Until(() => FindButton(overlay, "В убежище") is not null, "Trades after a price check");
                     AssertAnchored();
                     Console.WriteLine("PASS: Price shortcut uses the inventory and Trades returns to the logo.");
-                    InvokeButton(overlay, "Hide overlay");
+                    InvokeButton(overlay, "Скрыть оверлей");
                     await Until(() => !IsWindowVisible(overlay), "close button hides the Trades panel");
                     // Once closed it is an ordinary overlay again: it stays hidden.
                     await Task.Delay(1500);
@@ -377,42 +389,42 @@ internal static class Program
                 }
 
                 if (!exchangeCapture && !sellersCapture) {
-                await Until(() => FindButton(desktop, "+ Add item")?.Current.IsEnabled == true, "Home watchlist");
-                await Until(() => FindButton(desktop, "Choose artwork ▾") != null, "Home artwork picker");
-                InvokeButton(desktop, "Compact ▴");
-                await Until(() => FindButton(desktop, "Expand ▾") != null, "compact Home banner");
-                InvokeButton(desktop, "Expand ▾");
+                await Until(() => FindButton(desktop, "+ Добавить")?.Current.IsEnabled == true, "Home watchlist");
+                await Until(() => FindButton(desktop, "Портрет ▾") != null, "Home artwork picker");
+                InvokeButton(desktop, "Свернуть ▴");
+                await Until(() => FindButton(desktop, "Развернуть ▾") != null, "compact Home banner");
+                InvokeButton(desktop, "Развернуть ▾");
                 InvokeButton(desktop, "PoE 2");
-                await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null &&
-                    FindButton(desktop, "Choose artwork ▾") != null, "PoE 2 Home league and artwork");
-                InvokeButton(desktop, "Price Check");
-                await Until(() => FindButton(desktop, "Sellers: Instant Buyout") != null, "Home to PoE 2 Price Check");
+                await Until(() => FindButton(desktop, "Завоеватели Рэкласта ▾") != null &&
+                    FindButton(desktop, "Портрет ▾") != null, "PoE 2 Home league and artwork");
+                InvokeButton(desktop, "Оценка");
+                await Until(() => FindButton(desktop, "Продавцы: Мгновенный выкуп") != null, "Home to PoE 2 Price Check");
                 InvokeButton(desktop, "Path of Exile 1");
-                await Until(() => FindButton(desktop, "Trade league")?.Current.IsEnabled == true &&
-                    FindButton(desktop, "Sellers: Instant Buyout and In Person") != null, "Price Check switch");
-                InvokeButton(desktop, "Settings");
+                await Until(() => FindButton(desktop, "Лига")?.Current.IsEnabled == true &&
+                    FindButton(desktop, "Продавцы: Все предложения") != null, "Price Check switch");
+                InvokeButton(desktop, "Настройки");
                 await Until(() => FindButton(desktop, "Covens") != null, "Price Check to PoE 1 Settings");
                 InvokeButton(desktop, "Path of Exile 2");
-                await Until(() => FindButton(desktop, "Conquerors of Wraeclast") != null, "PoE 2 Settings league");
-                InvokeButton(desktop, "Trades");
-                await Until(() => HasLabel(desktop, "Trades · Path of Exile 2 · Conquerors of Wraeclast"), "Settings to Trades");
-                InvokeButton(desktop, "Home");
-                await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null, "Settings to Home");
+                await Until(() => FindButton(desktop, "Завоеватели Рэкласта") != null, "PoE 2 Settings league");
+                InvokeButton(desktop, "Сделки");
+                await Until(() => HasLabel(desktop, "Сделки · Path of Exile 2 · Завоеватели Рэкласта"), "Settings to Trades");
+                InvokeButton(desktop, "Главная");
+                await Until(() => FindButton(desktop, "Завоеватели Рэкласта ▾") != null, "Settings to Home");
                 await VerifyForegroundSwitches(desktop, args[0]);
-                InvokeButton(desktop, "Currency");
-                await Until(() => HasLabel(desktop, "Currency · Path of Exile 1"), "automatic switch to Currency");
-                InvokeButton(desktop, "Home");
+                InvokeButton(desktop, "Валюта");
+                await Until(() => HasLabel(desktop, "Валюта · Path of Exile 1"), "automatic switch to Currency");
+                InvokeButton(desktop, "Главная");
                 await Until(() => FindButton(desktop, "Covens ▾") != null, "PoE 1 Home league");
                 Console.WriteLine("PASS: Home opens with a watchlist and follows both games.");
-                InvokeButton(desktop, "Settings");
-                InvokeButton(desktop, "+ Add reply");
-                await Until(() => FindButton(desktop, "Remove reply 4") is not null, "added reply in Settings");
-                InvokeButton(desktop, "Remove reply 1");
-                await Until(() => FindButton(desktop, "Remove reply 4") is null, "removed reply in Settings");
-                InvokeButton(desktop, "Price Check");
+                InvokeButton(desktop, "Настройки");
+                InvokeButton(desktop, "+ Добавить ответ");
+                await Until(() => FindButton(desktop, "Удалить ответ 4") is not null, "added reply in Settings");
+                InvokeButton(desktop, "Удалить ответ 1");
+                await Until(() => FindButton(desktop, "Удалить ответ 4") is null, "removed reply in Settings");
+                InvokeButton(desktop, "Оценка");
                 }
 
-                if (exchangeCapture || sellersCapture) InvokeButton(desktop, "Price Check");
+                if (exchangeCapture || sellersCapture) InvokeButton(desktop, "Оценка");
 
                 await HideDesktopToTray(desktop, "hide to tray");
                 Foreground(game.Handle);
@@ -433,7 +445,7 @@ internal static class Program
 
                 if (sellersCapture)
                 {
-                    await Until(() => FindButton(overlay, "Trade site")?.Current.IsEnabled == true, $"{sellersGame} result");
+                    await Until(() => FindButton(overlay, "Сайт торговли")?.Current.IsEnabled == true, $"{sellersGame} result");
                     VerifyOverlayHeader(overlay, sellersGame);
                     InvokeSellers(overlay);
                     await Task.Delay(500);
@@ -468,7 +480,7 @@ internal static class Program
                 // Only clicking a numeric input may activate the panel. Actual typing
                 // must reach that input, and Enter must return focus to the game.
                 var minimum = AutomationElement.FromHandle(overlay).FindFirst(TreeScope.Descendants,
-                    new PropertyCondition(AutomationElement.NameProperty, "Minimum +80 to maximum Life"))
+                    new PropertyCondition(AutomationElement.NameProperty, "Минимум +80 to maximum Life"))
                     ?? throw new InvalidOperationException("Missing modifier minimum input.");
                 var inputBounds = minimum.Current.BoundingRectangle;
                 Click(new Point((int)(inputBounds.Left + inputBounds.Width / 2), (int)(inputBounds.Top + inputBounds.Height / 2)));
@@ -478,7 +490,7 @@ internal static class Program
                 await Until(() => ((ValuePattern)minimum.GetCurrentPattern(ValuePattern.Pattern)).Current.Value == "72", "typed minimum value");
                 SendKey(Keys.Enter, 0); SendKey(Keys.Enter, 2);
                 await Until(() => GetForegroundWindow() == game.Handle, "game focus after editing");
-                InvokeButton(overlay, "Search");
+                InvokeButton(overlay, "Поиск");
                 await Until(() => File.Exists(verifiedFilters), "edited minimum sent to trade worker");
                 await Task.Delay(250);
                 Assert(GetForegroundWindow() == game.Handle, "Search took focus from the game.");
@@ -504,7 +516,7 @@ internal static class Program
 
                 SendChord(Keys.E);
                 await Until(() => copies >= 3 && IsWindowVisible(overlay), "price overlay before opening Trades");
-                var tab = FindButton(overlay, "Trades") ?? throw new InvalidOperationException("Missing Trades tab.");
+                var tab = FindButton(overlay, "Сделки") ?? throw new InvalidOperationException("Missing Trades tab.");
                 var tabBounds = tab.Current.BoundingRectangle;
                 Click(new Point((int)(tabBounds.Left + tabBounds.Width / 2), (int)(tabBounds.Top + tabBounds.Height / 2)));
                 await Until(() => File.Exists(verifiedReplies), "edited replies reaching the overlay trade worker");
@@ -545,36 +557,36 @@ internal static class Program
                 await Task.Delay(750);
                 SendChord(Keys.E);
                 await Until(() => copies == 4 && IsWindowVisible(overlay) &&
-                    FindButton(overlay, "Trade API cooldown")?.Current.IsEnabled == false, "trade cooldown");
+                    FindButton(overlay, "Лимит запросов")?.Current.IsEnabled == false, "trade cooldown");
                 Click(GameBackground(game.Handle));
                 await Until(() => !IsWindowVisible(overlay), "dismiss cooldown");
                 SendChord(Keys.E);
                 await Until(() => IsWindowVisible(overlay) &&
-                    FindButton(overlay, "Trade API cooldown")?.Current.IsEnabled == false, "reopen countdown");
+                    FindButton(overlay, "Лимит запросов")?.Current.IsEnabled == false, "reopen countdown");
                 Assert(GetForegroundWindow() == game.Handle, "Cooldown panel stole focus.");
-                await Until(() => FindButton(overlay, "Search")?.Current.IsEnabled == true &&
-                    FindButton(overlay, "Trade site")?.Current.IsEnabled == true, "automatic retry after cooldown");
+                await Until(() => FindButton(overlay, "Поиск")?.Current.IsEnabled == true &&
+                    FindButton(overlay, "Сайт торговли")?.Current.IsEnabled == true, "automatic retry after cooldown");
                 Assert(copies == 4, "Reopening the countdown copied a new item.");
                 SendChord(Keys.E);
-                await Until(() => copies == 5 && IsWindowVisible(overlay) && FindButton(overlay, "Trade site")?.Current.IsEnabled == true,
+                await Until(() => copies == 5 && IsWindowVisible(overlay) && FindButton(overlay, "Сайт торговли")?.Current.IsEnabled == true,
                     "normal lookup after cooldown");
                 Console.WriteLine("PASS: shortcut showed cooldown and recovered without an extra copy.");
                 Console.WriteLine("PASS: compact overlay kept game focus and hid after switching away.");
                 var switchBounds = FindButton(overlay, "Path of Exile 2")!.Current.BoundingRectangle;
                 Click(new Point((int)(switchBounds.Left + switchBounds.Width / 2),
                     (int)(switchBounds.Top + switchBounds.Height / 2)));
-                await Until(() => IsWindowVisible(overlay) && FindButton(overlay, "Sellers: Instant Buyout") != null,
+                await Until(() => IsWindowVisible(overlay) && FindButton(overlay, "Продавцы: Мгновенный выкуп") != null,
                     "visible PoE 2 overlay after clicking its selector");
                 await Until(() => FindButton(overlay, "Path of Exile 2")?.Current.IsEnabled == true,
                     "PoE 2 league loaded");
-                Assert(FindButton(overlay, "Trade site")?.Current.IsEnabled == false &&
-                    FindButton(overlay, "Search")?.Current.IsEnabled == false, "Previous game's item still active.");
+                Assert(FindButton(overlay, "Сайт торговли")?.Current.IsEnabled == false &&
+                    FindButton(overlay, "Поиск")?.Current.IsEnabled == false, "Previous game's item still active.");
                 Assert(GetForegroundWindow() == game.Handle, "Game switch stole focus.");
-                InvokeButton(overlay, "Hide overlay");
+                InvokeButton(overlay, "Скрыть оверлей");
                 Foreground(desktop);
-                await Until(() => FindButton(desktop, "Sellers: Instant Buyout") != null, "overlay to desktop Price Check");
-                InvokeButton(desktop, "Home");
-                await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null, "overlay to Home");
+                await Until(() => FindButton(desktop, "Продавцы: Мгновенный выкуп") != null, "overlay to desktop Price Check");
+                InvokeButton(desktop, "Главная");
+                await Until(() => FindButton(desktop, "Завоеватели Рэкласта ▾") != null, "overlay to Home");
                 InvokeButton(desktop, "PoE 1");
                 await Until(() => FindButton(desktop, "Covens ▾") != null, "restore PoE 1");
                 Console.WriteLine("PASS: overlay selection updates the desktop and clears the previous item.");
@@ -605,11 +617,7 @@ internal static class Program
         Application.Run(game);
     }
 
-    /// <summary>Starts a packaged build, hovers the second sidebar row, and captures the window.</summary>
-    /// <summary>
-    /// With a newer release offered, the banner appears across the open page
-    /// after the first check, names the version, and Later dismisses it.
-    /// </summary>
+    /// <summary>Check upstream metadata without offering an English update over this localized build.</summary>
     private static async Task<int> UpdateBanner(string exe, string path)
     {
         var start = new ProcessStartInfo(exe);
@@ -620,30 +628,20 @@ internal static class Program
             await Until(() => FindAppWindow(app.Id) != 0, "app window");
             nint desktop = FindAppWindow(app.Id);
             Foreground(desktop);
-            // The first check runs a few seconds after launch.
-            for (int i = 0; i < 60 && FindButton(desktop, "Update now") is null; i++) await Task.Delay(500);
-            Assert(FindButton(desktop, "Update now") is not null, "The update banner did not appear.");
-            Assert(FindButton(desktop, "What's new ↗") is not null, "The banner has no What's new link.");
-            var title = AutomationElement.FromHandle(desktop).FindFirst(TreeScope.Descendants,
-                new PropertyCondition(AutomationElement.NameProperty, "ExileWorth 9.9.9 is available"));
-            Assert(title is not null, "The banner does not name the new version.");
-            await Task.Delay(500);
+            await Until(() => FindButton(desktop, "Настройки") != null, "settings available");
+            InvokeButton(desktop, "Настройки");
+            await Until(() => FindButton(desktop, "Проверить") is not null, "upstream version check");
+            InvokeButton(desktop, "Проверить");
+            await Until(() => HasLabel(desktop, "Версия оригинала для Windows — 9.9.9."), "newer upstream version");
+            Assert(FindButton(desktop, "Обновить до 9.9.9") == null, "An English build must not be installable from Settings.");
+            Assert(FindButton(desktop, "Релизы оригинала ↗") is not null, "Original release notes should remain available.");
             CaptureOverlay(desktop, path);
-            Console.WriteLine($"PASS: update banner shown on launch; captured to {path}.");
-            foreach (var page in new[] { "Home", "Price Check" })
+            foreach (var page in new[] { "Главная", "Оценка" })
             {
                 InvokeButton(desktop, page);
-                await Until(() => FindButton(desktop, "Update now") is not null &&
-                    HasLabel(desktop, "ExileWorth 9.9.9 is available"), $"banner on {page}");
+                Assert(FindButton(desktop, "Обновить") == null, $"English update unexpectedly shown on {page}.");
             }
-            InvokeButton(desktop, "Later");
-            await Until(() => FindButton(desktop, "Update now") is null, "banner hidden after Later");
-            Console.WriteLine("PASS: Later hid the update banner.");
-            InvokeButton(desktop, "Settings");
-            await Until(() => FindButton(desktop, "Update to 9.9.9") is not null, "Settings update action");
-            InvokeButton(desktop, "Check now");
-            await Until(() => FindButton(desktop, "Update now") is not null, "manual check restores dismissed offer");
-            Console.WriteLine("PASS: Update offered on Home, Price Check and after Check now in Settings.");
+            Console.WriteLine("PASS: Upstream checks are informational only.");
             return 0;
         }
         catch (Exception error)
@@ -680,35 +678,35 @@ internal static class Program
                 if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
                 {
                     InvokeButton(desktop, "PoE 2");
-                    await Until(() => FindButton(desktop, "Conquerors of Wraeclast ▾") != null, "PoE 2 Home");
+                    await Until(() => FindButton(desktop, "Завоеватели Рэкласта ▾") != null, "PoE 2 Home");
                     // InvokePattern blocks until a modal dialog closes. Click as a user would.
-                    var add = FindButton(desktop, "+ Add item")!.Current.BoundingRectangle;
+                    var add = FindButton(desktop, "+ Добавить")!.Current.BoundingRectangle;
                     Click(new Point((int)(add.Left + add.Width / 2), (int)(add.Top + add.Height / 2)));
                     nint dialog = 0;
                     await Until(() => (dialog = FindAppWindow(app.Id, desktop)) != 0 &&
-                        FindButton(dialog, "Check price") != null, "Watchlist editor");
+                        FindButton(dialog, "Проверить цену") != null, "Watchlist editor");
                     var input = AutomationElement.FromHandle(dialog).FindFirst(TreeScope.Descendants,
                         new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Edit));
                     ((ValuePattern)input.GetCurrentPattern(ValuePattern.Pattern)).SetValue(
                         "https://pathofexile2.com/trade/search/poe2/Conquerors%20of%20Wraeclast/H4sIFixture");
-                    InvokeButton(dialog, "Check price");
-                    await Until(() => FindButton(dialog, "Save") != null, "watch price preview");
-                    InvokeButton(dialog, "Save");
-                    await Until(() => FindButton(desktop, "Edit") != null, "watchlist row");
-                    InvokeButton(desktop, "Sellers: Both");
+                    InvokeButton(dialog, "Проверить цену");
+                    await Until(() => FindButton(dialog, "Сохранить") != null, "watch price preview");
+                    InvokeButton(dialog, "Сохранить");
+                    await Until(() => FindButton(desktop, "Изменить") != null, "watchlist row");
+                    InvokeButton(desktop, "Продавцы: Все");
                     await Task.Delay(300);
                     SendKey(Keys.Down, 0); SendKey(Keys.Down, 2);
                     SendKey(Keys.Enter, 0); SendKey(Keys.Enter, 2);
-                    await Until(() => FindButton(desktop, "Sellers: Instant") != null, "watchlist seller dropdown");
+                    await Until(() => FindButton(desktop, "Продавцы: Выкуп") != null, "watchlist seller dropdown");
                     await Until(() => AutomationElement.FromHandle(desktop).FindFirst(TreeScope.Descendants,
-                        new PropertyCondition(AutomationElement.NameProperty, "155 divine")) != null, "Instant watchlist price");
+                        new PropertyCondition(AutomationElement.NameProperty, "155 div")) != null, "Instant watchlist price");
                     await Task.Delay(400);
                     CaptureOverlay(desktop, Path.Combine(Path.GetDirectoryName(path)!, "watchlist.png"));
                     InvokeButton(desktop, "PoE 1");
                     await Until(() => FindButton(desktop, "Covens ▾") != null &&
-                        FindButton(desktop, "Edit") == null, "separate PoE 1 watchlist");
+                        FindButton(desktop, "Изменить") == null, "separate PoE 1 watchlist");
                 }
-                InvokeButton(desktop, "Currency");
+                InvokeButton(desktop, "Валюта");
                 await Task.Delay(3000);
                 CaptureOverlay(desktop, pages[0]);
                 Console.WriteLine($"Captured the Currency page to {pages[0]}.");
@@ -718,11 +716,11 @@ internal static class Program
                 // Locate the table after layout: the startup banner can move
                 // it down, so fixed window coordinates can hit a sort header.
                 var table = AutomationElement.FromHandle(desktop).FindFirst(TreeScope.Descendants,
-                    new PropertyCondition(AutomationElement.NameProperty, "Currency market"))
+                    new PropertyCondition(AutomationElement.NameProperty, "Валютная биржа"))
                     ?? throw new InvalidOperationException("Missing Currency market table.");
                 var bounds = table.Current.BoundingRectangle;
                 Click(new Point((int)bounds.Left + 120, (int)bounds.Top + 60));
-                await Until(() => FindButton(desktop, "←  All items") is not null, "Currency item detail page");
+                await Until(() => FindButton(desktop, "←  Все предметы") is not null, "Currency item detail page");
                 await Task.Delay(2500);
                 CaptureOverlay(desktop, pages[1]);
                 Console.WriteLine($"Captured an item detail page to {pages[1]}.");
@@ -861,7 +859,7 @@ internal static class Program
             Directory.CreateDirectory(folder);
             foreach (string file in Directory.GetFiles(AppContext.BaseDirectory, "PathOfExile_x64.*"))
                 File.Copy(file, Path.Combine(folder, Path.GetFileName(file)), true);
-            string league = version == 1 ? "Covens" : "Conquerors of Wraeclast";
+            string league = version == 1 ? "Covens" : "Завоеватели Рэкласта";
             if (version == 2)
             {
                 await HideDesktopToTray(desktop, "tray before game launch");
@@ -920,11 +918,11 @@ internal static class Program
     {
         System.Windows.Rect BoundsOf(string name) =>
             FindButton(overlay, name)?.Current.BoundingRectangle ?? throw new Exception($"Missing {name}");
-        var trades = BoundsOf("Trades");
+        var trades = BoundsOf("Сделки");
         var first = BoundsOf("Path of Exile 1");
         var second = BoundsOf("Path of Exile 2");
-        var close = BoundsOf("Hide overlay");
-        var league = BoundsOf("Trade league");
+        var close = BoundsOf("Скрыть оверлей");
+        var league = BoundsOf("Лига");
         double scale = GetDpiForWindow(overlay) / 96.0;
         Assert(first.Width >= 40 * scale && second.Width >= 40 * scale &&
             trades.Right <= first.Left && first.Right <= second.Left && second.Right <= close.Left,
@@ -934,13 +932,13 @@ internal static class Program
             "The league dropdown must have its own row and fit Conquerors of Wraeclast.");
     }
 
-    /// <summary>The sellers chip is named for its choice, e.g. "Sellers: Instant Buyout".</summary>
+    /// <summary>The sellers chip is named for its choice, e.g. "Продавцы: Мгновенный выкуп".</summary>
     private static void InvokeSellers(nint window)
     {
         var button = AutomationElement.FromHandle(window).FindAll(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button))
             .Cast<AutomationElement>()
-            .FirstOrDefault(element => element.Current.Name.StartsWith("Sellers", StringComparison.Ordinal))
+            .FirstOrDefault(element => element.Current.Name.StartsWith("Продавцы", StringComparison.Ordinal))
             ?? throw new InvalidOperationException("Missing button: Sellers");
         ((InvokePattern)button.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
     }
@@ -1001,7 +999,7 @@ internal static class Program
             if (owner != pid || window == exclude || !IsWindowVisible(window)) return true;
             var title = new System.Text.StringBuilder(128);
             GetWindowTextW(window, title, title.Capacity);
-            if ((title.ToString() == "ExileWorth Trades Launcher") != launcher) return true;
+            if ((title.ToString() == "ExileWorth — сделки") != launcher) return true;
             found = window;
             return false;
         }, 0);
@@ -1022,8 +1020,47 @@ internal static class Program
         foreach (Keys k in new[] { key, Keys.LMenu }) SendKey(k, 2);
     }
 
+    private static void VerifyRussianLevelUp()
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            const string prefix = "2026/12/21 12:34:56 123456 cffb0716 [INFO Client 1234] ";
+            File.WriteAllLines(path, [
+                prefix + ": Искра (Ведьма) достигает 10 уровня",
+                prefix + ": Искра (Маг крови) достигает 50 уровня",
+                prefix + "@От кого Алекс: Искра (Ведьма) достигает 90 уровня",
+                prefix + ": Echo (Oracle) is now level 42.",
+            ]);
+            var characters = ExileWorth.Windows.BannerCharacter.Recent(path, "poe2");
+            Assert(characters.Length == 2, "Read only genuine character level-ups.");
+            Assert(characters.Any(c => c.Name == "Искра" && c.Level == 50 && c.Base == "Witch"), "Russian level-up was not recognized.");
+            Assert(characters.Any(c => c.Name == "Echo" && c.Level == 42 && c.Base == "Druid"), "English level-up was not recognized.");
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void VerifyRussianWhispers()
+    {
+        const string prefix = "2026/12/21 12:34:56 123456 cffb0716 [INFO Client 1234] ";
+        const string ru = "Здравствуйте, хочу купить у вас Кольцо за 1,5 divine в лиге Завоеватели Рэкласта (секция \"Продажа\"; позиция: 10 столбец, 3 ряд)";
+        const string league = "Conquerors of Wraeclast";
+        foreach (var marker in new[] { "@От кого", "@Кому", "@From", "@To" })
+        {
+            var line = prefix + marker + " Искра: " + ru;
+            Assert(ExileWorth.Windows.TradeLogFilter.IsBuyRequest(line, league), "Russian trade whisper missed.");
+            Assert(!ExileWorth.Windows.TradeLogFilter.IsBuyRequest(line, "HC " + league), "Leagues must not mix.");
+        }
+        Assert(ExileWorth.Windows.TradeLogFilter.IsBuyRequest(prefix + "@Кому Bob: Hi, I would like to buy your Ring listed for 1 chaos in Standard", "Standard"), "English whisper in the Russian client missed.");
+        Assert(!ExileWorth.Windows.TradeLogFilter.IsBuyRequest(prefix + "@От кого Друг: пойдём на карты?", null), "Ordinary chat must not open the panel.");
+        Assert(!ExileWorth.Windows.TradeLogFilter.IsBuyRequest(prefix + "#Друг: " + ru, null), "Global chat must not open the panel.");
+        Assert(!ExileWorth.Windows.TradeLogFilter.IsBuyRequest(prefix + "#Друг: [INFO Client 1234] @От кого Искра: " + ru, null), "A quoted message in global chat must not open the panel.");
+    }
+
     private static void VerifyShortcutDefaults()
     {
+        var defaults = ExileWorth.Windows.DesktopPreferences.Default;
+        Assert(defaults.GameId == "poe2" && !defaults.ChecksForUpdates, "New profiles must start on PoE 2 without upstream update polling.");
         var altE = new ExileWorth.Windows.Shortcut(1, Keys.E);
         Assert(altE.IsAllowed() && altE.ToString() == "Alt + E", "Alt + E must be selectable and displayed correctly.");
         var oldDefault = new ExileWorth.Windows.Shortcut(6, Keys.D);

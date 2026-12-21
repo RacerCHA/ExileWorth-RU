@@ -1,3 +1,5 @@
+> **ExileWorth RU** · [Запуск и сборка для русской PoE 2](../../README.ru.md). Ниже сохранена документация оригинала. Ссылки на релизы ведут к английским версиям.
+
 # ExileWorth for Windows
 
 This portable app supports the English **Path of Exile 1** and **Path of Exile 2**

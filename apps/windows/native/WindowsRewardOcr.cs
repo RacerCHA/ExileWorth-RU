@@ -4,16 +4,16 @@ using Windows.Media.Ocr;
 
 namespace ExileWorth.Windows;
 
-// Optional second opinion only. The portable build has no package identity,
-// so activation and English language support must both be checked at runtime.
-internal sealed class WindowsRewardOcr
+// Optional local reader. A portable build cannot assume WinRT activation
+// or the presence of either of the Windows OCR language packs.
+internal sealed class WindowsRewardOcr(string languageTag = "en")
 {
     // The reader serializes scans, but WaitAsync cannot stop an outstanding
     // WinRT call. Never queue another image behind it or reuse its late rows.
     private Task<string[]?>? pending;
     private long retryAfter;
 
-    public async Task<string[]> ReadAsync(byte[] pixels, int width, int[][] crops)
+    public async Task<string[]> ReadAsync(byte[] pixels, int width, int[][] crops, bool contrast = false)
     {
         if (pending is { IsCompleted: false } || Environment.TickCount64 < retryAfter)
             return [];
@@ -21,7 +21,7 @@ internal sealed class WindowsRewardOcr
         pending = Task.Run(async () =>
         {
             // Observe exceptions even when recognition outlives the deadline.
-            try { return await RecognizeAsync(pixels, width, crops); }
+            try { return await RecognizeAsync(pixels, width, crops, contrast); }
             catch (Exception ex)
             {
                 System.Diagnostics.Debug.WriteLine(ex.Message);
@@ -30,7 +30,7 @@ internal sealed class WindowsRewardOcr
         });
         try
         {
-            var rows = await pending.WaitAsync(TimeSpan.FromMilliseconds(500));
+            var rows = await pending.WaitAsync(TimeSpan.FromMilliseconds(languageTag == "ru" ? 1200 : 500));
             if (rows != null) return rows;
             retryAfter = Environment.TickCount64 + 60_000;
         }
@@ -42,10 +42,10 @@ internal sealed class WindowsRewardOcr
         return [];
     }
 
-    private static async Task<string[]?> RecognizeAsync(byte[] pixels, int width, int[][] crops)
+    private async Task<string[]?> RecognizeAsync(byte[] pixels, int width, int[][] crops, bool contrast)
     {
         var engine = OcrEngine.AvailableRecognizerLanguages
-            .Where(language => language.LanguageTag.Split('-')[0].Equals("en", StringComparison.OrdinalIgnoreCase))
+            .Where(language => language.LanguageTag.Split('-')[0].Equals(languageTag, StringComparison.OrdinalIgnoreCase))
             .Select(language => OcrEngine.TryCreateFromLanguage(language))
             .FirstOrDefault(candidate => candidate != null);
         if (engine == null) return null;
@@ -74,7 +74,10 @@ internal sealed class WindowsRewardOcr
                 int src = (rect[1] + y * rect[3] / target) * width + rect[0];
                 int dest = (i * slot + margin + y) * outputWidth + margin;
                 for (int x = 0; x < length; x++)
-                    buffer[dest + x] = pixels[src + x * rect[3] / target];
+                {
+                    byte value = pixels[src + x * rect[3] / target];
+                    buffer[dest + x] = contrast ? (byte)(value > 165 ? 255 : 0) : value;
+                }
             }
         }
         using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(buffer.AsBuffer(),

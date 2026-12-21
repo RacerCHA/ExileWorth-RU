@@ -1,11 +1,19 @@
 import React from 'react';
-import { LISTING_STATUSES, listingStatusLabel } from '@vaaluation/shared-types';
+import { LISTING_STATUSES } from '@vaaluation/shared-types';
 import type { ListingStatus } from '@vaaluation/shared-types';
 import { ChoiceMenu } from './ChoiceMenu';
 
+export function listingStatusLabel(status: ListingStatus): string {
+  return status === 'securable'
+    ? 'Мгновенный выкуп'
+    : status === 'online'
+      ? 'Личный обмен'
+      : 'Выкуп и личный обмен';
+}
+
 /** The button text for each seller filter. */
 export function shortListingStatus(status: ListingStatus): string {
-  return status === 'securable' ? 'Instant' : status === 'online' ? 'In person' : 'Both';
+  return status === 'securable' ? 'Выкуп' : status === 'online' ? 'Лично' : 'Все';
 }
 
 /**
@@ -28,7 +36,7 @@ export function SellersMenu({
 }) {
   return (
     <ChoiceMenu
-      name="Sellers"
+      name="Продавцы"
       label={shortListingStatus(status)}
       choices={LISTING_STATUSES.map((id) => ({ id, label: listingStatusLabel(id) }))}
       selected={status}

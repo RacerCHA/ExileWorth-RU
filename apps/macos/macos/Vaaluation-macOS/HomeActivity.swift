@@ -89,19 +89,21 @@ final class HomeActivity {
     pendingLoad.removeAll()
   }
 
-  // Only English client system events. Never infer a player from chat
-  // or the area level. Keep this separate from the daily activity reset.
+  // Only English and Russian client system events. Never infer a player
+  // from chat or the area level.
   private static let levelUp = try! NSRegularExpression(
     pattern:
-      #"^\d{4}/\d{2}/\d{2} \d\d:\d\d:\d\d [^\[]*\[INFO Client \d+\] : ([\p{L}\p{M}\p{N}_'’\-]{1,64}) \(([A-Za-z \-]{1,48})\) is now level ([1-9]\d?|100)\.?\s*$"#
+      #"^\d{4}/\d{2}/\d{2} \d\d:\d\d:\d\d [^\[]*\[INFO Client \d+\] : ([\p{L}\p{M}\p{N}_'’\-]{1,64}) \(([\p{L} \-]{1,48})\) (?:is now level ([1-9]\d?|100)|достигает ([1-9]\d?|100) уровня)\.?\s*$"#
   )
 
   static func characterEvent(_ line: String) -> [String: Any]? {
+    guard line.contains(" is now level ") || line.contains(" достигает ") else { return nil }
     let text = line as NSString
     guard
-      let match = levelUp.firstMatch(in: line, range: NSRange(location: 0, length: text.length)),
-      let level = Int(text.substring(with: match.range(at: 3)))
+      let match = levelUp.firstMatch(in: line, range: NSRange(location: 0, length: text.length))
     else { return nil }
+    let levelRange = match.range(at: match.range(at: 3).location == NSNotFound ? 4 : 3)
+    guard let level = Int(text.substring(with: levelRange)) else { return nil }
     return [
       "name": text.substring(with: match.range(at: 1)),
       "role": text.substring(with: match.range(at: 2)), "level": level,
@@ -113,7 +115,7 @@ final class HomeActivity {
     var seen = Set<String>()
     let lines = data.split(separator: 10, omittingEmptySubsequences: false)
     for bytes in lines.dropFirst(skipFirst ? 1 : 0).reversed() where bytes.count < 1024 {
-      guard let line = String(bytes: bytes, encoding: .utf8), line.contains(" is now level "),
+      guard let line = String(bytes: bytes, encoding: .utf8),
         let event = characterEvent(line), let name = event["name"] as? String,
         seen.insert(name).inserted
       else { continue }
@@ -179,7 +181,7 @@ final class HomeActivity {
   }
 
   func receive(_ lines: [String], game: String) {
-    for line in lines.reversed() where line.contains("is now level ") {
+    for line in lines.reversed() {
       guard let event = Self.characterEvent(line) else { continue }
       defaults.set(event, forKey: "home.levelUp." + game)
       break

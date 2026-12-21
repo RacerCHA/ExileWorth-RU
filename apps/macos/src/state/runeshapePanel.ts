@@ -21,6 +21,12 @@ export type Panel = {
   missingCount?: boolean;
   complete: boolean;
 };
+const correctedTotal = 'всего · проверьте';
+const unverified = 'Название не подтверждено';
+const noRate = 'Нет курса';
+const checking = 'Проверка…';
+const possible = 'Возможно · ';
+
 const units: Record<string, string> = {
   regal: 'Regal Orb',
   chaos: 'Chaos Orb',
@@ -49,7 +55,7 @@ export function gemRow(line: string): Gem | null {
   if (!name) return null;
   if (support) return { name, label: name };
   if (m[2]) return { name, level: Number(m[2]), label: 'L' + m[2] + ' · ' + name };
-  return { name, label: name + ' (any level)' };
+  return { name, label: name + ' (любой уровень)' };
 }
 
 function oneEdit(a: string, b: string): boolean {
@@ -160,9 +166,7 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
       rows.set(line, {
         label: line,
         total: null,
-        note: names.some((n) => n !== 'exalted orb')
-          ? 'Name unverified'
-          : 'No exchange data',
+        note: names.some((n) => n !== 'exalted orb') ? unverified : noRate,
       });
       if (m) clipped.push({ key, line });
       continue;
@@ -177,7 +181,7 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
     if (!corrected || !rows.has(reward.label))
       rows.set(reward.label, {
         ...reward,
-        note: reward.total === null ? 'Unpriced' : corrected ? 'total · verify' : 'total',
+        note: reward.total === null ? 'Нет цены' : corrected ? correctedTotal : 'всего',
       });
     confirmed.add(name);
   }
@@ -208,11 +212,10 @@ export function scanExchange(lines: string[], rates: Market): Row[] {
     if (reward.each)
       rows.set('?' + hint, {
         label:
-          (missingCounts.has(hint) ? '' : 'Possible · ') +
-          reward.label.replace(/^1× /, ''),
+          (missingCounts.has(hint) ? '' : possible) + reward.label.replace(/^1× /, ''),
         missingCount: missingCounts.has(hint),
         total: null,
-        note: Number(reward.each.toPrecision(4)) + ' ex each',
+        note: Number(reward.each.toPrecision(4)) + ' ex за шт.',
       });
   }
   return [...rows.values()];
@@ -258,8 +261,8 @@ export async function scanPrices(
   update({
     rows: [...plain, ...queue.keys()]
       .slice(0, 10)
-      .map((label) => ({ label, total: null, note: 'Checking…' })),
-    status: 'Loading exchange prices…',
+      .map((label) => ({ label, total: null, note: checking })),
+    status: 'Загрузка курсов обмена…',
     complete: false,
     partial: false,
   });
@@ -267,31 +270,35 @@ export async function scanPrices(
   if (cancelled()) return;
   const rows = scanExchange(plain, rates);
   const missingCount = rows.some((r) => r.missingCount);
-  const uncertain = rows.some((r) => r.total === null || r.note.includes('verify'));
+  const uncertain = rows.some((r) => r.total === null || r.note === correctedTotal);
   const waiting = new Map<string, Row>();
   for (const label of queue.keys()) {
-    const row = { label, total: null, note: 'Checking…' };
+    const row = { label, total: null, note: checking };
     waiting.set(label, row);
     rows.push(row);
   }
   const show = (status: string, complete = false) => {
     if (cancelled()) return;
-    const counted = rows.filter((r) => !r.label.startsWith('Possible · '));
+    const counted = rows.filter((r) => !r.label.startsWith(possible));
     const priced = counted.filter((r) => r.total !== null).length;
     const seen = Math.max(detected, counted.length + missed);
     const unread =
-      seen - counted.length + counted.filter((r) => r.note === 'Name unverified').length;
+      seen - counted.length + counted.filter((r) => r.note === unverified).length;
     const unavailable = counted.filter(
-      (r) => r.total === null && !['Name unverified', 'Checking…'].includes(r.note),
+      (r) => r.total === null && ![unverified, checking].includes(r.note),
     ).length;
     update({
       summary: !complete
-        ? 'Checking reward prices…'
+        ? 'Проверка цен наград…'
         : [
-            retry ? 'No new rows read · earlier offers' : scans ? scans + ' scans' : '',
-            priced + '/' + seen + ' detected rewards priced',
-            unread ? unread + ' unread or uncertain' : '',
-            unavailable ? unavailable + ' without comparable price' : '',
+            retry
+              ? 'Новых строк нет · прежние предложения'
+              : scans
+                ? 'сканирований — ' + scans
+                : '',
+            priced + '/' + seen + ' наград оценено',
+            unread ? unread + ' не распознано' : '',
+            unavailable ? unavailable + ' без аналогов' : '',
           ]
             .filter(Boolean)
             .join(' · '),
@@ -302,14 +309,14 @@ export async function scanPrices(
       missingCount,
       status:
         complete && missingCount
-          ? 'Check quantities before choosing. Unit prices are unranked.'
+          ? 'Проверьте количество. Цены за штуку не участвуют в сравнении.'
           : status,
       complete,
       partial:
         complete && (unread > 0 || uncertain || rows.some((r) => r.total === null)),
     });
   };
-  if (queue.size) show('Checking gem prices…');
+  if (queue.size) show('Проверка цен камней…');
   let stopped = false;
   const cachedFirst = (gem: Gem) =>
     Number((cache.get(JSON.stringify([league, gem.label]))?.until ?? 0) > Date.now());
@@ -321,7 +328,7 @@ export async function scanPrices(
     let ask = cached && cached.until > Date.now() ? cached.ask : undefined;
     for (let attempt = 0; ask === undefined && attempt < 2 && !stopped; attempt++) {
       if (cancelled()) return;
-      show('Checking ' + gem.name + '…');
+      show('Проверка · ' + gem.name + '…');
       try {
         const q = await client.search(league, {
           query: {
@@ -359,12 +366,12 @@ export async function scanPrices(
           stopped = true;
           break;
         }
-        show('Trade cooldown · retrying in ' + Math.ceil(ms / 1000) + 's');
+        show('Лимит запросов · повтор через ' + Math.ceil(ms / 1000) + ' с');
         await new Promise<void>((resolve) => setTimeout(resolve, ms + 250));
       }
     }
     if (!ask) {
-      row.note = ask === null ? 'No asks' : 'Unavailable';
+      row.note = ask === null ? 'Нет предложений' : 'Недоступно';
       continue;
     }
     row.queryId = ask.queryId;
@@ -376,21 +383,23 @@ export async function scanPrices(
           ? compareRewards(unit, rates)[0]?.total
           : null;
     row.total = rate ? rate * ask.amount : null;
-    row.note = row.total ? 'ask' : ask.amount + ' ' + ask.currency + ' · unranked';
-    show('Checking reward prices…');
+    row.note = row.total
+      ? 'цена продавца'
+      : ask.amount + ' ' + ask.currency + ' · вне сравнения';
+    show('Проверка цен наград…');
   }
   show(
     stopped
-      ? 'Trade cooldown · partial results'
-      : rows.some((r) => r.note === 'No exchange data')
-        ? 'Exchange prices unavailable. Retry later.'
+      ? 'Лимит запросов · результаты неполные'
+      : rows.some((r) => r.note === noRate)
+        ? 'Курсы недоступны. Попробуйте позже.'
         : missed ||
-            detected > rows.filter((r) => !r.label.startsWith('Possible · ')).length ||
+            detected > rows.filter((r) => !r.label.startsWith(possible)).length ||
             rows.some((r) => r.total === null)
-          ? 'Partial scan · verify names and counts. Possible matches are unranked.'
+          ? 'Список неполный. Проверьте названия и количество. Сомнительные совпадения исключены из сравнения.'
           : uncertain
-            ? 'Check corrected names before choosing.'
-            : 'Best among priced offers · any level is an estimate',
+            ? 'Перед выбором проверьте исправленные названия.'
+            : 'Лучшее из оценённых предложений. Для любого уровня цена приблизительная.',
     true,
   );
 }

@@ -147,7 +147,7 @@ function Shell() {
             }}
           >
             <Text style={[styles.pillText, tab === 'price' && styles.pillTextActive]}>
-              Price
+              Цена
             </Text>
           </Pressable>
           <Pressable
@@ -158,7 +158,7 @@ function Shell() {
             }}
           >
             <Text style={[styles.pillText, tab === 'trades' && styles.pillTextActive]}>
-              Trades
+              Сделки
             </Text>
             {unread > 0 ? (
               <View style={styles.badge}>
@@ -192,7 +192,7 @@ function Shell() {
           <Pressable
             testID="overlay-pin"
             accessibilityRole="button"
-            accessibilityLabel={pinned ? 'Unpin overlay' : 'Pin overlay'}
+            accessibilityLabel={pinned ? 'Открепить окно' : 'Закрепить окно'}
             accessibilityState={{ selected: pinned }}
             style={[styles.close, styles.pin, pinned && styles.pinOn]}
             onPress={() => {
@@ -230,7 +230,7 @@ function Shell() {
           accessibilityRole="alert"
         >
           <Text style={styles.updateText} numberOfLines={1}>
-            {`ExileWorth ${updates.status.latestVersion} is ready, with fixes`}
+            {`ExileWorth ${updates.status.latestVersion} · доступны исправления`}
           </Text>
           <Pressable
             style={styles.updateButton}
@@ -238,15 +238,15 @@ function Shell() {
             accessibilityRole="button"
             testID="overlay-update-now"
           >
-            <Text style={styles.updateButtonText}>Update now</Text>
+            <Text style={styles.updateButtonText}>Обновить</Text>
           </Pressable>
           <Pressable
             onPress={() => setLaterVersion(updates.status?.latestVersion ?? null)}
             accessibilityRole="button"
-            accessibilityLabel="Remind me later"
+            accessibilityLabel="Напомнить позже"
             testID="overlay-update-later"
           >
-            <Text style={styles.updateLater}>Later</Text>
+            <Text style={styles.updateLater}>Позже</Text>
           </Pressable>
         </View>
       ) : null}

@@ -19,7 +19,7 @@ export const PROJECT_URL = 'https://github.com/wild-butterfly/ExileWorth';
  * GGG's developer policy requires requests to identify the application and
  * offer a contact point. Nothing user-specific is included.
  */
-export const USER_AGENT = `ExileWorth/${APP_VERSION} (+${PROJECT_URL})`;
+export const USER_AGENT = `ExileWorth-RU/${APP_VERSION} (fork of ${PROJECT_URL})`;
 
 /** One client per game: catalogues and caches are separate. Named limits may be shared. */
 const clients = new Map<Game, TradeClient>();

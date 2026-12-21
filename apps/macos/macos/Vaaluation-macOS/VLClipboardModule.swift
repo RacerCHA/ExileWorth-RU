@@ -34,7 +34,7 @@ final class VLClipboardModule: NSObject {
       let board = NSPasteboard.general
       board.clearContents()
       guard board.setString(option, forType: .string) else {
-        reject("clipboard", "Could not copy the Steam launch option.", nil)
+        reject("clipboard", "Не удалось скопировать параметр запуска Steam.", nil)
         return
       }
       resolve(true)

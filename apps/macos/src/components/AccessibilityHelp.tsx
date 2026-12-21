@@ -19,16 +19,16 @@ export function AccessibilityCard({
   const granted = status === 'granted';
   const denied = status === 'denied';
   const title = granted
-    ? 'Accessibility on'
+    ? 'Доступ разрешён'
     : denied
-      ? 'Access needed'
-      : 'Checking access…';
+      ? 'Нужен доступ'
+      : 'Проверка доступа…';
   return (
     <Pressable
       testID="accessibility-card"
       accessibilityRole="button"
-      accessibilityLabel={title + '. Open Accessibility settings'}
-      accessibilityHint="Opens the macOS privacy permission for controlling apps"
+      accessibilityLabel={title + '. Открыть настройки универсального доступа'}
+      accessibilityHint="Откроет настройки управления приложениями в macOS"
       onPress={() => openSystemSettings('accessibility')}
       style={({ pressed }) => [
         styles.card,
@@ -42,12 +42,12 @@ export function AccessibilityCard({
       </Text>
       <Text style={styles.body}>
         {denied
-          ? 'Allow ExileWorth to copy items.'
+          ? 'Разрешите копирование предметов.'
           : shortcut
-            ? shortcut + ' on hover'
-            : 'Price shortcut disabled'}
+            ? shortcut + ' при наведении'
+            : 'Клавиши оценки отключены'}
       </Text>
-      <Text style={styles.link}>Accessibility settings ↗</Text>
+      <Text style={styles.link}>Универсальный доступ ↗</Text>
     </Pressable>
   );
 }
@@ -58,8 +58,8 @@ export function ScreenRecordingCard({ status }: { status: PermissionState | unde
     <Pressable
       testID="screen-recording-card"
       accessibilityRole="button"
-      accessibilityLabel="Open Screen & System Audio Recording settings"
-      accessibilityHint="Screen access is optional for PoE 2 Runeshape scanning"
+      accessibilityLabel="Открыть настройки записи экрана и системного звука"
+      accessibilityHint="Запись экрана нужна только для распознавания наград за комбинации рун в PoE 2"
       onPress={() => openSystemSettings('screenRecording')}
       style={({ pressed }) => [
         styles.card,
@@ -68,9 +68,9 @@ export function ScreenRecordingCard({ status }: { status: PermissionState | unde
         pressed && { opacity: 0.7 },
       ]}
     >
-      <Text style={styles.link}>Screen Recording ↗</Text>
+      <Text style={styles.link}>Запись экрана ↗</Text>
       <Text style={[styles.body, granted && styles.green]}>
-        {granted ? '✓ Access granted' : 'Optional for Runeshape'}
+        {granted ? '✓ Доступ разрешён' : 'Для комбинаций рун'}
       </Text>
     </Pressable>
   );
@@ -83,8 +83,8 @@ export function AccessibilityRestart() {
     <View style={styles.box}>
       <Text style={styles.body}>
         {failed
-          ? 'Couldn’t restart. Quit ExileWorth with ⌘Q and reopen it.'
-          : 'Already enabled Accessibility? Restart ExileWorth if this warning stays.'}
+          ? 'Не удалось перезапустить приложение. Закройте ExileWorth с помощью ⌘Q и откройте снова.'
+          : 'Доступ уже разрешён? Если предупреждение осталось, перезапустите ExileWorth.'}
       </Text>
       <Pressable
         accessibilityRole="button"
@@ -101,9 +101,7 @@ export function AccessibilityRestart() {
           }
         }}
       >
-        <Text style={styles.buttonText}>
-          {pending ? 'Restarting…' : 'Restart ExileWorth'}
-        </Text>
+        <Text style={styles.buttonText}>{pending ? 'Перезапуск…' : 'Перезапустить'}</Text>
       </Pressable>
     </View>
   );
@@ -117,9 +115,9 @@ export function AccessibilityHelp() {
   return (
     <View style={styles.box} testID="accessibility-help">
       <Text style={styles.body}>
-        Click Allow Access, then switch on ExileWorth in System Settings → Privacy &amp;
-        Security → Device Control and Data Access (called Accessibility on earlier
-        versions).
+        Нажмите «Разрешить доступ» и включите ExileWorth в разделе «Системные настройки →
+        Конфиденциальность и безопасность → Управление устройством и доступ к данным». В
+        предыдущих версиях macOS раздел называется «Универсальный доступ».
       </Text>
       <View style={styles.row}>
         <Pressable
@@ -130,7 +128,7 @@ export function AccessibilityHelp() {
           accessibilityRole="button"
           testID="accessibility-allow"
         >
-          <Text style={[styles.buttonText, styles.primaryText]}>Allow Access…</Text>
+          <Text style={[styles.buttonText, styles.primaryText]}>Разрешить доступ…</Text>
         </Pressable>
         <Pressable
           style={styles.button}
@@ -140,20 +138,20 @@ export function AccessibilityHelp() {
           accessibilityRole="button"
           testID="accessibility-reset"
         >
-          <Text style={styles.buttonText}>Reset Permission</Text>
+          <Text style={styles.buttonText}>Сбросить разрешение</Text>
         </Pressable>
         <Pressable
           style={styles.button}
           onPress={() => openSystemSettings('accessibility')}
           accessibilityRole="button"
         >
-          <Text style={styles.buttonText}>Open System Settings</Text>
+          <Text style={styles.buttonText}>Системные настройки</Text>
         </Pressable>
       </View>
       <AccessibilityRestart />
       <Text style={styles.body}>
-        Still blocked after restarting? macOS may have saved access for an older copy.
-        Choose Reset Permission and allow ExileWorth again.
+        Если перезапуск не помог, возможно, macOS сохранила разрешение для старой копии.
+        Сбросьте разрешение и снова предоставьте доступ.
       </Text>
     </View>
   );

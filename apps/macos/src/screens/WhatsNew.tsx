@@ -43,18 +43,14 @@ export function ReleaseCard({
   return (
     <View style={s.card}>
       <View style={s.flex}>
-        <Text style={s.kicker}>✧ WHAT’S NEW</Text>
+        <Text style={s.kicker}>✧ ЧТО НОВОГО</Text>
         <Text style={s.heading}>{notes.title}</Text>
         <Text style={s.body}>{notes.summary}</Text>
       </View>
       <Pressable style={s.button} onPress={open}>
-        <Text style={s.action}>What’s new →</Text>
+        <Text style={s.action}>Что нового →</Text>
       </Pressable>
-      <Pressable
-        accessibilityLabel="Dismiss announcement"
-        style={s.close}
-        onPress={dismiss}
-      >
+      <Pressable accessibilityLabel="Скрыть объявление" style={s.close} onPress={dismiss}>
         <Text style={s.body}>✕</Text>
       </Pressable>
     </View>
@@ -65,12 +61,12 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
   const [zoom, setZoom] = useState(false);
   return (
     <ScrollView contentContainerStyle={s.page}>
-      <Text style={s.title}>What’s New</Text>
-      <Text style={s.kicker}>POE 1 &amp; POE 2 / MAC</Text>
+      <Text style={s.title}>Новое</Text>
+      <Text style={s.kicker}>POE 1 И POE 2 / MAC</Text>
       <Text style={s.heading}>{notes.title}</Text>
       <Text style={s.body}>{notes.summary}</Text>
       <View style={s.history}>
-        <Text style={s.heading}>Highlights</Text>
+        <Text style={s.heading}>Главное</Text>
         {notes.changes.map((change) => (
           <Text key={change} style={s.body}>
             • {change}
@@ -80,7 +76,7 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
       </View>
       {notes.previous.map((update) => (
         <View key={update.version} style={s.history}>
-          <Text style={s.kicker}>PREVIOUS UPDATE · {update.version}</Text>
+          <Text style={s.kicker}>ПРЕДЫДУЩЕЕ ОБНОВЛЕНИЕ · {update.version}</Text>
           <Text style={s.heading}>{update.title}</Text>
           <Text style={s.body}>{update.summary}</Text>
           {update.changes.map((change) => (
@@ -91,21 +87,21 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
           {update.mac ? <Text style={s.body}>• {update.mac}</Text> : null}
         </View>
       ))}
-      <Text style={s.heading}>Runeshape guide · PoE 2</Text>
+      <Text style={s.heading}>Комбинации рун · PoE 2</Text>
       <Pressable
         onPress={() => setZoom(!zoom)}
-        accessibilityLabel="Toggle screenshot size"
+        accessibilityLabel="Изменить размер снимка"
       >
         <Image
           source={screenshot}
           resizeMode="contain"
           style={[s.image, zoom && s.zoom]}
         />
-        <Text style={s.link}>{zoom ? 'Show smaller image' : 'Enlarge screenshot ↗'}</Text>
+        <Text style={s.link}>{zoom ? 'Уменьшить снимок' : 'Увеличить снимок ↗'}</Text>
       </Pressable>
       <Text style={s.body}>{notes.caption}</Text>
       <View style={s.history}>
-        <Text style={s.heading}>Compare a long list</Text>
+        <Text style={s.heading}>Длинные списки</Text>
         {notes.steps.map((step, i) => (
           <Text key={step} style={s.body}>
             {i + 1}. {step}
@@ -113,12 +109,12 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
         ))}
       </View>
       <View style={s.history}>
-        <Text style={s.heading}>Reading the results</Text>
+        <Text style={s.heading}>Как читать результат</Text>
         <Text style={s.body}>{notes.pricing}</Text>
         <Text style={s.body}>{notes.partial}</Text>
       </View>
       <View style={s.history}>
-        <Text style={s.kicker}>WATCHLIST GUIDE · POE 1 &amp; POE 2</Text>
+        <Text style={s.kicker}>СПИСОК НАБЛЮДЕНИЯ · POE 1 И POE 2</Text>
         <Text style={s.heading}>{notes.watchlist.title}</Text>
         <Text style={s.body}>{notes.watchlist.intro}</Text>
         {notes.watchlist.steps.map((step, i) => (
@@ -129,25 +125,25 @@ export function WhatsNew({ hotkeys }: { hotkeys: HotkeyConfig }) {
         <Text style={s.body}>{notes.watchlist.live}</Text>
       </View>
       <View style={s.history}>
-        <Text style={s.kicker}>MAC SETTINGS</Text>
+        <Text style={s.kicker}>НАСТРОЙКИ MAC</Text>
         <Text style={s.heading}>
-          Price check · {formatCombo(hotkeys.priceCheck)}
-          {'\u3000'} Pin on open · {formatCombo(hotkeys.priceCheckPersistent)}
+          Проверка цены · {formatCombo(hotkeys.priceCheck)}
+          {'\u3000'} Проверка с закреплением · {formatCombo(hotkeys.priceCheckPersistent)}
         </Text>
         <Text style={s.body}>
-          Change either shortcut in Settings → Keyboard Shortcuts.
+          Изменить сочетания можно в разделе «Настройки → Сочетания клавиш».
         </Text>
         <Text style={s.body}>
-          Open System Settings → Privacy &amp; Security. Enable ExileWorth in both places,
-          then quit and reopen the app.
+          Откройте «Системные настройки → Конфиденциальность и безопасность». Включите оба
+          разрешения для ExileWorth и перезапустите приложение.
         </Text>
         <Text style={s.body}>
-          1. Accessibility (Device Control and Data Access on some Macs) lets ExileWorth
-          copy the hovered item.
+          1. Универсальный доступ (на некоторых Mac — управление устройством и доступ к
+          данным) нужен для копирования предметов под курсором.
         </Text>
         <Text style={s.body}>
-          2. Screen &amp; System Audio Recording (formerly Screen Recording) lets it read
-          visible rewards. No audio is needed.
+          2. Запись экрана и системного звука нужна для чтения наград. Звук не
+          записывается.
         </Text>
         <Text style={s.body}>{notes.display}</Text>
       </View>

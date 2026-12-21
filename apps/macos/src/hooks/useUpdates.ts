@@ -42,9 +42,9 @@ export function describeLastCheck(
 ): string | null {
   if (lastChecked === null) return null;
   const minutes = Math.round((now - lastChecked) / 60_000);
-  if (minutes < 1) return 'Last checked just now';
-  if (minutes < 60) return `Last checked ${minutes} min ago`;
+  if (minutes < 1) return 'Только что проверено';
+  if (minutes < 60) return `Проверено ${minutes} мин назад`;
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `Last checked ${hours} h ago`;
-  return `Last checked ${new Date(lastChecked).toLocaleDateString()}`;
+  if (hours < 24) return `Проверено ${hours} ч назад`;
+  return `Проверено ${new Date(lastChecked).toLocaleDateString()}`;
 }

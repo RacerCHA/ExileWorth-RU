@@ -1,71 +1,71 @@
 {
   "id": "watchlist-trade-tablets-1",
-  "title": "Watchlist shortcuts and better tablet searches",
-  "summary": "Open saved searches from your Watchlist and see more PoE 2 tablet modifiers in price checks.",
-  "caption": "In this example, Saqawal’s Rune of the Sky leads at 15.41 ex. Best Seen highlights the highest total among the rewards priced so far.",
+  "title": "Сохранённые поиски и свойства табличек",
+  "summary": "Открывайте предложения из списка наблюдения. При оценке табличек PoE 2 теперь можно выбрать больше свойств.",
+  "caption": "В примере лидирует Saqawal’s Rune of the Sky за 15,41 ex. Звезда отмечает самую дорогую награду из уже оценённых.",
   "steps": [
-    "Select PoE 2 and your league. Open Runeshape Combinations in the English client. Hover over a reward, use your price check shortcut, then click the pin.",
-    "Scroll the reward list in the game, then pause briefly. ExileWorth reads the visible rows and keeps earlier offers. Overlapping offers count once.",
-    "Close the overlay to clear the comparison before starting a new list."
+    "Выберите PoE 2 и лигу. Для распознавания наград нужен английский клиент. Откройте Runeshape Combinations, наведите курсор на награду, нажмите сочетание для проверки цены и закрепите окно.",
+    "Прокрутите список в игре и ненадолго остановитесь. ExileWorth добавит видимые награды и сохранит предыдущие без повторов.",
+    "Закройте окно, чтобы очистить сравнение перед следующим списком."
   ],
-  "pricing": "ExileWorth compares stack totals, including quantity. Exchange estimates use the last 24 hours of trades in Exalted Orbs. Gem prices come from trade listings. An “any level” price may differ from the price at your gem’s level.",
-  "display": "If Fullscreen hides the overlay or returns a blank scan, try Windowed Fullscreen or Windowed.",
-  "partial": "A partial scan can miss a higher offer. Check names, levels and quantities. Uncover any hidden rows and scroll back to retry, or enter rewards under Currency → Runeshapes.",
+  "pricing": "ExileWorth сравнивает стоимость всей стопки. Оценка в сферах возвышения учитывает сделки на бирже за последние сутки. Цены камней берутся из объявлений. Оценка для любого уровня может отличаться от цены камня вашего уровня.",
+  "display": "Если в полноэкранном режиме окно не видно или список пуст, попробуйте оконный режим с рамкой или без неё.",
+  "partial": "Если удалось прочитать только часть списка, более дорогая награда могла остаться незамеченной. Проверьте названия, уровни и количество. Откройте скрытые строки и прокрутите назад или введите награды вручную в разделе «Валюта → Комбинации рун».",
   "changes": [
-    "Choose Open Trade on a watched item to see matching listings. For Instant Buyout, select Travel to Hideout on the trade site.",
-    "Price alerts now show the seller and asking price. Turn on sound in the Watchlist to hear when a listing meets your target.",
-    "Magic and rare PoE 2 tablets start with all recognized modifiers checked, including Gold, Ritual reroll costs and additional Rare Chests. Untick a modifier to see more listings. The overlay shows the chest count, but trade can only check whether the modifier is present.",
-    "Total Elemental Resistance now shows the Fire, Cold and Lightning breakdown below the total. Select Chaos Resistance separately."
+    "Откройте торговлю из списка наблюдения, чтобы увидеть подходящие предложения. Для мгновенного выкупа перейдите в убежище продавца с сайта торговли.",
+    "Оповещения показывают продавца и цену. Включите звук в списке наблюдения, чтобы услышать, когда цена достигнет цели.",
+    "У магических и редких табличек PoE 2 все распознанные свойства выбраны по умолчанию, включая золото, стоимость обновления наград Ритуала и дополнительные редкие сундуки. Снимите отметки, чтобы расширить поиск. В окне видно число сундуков, а сайт проверяет только наличие свойства.",
+    "Под суммарным сопротивлением стихиям виден вклад огня, холода и молнии. Сопротивление хаосу выбирается отдельно."
   ],
-  "mac": "Improved item copying for Control + E price checks. Open Accessibility and Screen Recording settings directly from the sidebar.",
-  "windows": "Each watched item now groups its price and target together, with larger Open Trade and Live Search buttons.",
+  "mac": "Улучшено копирование предметов по Control + E. Разрешения универсального доступа и записи экрана доступны с боковой панели.",
+  "windows": "В списке наблюдения цена и цель теперь рядом. Кнопки перехода к торговле и поиска в реальном времени стали крупнее.",
   "watchlist": {
-    "title": "Watchlist price alerts",
-    "intro": "Track a trade search in PoE or PoE 2 and get a desktop alert when a listing meets your target.",
+    "title": "Уведомления о цене",
+    "intro": "Сохраните поиск для PoE или PoE 2, чтобы получать уведомления о предложениях по нужной цене.",
     "steps": [
-      "Select your game and league. In Home → Watchlist, choose + Add item and paste the full trade search URL with filters. You can also choose Watch item after a desktop price check.",
-      "Choose Check price if prompted. Enter an optional maximum price in the currency shown, then choose Save to watchlist.",
-      "Allow notifications and keep ExileWorth running. Choose a 5-minute or 1-minute refresh interval. Trade limits can delay checks.",
-      "Select Open Trade to view matching listings on the trade site. For Instant Buyout, choose Travel to Hideout on the listing."
+      "Выберите игру и лигу. На главной странице добавьте предмет в список наблюдения и вставьте полную ссылку на поиск с фильтрами. Также можно выбрать «Отслеживать» после проверки цены в приложении.",
+      "При необходимости проверьте цену. По желанию укажите максимальную сумму в показанной валюте и сохраните поиск.",
+      "Разрешите уведомления и оставьте ExileWorth запущенным. Выберите интервал в одну или пять минут. Лимиты торгового сайта могут задерживать проверки.",
+      "Откройте торговлю, чтобы увидеть объявления. Для мгновенного выкупа перейдите в убежище продавца из объявления."
     ],
-    "live": "For new listings between checks, open Live Search. Sign in on the trade site, set your maximum price there, activate the search and keep the tab open. Your Watchlist target stays in ExileWorth."
+    "live": "Чтобы видеть новые объявления между проверками, войдите на сайт торговли, укажите максимальную цену, включите поиск в реальном времени и оставьте вкладку открытой. Цель из списка наблюдения хранится в ExileWorth."
   },
   "previous": [
     {
       "version": "Windows 0.1.45 · Mac 0.1.31",
-      "title": "Faster price checks and editable filters",
-      "summary": "Match the right rarity, adjust rolls and see the last asking price while a recent search refreshes.",
+      "title": "Ускоренная проверка цен и настройка фильтров",
+      "summary": "Подбирайте редкость, меняйте значения свойств и смотрите предыдущую цену, пока поиск обновляется.",
       "changes": [
-        "Normal Heavy Belts now match other normal Heavy Belts. Open ⚙ Item filters to change rarity, identification, corruption, mirroring and other conditions. Choose Any to clear a condition.",
-        "Scroll inside the overlay to edit item level, quality, sockets and unique rolls. If level 82 has no matches, try 81 or untick Item level and search again.",
-        "In PoE 2, Runic Ward and Total Augment Sockets start unchecked. Tick either one to include its value in the search. Gem socket filters are unchanged.",
-        "Combine resistances replaces individual minimums with one editable total for fire, cold and lightning. Chaos is excluded. Tick the total to apply it.",
-        "In PoE 2, tick Total Attributes to match any mix of Strength, Dexterity and Intelligence. A roll of +5 to all Attributes contributes 15.",
-        "Check another item to move on from a slow search. While a search refreshes, a cached first ask shows the lowest previous listing and its age. Trade limits still apply."
+        "Обычные тяжёлые пояса сравниваются с обычными тяжёлыми поясами. В фильтрах предмета можно изменить редкость, опознание, осквернение, отзеркаливание и другие условия. Чтобы убрать условие, выберите «Любое».",
+        "Прокрутите окно для настройки уровня предмета, качества, гнёзд и свойств уникальных предметов. Если для уровня 82 нет предложений, попробуйте 81 или отключите фильтр уровня и повторите поиск.",
+        "В PoE 2 руническая защита и число гнёзд усилений по умолчанию выключены. Отметьте их для поиска. Фильтры гнёзд камней остались прежними.",
+        "Вместо отдельных минимумов сопротивлений огню, холоду и молнии можно выбрать общую сумму. Хаос в неё не входит.",
+        "В PoE 2 сумма характеристик учитывает любое сочетание силы, ловкости и интеллекта. Прибавка +5 ко всем характеристикам даёт 15.",
+        "Проверка следующего предмета прерывает долгий поиск. При повторном запросе видно прошлое самое дешёвое предложение и время проверки. Лимиты сайта сохраняются."
       ],
-      "mac": "Turn on Open at login in Settings to reopen the main window when you launch either game. The overlay shows the first ten offers while more load.",
-      "windows": "Turn on Start with Windows in Settings to open the main window when you launch either game. Prices appear in the listing currency when conversion rates are still loading."
+      "mac": "Включите запуск при входе в систему, чтобы открывать главное окно при старте игры. Первые десять предложений видны сразу, пока загружаются остальные.",
+      "windows": "Включите запуск вместе с Windows, чтобы открывать главное окно при старте игры. Пока загружаются курсы обмена, цены видны в валюте объявления."
     },
     {
       "version": "Windows 0.1.43 · Mac 0.1.29",
-      "title": "Runeshape prices update as you scroll",
-      "summary": "Pin the PoE 2 price overlay, then scroll and pause to compare new rewards without pressing the shortcut again.",
+      "title": "Обновление цен наград при прокрутке",
+      "summary": "Закрепите окно оценки в PoE 2. Прокрутите список и остановитесь, чтобы сравнить новые награды без повторного нажатия клавиш.",
       "changes": [
-        "Improved recognition of 1× and 2× stacks on faint or partially obscured rows. Unconfirmed quantities stay out of the ranking.",
-        "Fixed cases where repeated scans at different brightness levels could show conflicting quantities for the same reward.",
-        "Fixed an issue that could leave the ExileWorth window hidden when launching PoE or PoE 2 through a configured Steam shortcut."
+        "Улучшено распознавание стопок по 1 и 2 на тусклых или частично перекрытых строках. Стопки с неподтверждённым количеством исключены из сравнения.",
+        "Исправлено расхождение количества одной и той же награды при повторном чтении с разной яркостью.",
+        "Исправлен случай, когда окно ExileWorth оставалось скрытым при запуске PoE или PoE 2 через настроенный ярлык Steam."
       ],
-      "mac": "Faster scans of mixed rewards on Mac. ExileWorth reuses results for unchanged rows and asks Apple Vision to recheck incomplete currency lists.",
-      "windows": "Faster full scans on low-memory PCs. The portable ZIP includes native Tesseract and a fallback reader for uncertain results. No extra installation or download is required."
+      "mac": "Списки с разными наградами обрабатываются быстрее. ExileWorth повторно использует данные неизменившихся строк и перепроверяет неполные списки валюты с помощью Apple Vision.",
+      "windows": "Ускорено чтение списка на ПК с малым объёмом памяти. В переносимый ZIP входят Tesseract и резервное средство распознавания. Дополнительно скачивать и устанавливать ничего не нужно."
     },
     {
       "version": "Windows 0.1.41 · Mac 0.1.26",
-      "title": "Compare Runeshape rewards",
-      "summary": "Compare visible PoE 2 rewards by total value. Pin the overlay to keep the best offer in view as you scan more rows.",
+      "title": "Сравнение наград за комбинации рун",
+      "summary": "Сравнивайте полную стоимость видимых наград PoE 2. Закрепите окно, чтобы видеть лучшее предложение по мере чтения новых строк.",
       "changes": [
-        "Runeshape scans now recheck faint rows and better distinguish rune tiers, stack sizes, gem names and levels.",
-        "Follow pricing progress as offers load. A partial scan highlights the best priced offer seen so far.",
-        "Pin the overlay to read results or take a screenshot without keeping your cursor over it."
+        "Повторная проверка тусклых строк помогает точнее определять ранги рун, размеры стопок, названия и уровни камней.",
+        "По мере загрузки предложений видно, сколько наград уже оценено. При неполном чтении выделяется лучшая из найденных.",
+        "Закрепите окно, чтобы прочитать результаты или сделать снимок экрана, не удерживая курсор над панелью."
       ]
     }
   ]

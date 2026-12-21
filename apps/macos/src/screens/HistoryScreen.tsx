@@ -8,12 +8,12 @@ import { useSettings } from '../state/SettingsContext';
 
 function dayLabel(iso: string): string {
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return 'Unknown';
+  if (Number.isNaN(date.getTime())) return 'Дата неизвестна';
   const today = new Date();
   const isToday = date.toDateString() === today.toDateString();
-  if (isToday) return 'Today';
+  if (isToday) return 'Сегодня';
   const yesterday = new Date(today.getTime() - 86_400_000);
-  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  if (date.toDateString() === yesterday.toDateString()) return 'Вчера';
   return date.toLocaleDateString();
 }
 
@@ -35,30 +35,30 @@ export function HistoryScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.headerRow}>
         <View style={styles.headerText}>
-          <Text style={styles.heading}>Trade History · {gameLabel(game)}</Text>
+          <Text style={styles.heading}>История торговли · {gameLabel(game)}</Text>
           <Text style={styles.hint}>
             {entries.length === 0
-              ? 'Requests you mark Done are recorded here.'
-              : `${entries.length} recorded`}
+              ? 'Здесь сохраняются запросы, которые вы отметили кнопкой «Готово».'
+              : `Записей — ${entries.length}`}
           </Text>
         </View>
         {entries.length > 0 ? (
           <Pressable style={styles.button} onPress={clear}>
-            <Text style={styles.buttonText}>Clear</Text>
+            <Text style={styles.buttonText}>Очистить</Text>
           </Pressable>
         ) : null}
       </View>
 
       <Text style={styles.disclaimer}>
-        This records the {gameLabel(game)} buy requests you marked Done, not confirmed
-        sales — the game gives no way to know whether a trade actually completed. Each
-        game keeps its own history. Stored on this Mac only and never uploaded.
+        Здесь видны запросы на покупку в {gameLabel(game)} с отметкой «Готово». Игра не
+        сообщает, состоялась ли сделка. История каждой игры хранится отдельно на этом Mac.
       </Text>
 
       {!loaded ? null : entries.length === 0 ? (
         <View style={styles.card}>
           <Text style={styles.hint}>
-            Nothing yet. Handle a trade request and press Done, and it will appear here.
+            История пуста. Нажмите «Готово» после обработки запроса, чтобы он появился
+            здесь.
           </Text>
         </View>
       ) : (

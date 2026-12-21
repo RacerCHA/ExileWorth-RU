@@ -16,6 +16,7 @@ import { duration } from '../state/duration';
 import type { Activity } from '../native/VLTrade';
 import {
   classes,
+  classLabel,
   blank,
   detected,
   resolveCharacter,
@@ -136,12 +137,12 @@ function CharacterFinder({
       setMatches(results);
       show(
         results.length
-          ? 'Choose a recent level-up to review before pinning. Levels may have changed.'
-          : 'No matching level-ups found. Area changes can still be tracked. You can try again after levelling up.',
+          ? 'Выберите запись о повышении уровня и проверьте данные перед закреплением. Уровень мог измениться.'
+          : 'Повышений уровня не найдено. Смена локаций по-прежнему отслеживается. Повторите после повышения уровня.',
       );
     } catch {
       show(
-        'Couldn’t read the game log. Launch the game on this Mac or enter your character manually.',
+        'Не удалось прочитать журнал игры. Запустите игру на этом Mac или введите данные вручную.',
       );
     } finally {
       setBusy(false);
@@ -149,27 +150,32 @@ function CharacterFinder({
   }
   return (
     <View style={s.editor}>
-      <Text style={s.caption}>Find a character on this Mac</Text>
+      <Text style={s.caption}>Найти персонажа на этом Mac</Text>
       <Text style={s.note}>
-        Scan the last 8 MB of the {game === 'poe1' ? 'PoE 1' : 'PoE 2'} log for English
-        level-ups. Only these entries identify a character and level. Nothing is uploaded.
+        Поиск в последних 8 МБ журнала {game === 'poe1' ? 'PoE 1' : 'PoE 2'} находит
+        системные сообщения о повышении уровня. Имя, класс и уровень персонажа остаются на
+        этом Mac.
       </Text>
       <View style={s.row}>
         <Action
-          label={busy ? 'Scanning…' : 'Scan game log'}
+          label={busy ? 'Поиск…' : 'Проверить журнал'}
           disabled={busy}
           active
           press={scan}
         />
-        <Action label="Enter manually" press={() => select(blank)} />
+        <Action label="Ввести вручную" press={() => select(blank)} />
         <View style={{ flex: 1 }} />
-        <Action label="Cancel" press={close} />
+        <Action label="Отмена" press={close} />
       </View>
       {!!message && <Text style={s.note}>{message}</Text>}
       {matches.map((c) => (
         <Action
           key={c.name}
-          label={[c.name, c.ascendancy || c.base, 'Level ' + c.level].join(' · ')}
+          label={[
+            c.name,
+            classLabel(game, c.ascendancy || c.base),
+            'Уровень ' + c.level,
+          ].join(' · ')}
           press={() => select(c)}
         />
       ))}
@@ -249,15 +255,15 @@ export function CharacterBanner({
   const layers = loaded && loaded !== portrait ? [loaded, portrait] : [portrait];
   const area = !draft && activity?.area;
   const visit = [
-    activity?.areaLevel && 'Area level ' + activity.areaLevel,
-    activity?.visitSeconds != null && duration(activity.visitSeconds) + ' this visit',
+    activity?.areaLevel && 'Уровень области ' + activity.areaLevel,
+    activity?.visitSeconds != null && duration(activity.visitSeconds) + ' за посещение',
   ]
     .filter(Boolean)
     .join('   ·   ');
   const info = [
-    profile?.level && 'Level ' + profile.level,
+    profile?.level && 'Уровень ' + profile.level,
 
-    current && !draft && (saved ? 'Pinned' : 'Last level-up'),
+    current && !draft && (saved ? 'Закреплён' : 'Последнее повышение'),
   ]
     .filter(Boolean)
     .join('   ·   ');
@@ -287,9 +293,10 @@ export function CharacterBanner({
         <View style={s.copy}>
           <Text style={s.gold} numberOfLines={1}>
             {area && !profile
-              ? 'CURRENT AREA   /   ' + (game === 'poe1' ? 'POE 1' : 'POE 2')
+              ? 'ОБЛАСТЬ   /   ' + (game === 'poe1' ? 'POE 1' : 'POE 2')
               : profile?.base
                 ? [profile.base, profile.ascendancy]
+                    .map((role) => classLabel(game, role))
                     .filter(Boolean)
                     .join('   /   ')
                     .toUpperCase()
@@ -301,8 +308,11 @@ export function CharacterBanner({
             adjustsFontSizeToFit
             minimumFontScale={0.65}
           >
-            {profile?.name || profile?.base || area || 'Welcome, Exile'}
-            {(small || area) && profile?.level ? '  ·  Lv. ' + profile.level : ''}
+            {profile?.name ||
+              classLabel(game, profile?.base ?? '') ||
+              area ||
+              'Добро пожаловать, изгнанник'}
+            {(small || area) && profile?.level ? '  ·  Ур. ' + profile.level : ''}
           </Text>
           {area || !small ? (
             <Text
@@ -315,13 +325,13 @@ export function CharacterBanner({
                 ? [profile && area, visit].filter(Boolean).join('   ·   ')
                 : profile
                   ? info
-                  : 'Find characters from recent level-ups on this Mac.'}
+                  : 'Найдите персонажа по недавним повышениям уровня.'}
             </Text>
           ) : null}
           {!small && !draft && (
             <View style={s.row}>
               <Action
-                label="Find character"
+                label="Найти персонажа"
                 active={!current || finding}
                 press={() => {
                   pick(false);
@@ -329,7 +339,7 @@ export function CharacterBanner({
                 }}
               />
               <Action
-                label="Choose artwork"
+                label="Выбрать фон"
                 active={picking}
                 press={() => {
                   find(false);
@@ -338,7 +348,7 @@ export function CharacterBanner({
               />
               {current && (
                 <Action
-                  label="Edit character"
+                  label="Изменить"
                   press={() => {
                     pick(false);
                     find(false);
@@ -352,7 +362,7 @@ export function CharacterBanner({
         {!draft && (
           <View style={s.corner}>
             <Action
-              label={small ? 'Expand ⌄' : 'Compact ⌃'}
+              label={small ? 'Развернуть ⌄' : 'Свернуть ⌃'}
               press={() => {
                 Settings.set({ 'ew.character.compact': !compact });
                 pick(false);
@@ -376,15 +386,15 @@ export function CharacterBanner({
       {picking && (
         <View style={s.editor}>
           <Text style={s.note}>
-            Automatic follows your character or rotates class artwork when no character is
-            detected.
+            В автоматическом режиме фон зависит от класса персонажа. Если класс
+            неизвестен, фоны будут сменяться.
           </Text>
           <View style={s.artworkMenu}>
             {['', ...portraits].map((base) => (
               <ChoiceRow
                 artwork
                 key={base}
-                label={base || 'Automatic'}
+                label={classLabel(game, base) || 'Автоматически'}
                 active={base === chosen}
                 onPress={() => {
                   Settings.set({ [artworkKey]: base });
@@ -395,19 +405,19 @@ export function CharacterBanner({
           </View>
           <View style={s.row}>
             <View style={{ flex: 1 }} />
-            <Action label="Done" press={() => pick(false)} />
+            <Action label="Готово" press={() => pick(false)} />
           </View>
         </View>
       )}
       {draft && (
         <View style={s.editor}>
           <Text style={s.caption}>
-            Choose a class to preview its artwork. Name and level are optional.
+            Выберите класс для просмотра фона. Имя и уровень можно не указывать.
           </Text>
           <View style={s.row}>
             {Object.keys(classes[game]).map((base) => (
               <Action
-                label={base}
+                label={classLabel(game, base)}
                 key={base}
                 active={draft.base === base}
                 press={() => {
@@ -418,11 +428,11 @@ export function CharacterBanner({
           </View>
           {draft.base !== '' && (
             <View style={s.row}>
-              <Text style={s.note}>Ascendancy</Text>
+              <Text style={s.note}>Восхождение</Text>
               {['', ...classes[game][draft.base]!].map((a) => (
                 <Action
                   key={a}
-                  label={a || 'None'}
+                  label={classLabel(game, a) || 'Нет'}
                   active={draft.ascendancy === a}
                   press={() => setDraft({ ...draft, ascendancy: a })}
                 />
@@ -431,8 +441,8 @@ export function CharacterBanner({
           )}
           <View style={s.row}>
             <TextInput
-              accessibilityLabel="Character name"
-              placeholder="Character name"
+              accessibilityLabel="Имя персонажа"
+              placeholder="Имя персонажа"
               placeholderTextColor="#bdb2b5"
               style={[s.field, { flex: 1 }]}
               maxLength={64}
@@ -440,8 +450,8 @@ export function CharacterBanner({
               onChangeText={(name) => setDraft({ ...draft, name })}
             />
             <TextInput
-              accessibilityLabel="Character level"
-              placeholder="Level 1–100"
+              accessibilityLabel="Уровень персонажа"
+              placeholder="Уровень 1–100"
               placeholderTextColor="#bdb2b5"
               style={[s.field, { width: 116 }]}
               value={draft.level}
@@ -449,19 +459,19 @@ export function CharacterBanner({
             />
           </View>
           {draft.level !== '' && !/^(?:[1-9]\d?|100)$/.test(draft.level) && (
-            <Text style={s.caption}>Enter a whole level from 1 to 100.</Text>
+            <Text style={s.caption}>Введите целое число от 1 до 100.</Text>
           )}
           <Text style={s.note}>
             {watching
-              ? 'Auto uses the last level-up seen in this game’s English log. Pin a named character to follow only their level-ups.'
-              : 'Enable trade whisper tracking in Settings for automatic level detection.'}
+              ? 'В автоматическом режиме берётся последнее повышение уровня из журнала этой игры. Закрепите имя, чтобы следить за конкретным персонажем.'
+              : 'Для автоматического определения уровня включите отслеживание торговых сообщений в настройках.'}
           </Text>
           <View style={s.row}>
-            <Action label="Use automatic" press={() => save(null)} />
+            <Action label="Автоматически по журналу" press={() => save(null)} />
             <View style={{ flex: 1 }} />
-            <Action label="Cancel" press={() => setDraft(null)} />
+            <Action label="Отмена" press={() => setDraft(null)} />
             <Action
-              label="Pin character"
+              label="Закрепить персонажа"
               disabled={!validCharacter(game, draft)}
               active
               press={() => save({ ...draft, name: draft.name.trim() })}

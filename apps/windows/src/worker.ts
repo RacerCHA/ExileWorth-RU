@@ -3,10 +3,12 @@ import { join } from 'node:path';
 import currencies from './runeshape-currencies.json';
 import gems from './runeshape-gems.json';
 import { gunzipSync } from 'node:zlib';
+import { russianItemName } from '@vaaluation/item-parser';
 import { lookupWatch, atTarget, type WatchItem } from '@vaaluation/trade-client';
 import { createInterface } from 'node:readline';
 import {
   tradeSearchUrl,
+  russianTradeMessage,
   currencyBatches,
   TRACKED_CURRENCIES,
   TradeClient,
@@ -27,6 +29,7 @@ import {
   inviteCommand,
   kickCommand,
   parseTradeWhisper,
+  sameTradeLeague,
   thanksCommand,
   tradeCommand,
   whisperCommand,
@@ -66,7 +69,8 @@ function tradeClient(game: Game) {
           ? AbortSignal.any([AbortSignal.timeout(15_000), options.signal])
           : AbortSignal.timeout(15_000),
       }),
-    userAgent: 'ExileWorth/0.1.46 (+https://github.com/wild-butterfly/ExileWorth)',
+    userAgent:
+      'ExileWorth-RU/0.1.46.1 (fork of https://github.com/wild-butterfly/ExileWorth)',
     game,
   });
 }
@@ -88,7 +92,8 @@ const gameOf = (game: unknown): Game => (isGame(game) ? game : 'poe1');
 const engineFor = (game: unknown) => engines[gameOf(game)];
 const historyClient = (game: Game) =>
   new CurrencyHistoryClient({
-    userAgent: 'ExileWorth/0.1.46 (+https://github.com/wild-butterfly/ExileWorth)',
+    userAgent:
+      'ExileWorth-RU/0.1.46.1 (fork of https://github.com/wild-butterfly/ExileWorth)',
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
     game,
@@ -106,7 +111,7 @@ function marketCatalog(game: Game, rewards = false): Promise<MarketCatalog> {
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(20_000) }),
-      'ExileWorth/0.1.46 (+https://github.com/wild-butterfly/ExileWorth)',
+      'ExileWorth-RU/0.1.46.1 (fork of https://github.com/wild-butterfly/ExileWorth)',
       rewards ? Promise.resolve(null) : clients[game].getStaticData(),
       game,
     ).catch((error: unknown) => {
@@ -138,9 +143,16 @@ const historyCurrencies = [
   ...TRACKED_CURRENCIES.map(({ id, label }) => ({ id, label })),
 ];
 
+// Keep structured codes, retry intervals and any server-supplied details intact.
+function errorMessage(error: unknown) {
+  if (!(error instanceof Error)) return 'Поиск не удался.';
+  if (error.name === 'TimeoutError') return 'Время ожидания ответа истекло.';
+  return russianTradeMessage(error.message);
+}
+
 async function currency(preferred: string | null) {
   const { selected } = await engine.leagues(preferred);
-  if (!selected) throw new Error('No PC trade league is available.');
+  if (!selected) throw new Error('Нет доступных торговых лиг для ПК.');
   const rows: { id: string; rate: CurrencyRate | null; error: string | null }[] = [];
   for (const batch of currencyBatches()) {
     try {
@@ -148,7 +160,7 @@ async function currency(preferred: string | null) {
       const rates = await client.currencyRates(selected, batch, 'chaos');
       for (const id of batch) rows.push({ id, rate: rates.get(id) ?? null, error: null });
     } catch (error) {
-      const message = error instanceof Error ? error.message : 'Exchange request failed.';
+      const message = errorMessage(error);
       for (const id of batch) rows.push({ id, rate: null, error: message });
     }
   }
@@ -217,7 +229,7 @@ async function run() {
             (name) => name === match[3],
           );
         if (!league || request.game !== 'poe2' || !match || !type)
-          throw new Error('Unconfirmed Runeshape gem.');
+          throw new Error('Не удалось определить камень в награде.');
         const level = Number(match[2]);
         const result = await clients.poe2.search(league, {
           query: {
@@ -247,15 +259,15 @@ async function run() {
           .slice(0, 5)
           .map((p) => p!.amount + ' ' + p!.currency);
         const text = prices.length
-          ? 'Listed asks · ' + prices.join('  /  ')
-          : 'No priced listings found.';
+          ? 'Цены продавцов · ' + prices.join('  /  ')
+          : 'Нет предложений с ценой.';
         process.stdout.write(JSON.stringify({ result: { text, url, asks } }) + '\n');
         continue;
       }
       if (request.action === 'watch') {
         backgroundWatch = request.background === true;
         if (!isGame(request.game) || !request.preferred || !request.watch)
-          throw new Error('Choose a game and league.');
+          throw new Error('Выберите игру и лигу.');
         const api = clients[request.game];
         const delay = request.background ? api.backgroundDelayMs() : 0;
         if (delay > 0) {
@@ -270,7 +282,7 @@ async function run() {
                 maxOutputLength: 65536,
               }).toString('utf8');
             } catch {
-              throw new Error('Invalid search. Copy the complete trade URL.');
+              throw new Error('Скопируйте полную ссылку на поиск на сайте торговли.');
             }
           },
           request.game,
@@ -302,13 +314,14 @@ async function run() {
         // Scans already have a league. The exchange CDN and item names
         // work independently of trade league and icon API cooldowns.
         const rewards = request.action === 'rewardMarket';
-        if (rewards && game !== 'poe2') throw new Error('Expected PoE 2.');
+        if (rewards && game !== 'poe2')
+          throw new Error('Для этого запроса выберите PoE 2.');
         const selected = rewards
           ? request.preferred?.trim()
           : (await engines[game].leagues(request.preferred)).selected;
-        if (!selected) throw new Error('No PC trade league is available.');
+        if (!selected) throw new Error('Нет доступных торговых лиг для ПК.');
         const period = request.period ?? '24h';
-        if (!isPeriod(period)) throw new Error('Unsupported market period.');
+        if (!isPeriod(period)) throw new Error('Выбран неподдерживаемый период.');
         const items = await marketCatalog(game, rewards);
         const deadline = Date.now() + 35000;
         const snapshot = await loadMarket(
@@ -335,6 +348,9 @@ async function run() {
               rows: snapshot.rows.map((row) => ({
                 id: row.item.id,
                 name: row.item.name,
+                ...(game === 'poe2' && !rewards
+                  ? { displayName: russianItemName(row.item.name) }
+                  : {}),
                 category: row.item.category,
                 icon: row.item.icon,
                 chaos: row.chaos,
@@ -350,11 +366,11 @@ async function run() {
       if (request.action === 'itemHistory') {
         const game = gameOf(request.game);
         const { selected } = await engines[game].leagues(request.preferred);
-        if (!selected) throw new Error('No PC trade league is available.');
+        if (!selected) throw new Error('Нет доступных торговых лиг для ПК.');
         const period = request.period ?? '7d';
-        if (!isPeriod(period)) throw new Error('Unsupported history period.');
+        if (!isPeriod(period)) throw new Error('История за этот период недоступна.');
         if (!isItemId(request.item) || !isItemId(request.unit))
-          throw new Error('Unsupported item.');
+          throw new Error('Этот предмет не поддерживается.');
         process.stdout.write(
           JSON.stringify({
             result: await loadItemHistory(
@@ -374,7 +390,7 @@ async function run() {
       }
       if (request.action === 'history') {
         const { selected } = await engineFor(request.game).leagues(request.preferred);
-        if (!selected) throw new Error('No PC trade league is available.');
+        if (!selected) throw new Error('Нет доступных торговых лиг для ПК.');
         const give = request.give ?? 'divine',
           want = request.want ?? 'chaos';
         if (
@@ -382,10 +398,10 @@ async function run() {
             historyCurrencies.some((currency) => currency.id === id),
           )
         )
-          throw new Error('Unsupported currency.');
+          throw new Error('Эта валюта не поддерживается.');
         const period = request.period ?? '7d';
         if (!['24h', '7d', '30d'].includes(period))
-          throw new Error('Unsupported history period.');
+          throw new Error('История за этот период недоступна.');
         process.stdout.write(
           JSON.stringify({
             result: await histories[gameOf(request.game)].history(
@@ -415,7 +431,8 @@ async function run() {
         const result = (request.lines ?? [])
           .flatMap((line) => {
             const request = parseTradeWhisper(line);
-            if (!request || (league && request.league !== league)) return [];
+            if (!request || (league && !sameTradeLeague(request.league, league)))
+              return [];
             return [
               {
                 character: request.character,
@@ -460,7 +477,9 @@ async function run() {
                 signal: active.signal,
                 preview: (message) => {
                   if (request.progress)
-                    process.stdout.write(JSON.stringify({ progress: message }) + '\n');
+                    process.stdout.write(
+                      JSON.stringify({ progress: russianTradeMessage(message) }) + '\n',
+                    );
                 },
               },
             );
@@ -479,7 +498,7 @@ async function run() {
       }
       process.stdout.write(
         JSON.stringify({
-          error: error instanceof Error ? error.message : 'Search failed.',
+          error: errorMessage(error),
           ...(error instanceof TradeError
             ? {
                 code: error.code,

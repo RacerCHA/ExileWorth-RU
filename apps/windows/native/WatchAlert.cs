@@ -20,7 +20,7 @@ internal sealed class WatchAlert : Form
 
     public WatchAlert(WatchItem item, string league, Action open)
     {
-        Text = "ExileWorth price alert";
+        Text = "Уведомление о цене ExileWorth";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;
@@ -39,19 +39,19 @@ internal sealed class WatchAlert : Form
             label.TextAlign = ContentAlignment.MiddleLeft;
             Controls.Add(label);
         }
-        Line("Target met", 15, 10, 85, WindowTheme.UpText, 10, true);
-        Line(league, 104, 10, 222, WindowTheme.Secondary);
+        Line("Цена найдена", 15, 10, 112, WindowTheme.UpText, 10, true);
+        Line(league, 134, 10, 192, WindowTheme.Secondary);
         icon = item.Icon;
         art.SetBounds(15, 41, 48, 48);
         art.BackColor = WindowTheme.Sunken;
         Controls.Add(art);
         Line(item.Name, 75, 41, 288, WindowTheme.Foreground, 11, true);
-        Line(string.IsNullOrWhiteSpace(item.Seller) ? "Seller unavailable" : item.Seller, 75, 65, 288, WindowTheme.Secondary);
-        Line($"{item.Price} {item.Currency}", 15, 95, 206, WindowTheme.Foreground, 11, true);
-        Line($"Target {item.Target} {item.Currency}", 15, 116, 206, WindowTheme.Secondary);
-        var dismiss = new FlatButton(ButtonKind.Chip, "×") { Location = new Point(336, 9), AccessibleName = "Dismiss alert" };
+        Line(string.IsNullOrWhiteSpace(item.Seller) ? "Продавец неизвестен" : item.Seller, 75, 65, 288, WindowTheme.Secondary);
+        Line($"{item.Price} {WindowTheme.ShortCurrency(item.Currency)}", 15, 95, 206, WindowTheme.Foreground, 11, true);
+        Line($"Цель {item.Target} {WindowTheme.ShortCurrency(item.Currency)}", 15, 116, 206, WindowTheme.Secondary);
+        var dismiss = new FlatButton(ButtonKind.Chip, "×") { Location = new Point(336, 9), AccessibleName = "Закрыть уведомление" };
         dismiss.Click += (_, _) => Close();
-        var trade = new FlatButton(ButtonKind.Primary, "⌂ Open Trade ↗") { Location = new Point(227, 99) };
+        var trade = new FlatButton(ButtonKind.Primary, "⌂ Торговля ↗") { Location = new Point(227, 99) };
         trade.Click += (_, _) => { Close(); open(); };
         Controls.AddRange([dismiss, trade]);
         ResumeLayout(true);

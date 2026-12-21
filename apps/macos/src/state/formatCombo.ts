@@ -2,7 +2,7 @@ import type { KeyCombo } from '@vaaluation/shared-types';
 
 export function formatCombo(combo: KeyCombo | null): string {
   if (combo === null) {
-    return 'Disabled';
+    return 'Отключено';
   }
   const parts: string[] = [];
   if (combo.control) parts.push('⌃');

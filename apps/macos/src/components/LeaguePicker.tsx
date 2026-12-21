@@ -20,15 +20,15 @@ export function LeaguePicker({
     leagues.length > 0 && leagues.every((league) => league.fallback === true);
   return (
     <ChoiceMenu
-      name="Trade league"
+      name="Лига"
       alignRight
-      label={current?.text ?? selected ?? 'No league'}
+      label={current?.text ?? selected ?? 'Нет лиги'}
       choices={leagues.map(({ id, text }) => ({ id, label: text }))}
       selected={selected}
       onChange={onChange}
       note={
         fallback
-          ? 'The trade site is not listing leagues right now, so only the permanent ones are shown. A new league appears here once it is listed.'
+          ? 'Список лиг недоступен. Пока показаны постоянные лиги. Новая лига появится, когда её добавят на сайт торговли.'
           : null
       }
     />

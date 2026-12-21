@@ -1,3 +1,5 @@
+> **ExileWorth RU** · [Запуск и сборка для русской PoE 2](README.ru.md). Ниже сохранена документация оригинала. Ссылки на релизы ведут к английским версиям.
+
 # ExileWorth · PoE 1 and PoE 2 price checker
 
 [![Downloads](https://img.shields.io/github/downloads/wild-butterfly/ExileWorth/total?color=d5ad6d&cacheSeconds=3600)](https://wild-butterfly.github.io/ExileWorth/#install)

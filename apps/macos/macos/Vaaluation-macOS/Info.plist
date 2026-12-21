@@ -47,12 +47,9 @@
 	<true/>
 	<key>RCTNewArchEnabled</key>
 	<true/>
+	<!-- This fork must never replace itself with the upstream English release. -->
 	<key>SUEnableAutomaticChecks</key>
-	<true/>
-	<key>SUFeedURL</key>
-	<string>https://wild-butterfly.github.io/ExileWorth/appcast.xml</string>
-	<key>SUPublicEDKey</key>
-	<string>21sjtd7DzCMmwY6MnScC0wUjY6L6IZs72eU+anV5MRg=</string>
+	<false/>
 	<key>SUScheduledCheckInterval</key>
 	<integer>3600</integer>
 </dict>

@@ -10,8 +10,8 @@ internal sealed class HomePage : Panel
     public readonly AreaClock Clock = new();
     private readonly FlatButton poe1 = new(ButtonKind.Chip, "PoE 1");
     private readonly FlatButton poe2 = new(ButtonKind.Chip, "PoE 2");
-    private readonly FlatButton leagueButton = new(ButtonKind.Secondary, "League ▾");
-    private readonly FlatButton add = new(ButtonKind.Primary, "+ Add item");
+    private readonly FlatButton leagueButton = new(ButtonKind.Secondary, "Лига ▾");
+    private readonly FlatButton add = new(ButtonKind.Primary, "+ Добавить");
     private readonly Label message = Detail("");
     private readonly TableLayoutPanel rows = Ui.Stack();
     private readonly MapTimes maps = new();
@@ -21,7 +21,7 @@ internal sealed class HomePage : Panel
     private readonly HomeBanner banner;
     private readonly Label[] metrics = [Value(), Value(), Value()];
     private readonly TableLayoutPanel stats = new() { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3 };
-    private readonly Label ready = Detail("Ready for your first session. Play time and price checks appear here automatically.");
+    private readonly Label ready = Detail("Время в игре и число оценок появятся здесь автоматически.");
     private readonly Label date = Detail("");
     private readonly TableLayoutPanel columns = new() { Dock = DockStyle.Top, AutoSize = true, Margin = Padding.Empty };
     private readonly Card watchCard, areaCard;
@@ -52,8 +52,8 @@ internal sealed class HomePage : Panel
     private static Label Value() => Ui.Label("", WindowTheme.Display(14), WindowTheme.Foreground);
     private static string Time(double seconds) => seconds switch
     {
-        <= 0 => "0m", < 60 => "<1m", < 3600 => $"{(int)seconds / 60}m",
-        _ => $"{(int)seconds / 3600}h {(int)seconds / 60 % 60}m"
+        <= 0 => "0 мин", < 60 => "<1 мин", < 3600 => $"{(int)seconds / 60} мин",
+        _ => $"{(int)seconds / 3600} ч {(int)seconds / 60 % 60} мин"
     };
 
     private static TableLayoutPanel Pair(Control left, Control right)
@@ -76,14 +76,14 @@ internal sealed class HomePage : Panel
         BackColor = WindowTheme.Background;
         var stack = Ui.Stack(this.Px(18));
         stack.Dock = DockStyle.Top;
-        var title = Ui.Label("Home", WindowTheme.Display(18), WindowTheme.Foreground);
+        var title = Ui.Label("Главная", WindowTheme.Display(18), WindowTheme.Foreground);
         stack.Add(Pair(title, Ui.Row(poe1, poe2, leagueButton))).Margin = new Padding(0, 0, 0, 12);
         poe1.Click += async (_, _) => await select("poe1");
         poe2.Click += async (_, _) => await select("poe2");
         leagueButton.Click += (_, _) => menu.Show(leagueButton, new Point(0, leagueButton.Height));
         banner = stack.Add(new HomeBanner(data, Save));
         stack.Add(announcement);
-        string[] labels = ["Time played", "Price checks", "Areas visited"];
+        string[] labels = ["В игре", "Оценок", "Локаций"];
         string[] icons = ["◷", "◇", "⌖"];
         for (int i = 0; i < labels.Length; i++)
         {
@@ -95,12 +95,12 @@ internal sealed class HomePage : Panel
             icon.Anchor = AnchorStyles.Left;
             stats.Controls.Add(Ui.Row(icon, group), i, 0);
         }
-        stack.Add(Section("Today’s activity", date, ready, stats));
+        stack.Add(Section("Сегодня", date, ready, stats));
         add.Click += (_, _) => Edit(null);
         rows.Dock = maps.Dock = DockStyle.Top;
-        var standard = new FlatButton(ButtonKind.Chip, "5 min");
-        var fast = new FlatButton(ButtonKind.Chip, "1 min");
-        var pacing = Detail("Checks one search at a time. Busy leagues and rate limits may delay updates.");
+        var standard = new FlatButton(ButtonKind.Chip, "5 мин");
+        var fast = new FlatButton(ButtonKind.Chip, "1 мин");
+        var pacing = Detail("Поиски обновляются по очереди. Нагрузка и лимиты запросов могут задержать проверку.");
         void ShowMode()
         {
             standard.Selected = !data.FastWatch;
@@ -119,20 +119,20 @@ internal sealed class HomePage : Panel
         void UpdateSound()
         {
             sound.Selected = data.WatchSound;
-            sound.AccessibleName = sound.Text = data.WatchSound ? "Sound on" : "Sound off";
+            sound.AccessibleName = sound.Text = data.WatchSound ? "Звук вкл." : "Звук выкл.";
         }
         sound.Click += (_, _) => { data.WatchSound = !data.WatchSound; UpdateSound(); Save(); };
         UpdateSound();
-        var interval = Detail("Auto-refresh");
+        var interval = Detail("Проверка");
         interval.Anchor = AnchorStyles.Left;
         interval.Margin = new Padding(0, 0, this.Px(8), 0);
         sound.Margin = Padding.Empty;
         var preferences = Pair(Ui.Row(interval, standard, fast), sound);
         preferences.Margin = new Padding(0, 0, 0, this.Px(6));
-        watchCard = Section("Watchlist", add, preferences, pacing, message, rows);
+        watchCard = Section("Наблюдение", add, preferences, pacing, message, rows);
         message.Visible = false;
         message.TextChanged += (_, _) => message.Visible = message.Text.Length > 0;
-        areaCard = Section("Time by map", mapTime, maps, Pair(areaTotal, otherTotal));
+        areaCard = Section("Время по картам", mapTime, maps, Pair(areaTotal, otherTotal));
         // WinForms measures percentage columns before wrapping child labels.
         // Reserve space for the empty state, then grow to the measured contents.
         watchCard.MinimumSize = areaCard.MinimumSize = new Size(0, this.Px(154));
@@ -144,7 +144,7 @@ internal sealed class HomePage : Panel
             if (columns.MinimumSize.Height != height) columns.MinimumSize = new Size(0, height);
         };
         stack.Add(columns);
-        stack.Add(Detail("Activity across all leagues today · Watchlist for the selected league"));
+        stack.Add(Detail("Активность за сегодня во всех лигах · Наблюдение в выбранной лиге"));
         Controls.Add(stack);
         Resize += (_, _) => ArrangeCards();
         ArrangeCards();
@@ -185,7 +185,7 @@ internal sealed class HomePage : Panel
 
     private void ArrangeCards()
     {
-        bool wide = ClientSize.Width >= this.Px(660);
+        bool wide = ClientSize.Width >= this.Px(720);
         if (columns.Controls.Count != 0 && wide == (columns.ColumnCount == 2)) return;
         columns.SuspendLayout();
         columns.Controls.Clear();
@@ -207,7 +207,7 @@ internal sealed class HomePage : Panel
     {
         poe1.Selected = gameId == "poe1";
         poe2.Selected = gameId == "poe2";
-        leagueButton.Text = (selected == null ? "League" : name) + " ▾";
+        leagueButton.Text = (selected == null ? "Лига" : name) + " ▾";
         leagueButton.AccessibleName = leagueButton.Text;
         if (game == gameId && league == selected && rows.Controls.Count > 0) return;
         game = gameId;
@@ -222,7 +222,7 @@ internal sealed class HomePage : Panel
     private void Save()
     {
         dirty = !data.Save();
-        if (dirty) message.Text = "Could not save Home data. Check folder permissions.";
+        if (dirty) message.Text = "Не удалось сохранить данные. Проверьте права на запись в папку.";
         lastSave = Now;
     }
 
@@ -259,13 +259,21 @@ internal sealed class HomePage : Panel
     }
 
     private static bool IsVisit(string name) => name is not ("Other areas" or "Loading")
-        && !name.Contains("hideout", StringComparison.OrdinalIgnoreCase);
+        && !name.Contains("hideout", StringComparison.OrdinalIgnoreCase)
+        && !name.Contains("убежище", StringComparison.OrdinalIgnoreCase) && name != "Загрузка";
+
+    private static string AreaName(string name) => name switch
+    {
+        "Other areas" => "Другие локации",
+        "Loading" => "Загрузка",
+        _ => name,
+    };
 
 
     public void UpdateStats()
     {
         var day = data.Today(game);
-        date.Text = day.Day.ToString("dddd d MMMM");
+        date.Text = day.Day.ToString("dddd, d MMMM", CultureInfo.GetCultureInfo("ru-RU"));
         banner.RefreshActivity(game, Clock);
         double time = day.Areas.Values.Sum();
         bool hasActivity = time > 0 || day.Checks > 0;
@@ -279,8 +287,8 @@ internal sealed class HomePage : Panel
         double namedTime = visits.Sum(pair => pair.Value);
         double otherTime = day.Areas.Where(pair => !IsVisit(pair.Key)).Sum(pair => pair.Value);
         mapTime.Text = time > 0 ? Time(time) : "";
-        areaTotal.Text = namedTime > 0 ? $"Areas  {Time(namedTime)}" : "";
-        otherTotal.Text = otherTime > 0 ? $"Other time  {Time(otherTime)}" : "";
+        areaTotal.Text = namedTime > 0 ? $"Карты  {Time(namedTime)}" : "";
+        otherTotal.Text = otherTime > 0 ? $"Прочее  {Time(otherTime)}" : "";
         maps.UpdateAreas(game, day.Day, day.Areas);
     }
 
@@ -293,8 +301,8 @@ internal sealed class HomePage : Panel
 
         public MapTimes()
         {
-            AccessibleName = "Time by map, longest first";
-            Placeholder = "Enter an area with the game in front to start tracking.";
+            AccessibleName = "Время на картах по убыванию";
+            Placeholder = "Войдите в локацию в активном окне игры, чтобы начать отсчёт.";
             Margin = Padding.Empty;
         }
 
@@ -309,7 +317,7 @@ internal sealed class HomePage : Panel
             else if (Count == areas.Count && entries.All(e => areas.TryGetValue(e.Key, out double value) && e.Value == value))
                 return;
             entries = areas.OrderByDescending(e => e.Value).ThenBy(e => e.Key).ToArray();
-            AccessibleDescription = string.Join(", ", entries.Select(e => $"{e.Key} {Time(e.Value)}"));
+            AccessibleDescription = string.Join(", ", entries.Select(e => $"{AreaName(e.Key)} {Time(e.Value)}"));
             Invalidate();
         }
 
@@ -333,7 +341,7 @@ internal sealed class HomePage : Panel
             WindowTheme.Text(g, duration, font, line, visit ? WindowTheme.AccentSoftText : WindowTheme.Secondary,
                 TextFormatFlags.Right | TextFormatFlags.VerticalCenter);
             line.Width = Math.Max(1, width - right - this.Px(6));
-            WindowTheme.Text(g, name, WindowTheme.Sans(9.5f), line, hovered ? WindowTheme.Foreground : WindowTheme.Body);
+            WindowTheme.Text(g, AreaName(name), WindowTheme.Sans(9.5f), line, hovered ? WindowTheme.Foreground : WindowTheme.Body);
             var track = new Rectangle(0, bounds.Top + this.Px(27), width, this.Px(5));
             WindowTheme.FillRounded(g, track, track.Height / 2, WindowTheme.BorderStrong);
             if (seconds <= 0) return;
@@ -350,7 +358,7 @@ internal sealed class HomePage : Panel
     }
     private static string Age(WatchItem item) =>
         WatchTiming.AutoLabel(item.Checked, item.AutoChecked) ??
-        (Now - item.Checked < 60000 ? "Checked just now" : $"Checked {Time((Now - item.Checked) / 1000)} ago");
+        (Now - item.Checked < 60000 ? "Проверено только что" : $"Проверено {Time((Now - item.Checked) / 1000)} назад");
 
     private static void AddSellers(FlatButton button, Func<string, Task> change)
     {
@@ -374,8 +382,8 @@ internal sealed class HomePage : Panel
     {
         var label = DesktopPreferences.ListingStatuses.FirstOrDefault(entry => entry.Id == item.SellerStatus).Short;
         button.Tag = item.SellerStatus;
-        button.Text = (label ?? "Sellers") + " ▾";
-        button.AccessibleName = label == null ? "Sellers" : "Sellers: " + label;
+        button.Text = (label ?? "Продавцы") + " ▾";
+        button.AccessibleName = label == null ? "Продавцы" : "Продавцы: " + label;
     }
 
     private TableLayoutPanel WatchActions(int height, int top, params FlatButton[] buttons)
@@ -406,8 +414,8 @@ internal sealed class HomePage : Panel
         ages.Clear();
         pictures.Clear();
         ClearRows(rows);
-        if (items.Count == 0) rows.Add(Detail(league == null ? "Waiting for leagues…" :
-            "Paste a full trade search with + Add item or choose Watch item after a desktop price check."));
+        if (items.Count == 0) rows.Add(Detail(league == null ? "Загрузка лиг…" :
+            "Нажмите «+ Добавить» и вставьте ссылку на поиск или выберите «Следить» после оценки в приложении."));
         foreach (var item in items)
         {
             var picture = new PictureBox { Width = this.Px(42), Height = this.Px(48), Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, this.Px(10), 0), SizeMode = PictureBoxSizeMode.Zoom, Tag = item.Icon };
@@ -422,7 +430,7 @@ internal sealed class HomePage : Panel
             {
                 var url = WatchTiming.SearchLink(item.ResultUrl, game, league) ?? WatchTiming.SearchLink(item.Url, game, league);
                 if (url != null) Open(liveSearch ? url + "/live" : url);
-                else message.Text = "Check the saved search and selected league.";
+                else message.Text = "Проверьте ссылку и выбранную лигу.";
             }
             name.Click += (_, _) => OpenSearch(false);
             var details = Ui.Stack();
@@ -438,12 +446,12 @@ internal sealed class HomePage : Panel
             var age = Detail(Age(item));
             age.Tag = item;
             ages.Add(age);
-            var price = Ui.Label(item.Price == null ? "—" : $"{item.Price} {item.Currency}", WindowTheme.Sans(11, FontStyle.Bold),
+            var price = Ui.Label(item.Price == null ? "—" : $"{item.Price} {WindowTheme.ShortCurrency(item.Currency)}", WindowTheme.Sans(11, FontStyle.Bold),
                 item.Hit ? WindowTheme.UpText : Color.FromArgb(242, 207, 149));
             var quote = Ui.Stack();
             quote.Add(price).Anchor = AnchorStyles.Right;
-            var target = item.Target == null ? (item.Price == null ? "No listings" : "Lowest listed")
-                : $"{(item.Hit ? "✓ Target met" : "Target")} {item.Target} {item.TargetCurrency}";
+            var target = item.Target == null ? (item.Price == null ? "Нет объявлений" : "Минимальная цена")
+                : $"{(item.Hit ? "✓ Достигнута цель" : "Цель")} {item.Target} {WindowTheme.ShortCurrency(item.TargetCurrency ?? item.Currency)}";
             quote.Add(Ui.Label(target, WindowTheme.Sans(9), item.Hit ? WindowTheme.UpText : WindowTheme.Secondary))
                 .Anchor = AnchorStyles.Right;
 
@@ -458,20 +466,20 @@ internal sealed class HomePage : Panel
             line.Dock = DockStyle.Top;
             line.Add(summary);
             line.Add(age).Margin = new Padding(this.Px(52), 0, 0, 0);
-            var refresh = new FlatButton(ButtonKind.Secondary, "Refresh") { Enabled = !pending };
+            var refresh = new FlatButton(ButtonKind.Secondary, "Обновить") { Enabled = !pending };
             refresh.Click += async (_, _) => await RefreshItem(item, false);
-            var edit = new FlatButton(ButtonKind.Secondary, "Edit") { Enabled = !pending };
+            var edit = new FlatButton(ButtonKind.Secondary, "Изменить") { Enabled = !pending };
             edit.Click += (_, _) => Edit(item);
             var sellers = new FlatButton(ButtonKind.Secondary);
             AddSellers(sellers, status => RefreshItem(item, false, status));
             SelectSeller(sellers, item);
-            var live = new FlatButton(ButtonKind.Secondary, "Live Search ↗");
+            var live = new FlatButton(ButtonKind.Secondary, "Живой поиск ↗");
             live.Click += (_, _) => OpenSearch(true);
-            var trade = new FlatButton(ButtonKind.Primary, "Open Trade ↗");
+            var trade = new FlatButton(ButtonKind.Primary, "Торговля ↗");
             trade.Click += (_, _) => OpenSearch(false);
             var tips = new ToolTip();
-            tips.SetToolTip(trade, "Choose Travel to Hideout on an Instant Buyout listing on the trade site.");
-            tips.SetToolTip(live, "Activate Live Search on the trade site and keep the tab open for alerts.");
+            tips.SetToolTip(trade, "Для мгновенного выкупа перейдите в убежище продавца с сайта торговли.");
+            tips.SetToolTip(live, "Включите поиск в реальном времени на сайте торговли и оставьте вкладку открытой для уведомлений.");
             tips.SetToolTip(name, item.Name);
             line.Disposed += (_, _) => tips.Dispose();
             line.Add(WatchActions(36, 12, trade, live));
@@ -487,16 +495,16 @@ internal sealed class HomePage : Panel
         }
         if (items.Any(i => i.Target > 0))
         {
-            var settings = new FlatButton(ButtonKind.Ghost, "Notification settings ↗");
+            var settings = new FlatButton(ButtonKind.Ghost, "Настройки уведомлений ↗");
             settings.Click += (_, _) =>
             {
                 try { Process.Start(new ProcessStartInfo("ms-settings:notifications") { UseShellExecute = true }); }
-                catch (System.ComponentModel.Win32Exception) { message.Text = "Open Windows Settings → System → Notifications."; }
+                catch (System.ComponentModel.Win32Exception) { message.Text = "Откройте «Параметры Windows → Система → Уведомления»."; }
             };
             if (notificationsOff && !data.HideAlertReminder)
             {
-                rows.Add(Detail("Windows notifications are off. Enable them for price alerts."));
-                var dismiss = new FlatButton(ButtonKind.Chip, "Hide reminder");
+                rows.Add(Detail("Уведомления Windows отключены. Включите их, чтобы получать оповещения о ценах."));
+                var dismiss = new FlatButton(ButtonKind.Chip, "Скрыть напоминание");
                 dismiss.Click += (_, _) => { data.HideAlertReminder = true; Save(); RenderList(); };
                 rows.Add(settings);
                 rows.Add(dismiss);
@@ -511,9 +519,9 @@ internal sealed class HomePage : Panel
     private void Open(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
-            uri.Host is not ("www.pathofexile.com" or "pathofexile2.com")) return;
+            uri.Host is not ("www.pathofexile.com" or "ru.pathofexile.com" or "pathofexile2.com")) return;
         try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true }); }
-        catch (System.ComponentModel.Win32Exception) { message.Text = "Could not open the trade site."; }
+        catch (System.ComponentModel.Win32Exception) { message.Text = "Не удалось открыть сайт торговли."; }
     }
 
     private async Task<WatchItem?> Lookup(WatchItem item, bool background)
@@ -521,7 +529,7 @@ internal sealed class HomePage : Panel
         var scope = items;
         bool deferred = false;
         pending = true;
-        if (!background) message.Text = "Checking listings…";
+        if (!background) message.Text = "Проверка объявлений…";
         try
         {
             var reply = await worker.SendAsync<WatchReply>(new { action = "watch", game, preferred = league, watch = item, background });
@@ -545,7 +553,7 @@ internal sealed class HomePage : Panel
             next = Math.Max(next, Now + (long)Math.Max(60000, retry));
             if (background) attempts[item.Url] = Now;
             if (!IsDisposed && items == scope) message.Text = background
-                ? $"Could not update {item.Name}. Showing the last price." : ex.Message;
+                ? $"Не удалось обновить «{item.Name}». Показана последняя известная цена." : ex.Message;
             return null;
         }
         finally
@@ -570,7 +578,7 @@ internal sealed class HomePage : Panel
     private void ShowNextAlert()
     {
         if (popup != null || IsDisposed || Disposing || !alerts.TryDequeue(out var next)) return;
-        popup = new WatchAlert(next.Item, next.League, () => Open(next.Link));
+        popup = new WatchAlert(next.Item, League.LabelFor(next.League), () => Open(next.Link));
         popup.FormClosed += (_, _) => { popup = null; ShowNextAlert(); };
         popup.Show();
         if (data.WatchSound) System.Media.SystemSounds.Asterisk.Play();
@@ -632,24 +640,24 @@ internal sealed class HomePage : Panel
         try
         {
             var body = Ui.Stack(18);
-            using var form = Dialog("Watchlist · " + league, body);
+            using var form = Dialog("Наблюдение · " + League.LabelFor(league), body);
             var address = body.Add(Ui.Stack());
-            var link = Field(address, "Full trade search URL · Ctrl+V", draft?.Url ?? "");
+            var link = Field(address, "Полная ссылка на поиск · Ctrl+V", draft?.Url ?? "");
             var price = body.Add(Ui.Label("", WindowTheme.Sans(11, FontStyle.Bold), WindowTheme.Foreground));
             var details = body.Add(Ui.Stack());
             var sellers = details.Add(new FlatButton(ButtonKind.Chip));
-            var name = Field(details, "Watchlist name", "");
-            details.Add(Detail("Alert at or below · optional"));
+            var name = Field(details, "Название поиска", "");
+            details.Add(Detail("Уведомить при цене не выше · по желанию"));
             var targetRow = details.Add(Ui.Stack());
             var currencyLabel = Ui.Label("", WindowTheme.Sans(10, FontStyle.Bold), Color.FromArgb(242, 207, 149));
-            var target = Field(targetRow, "Target price", "", false);
+            var target = Field(targetRow, "Целевая цена", "", false);
             target.Width = this.Px(230);
             targetRow.ColumnCount = 2;
             targetRow.Controls.Add(currencyLabel, 1, 0);
             var error = body.Add(Detail(""));
-            var save = new FlatButton(ButtonKind.Primary, "Check price");
-            var remove = new FlatButton(ButtonKind.Ghost, "Remove");
-            var cancel = new FlatButton(ButtonKind.Secondary, "Cancel") { DialogResult = DialogResult.Cancel };
+            var save = new FlatButton(ButtonKind.Primary, "Проверить цену");
+            var remove = new FlatButton(ButtonKind.Ghost, "Удалить");
+            var cancel = new FlatButton(ButtonKind.Secondary, "Отмена") { DialogResult = DialogResult.Cancel };
             body.Add(Ui.Row(save, remove, cancel));
             form.CancelButton = cancel;
             form.AcceptButton = save;
@@ -668,10 +676,10 @@ internal sealed class HomePage : Panel
             {
                 current = value;
                 SelectSeller(sellers, value);
-                var quote = value.Price == null ? "No listings" : $"Lowest listed · {value.Price} {value.Currency}";
+                var quote = value.Price == null ? "Нет объявлений" : $"Минимальная цена · {value.Price} {WindowTheme.ShortCurrency(value.Currency)}";
                 var currency = items.Find(i => i.Url == value.Url)?.TargetCurrency ?? value.Currency;
                 price.Text = quote;
-                currencyLabel.Text = currency;
+                currencyLabel.Text = WindowTheme.ShortCurrency(currency);
             }
             void Display(WatchItem? value)
             {
@@ -685,7 +693,7 @@ internal sealed class HomePage : Panel
                 name.Text = old?.Name ?? value.Name;
                 target.Text = old?.Target?.ToString() ?? "";
                 ShowPrice(value);
-                save.AccessibleName = save.Text = old == null ? "Save to watchlist" : "Save changes";
+                save.AccessibleName = save.Text = old == null ? "Сохранить" : "Сохранить изменения";
                 target.Focus();
                 target.SelectAll();
             }
@@ -709,11 +717,11 @@ internal sealed class HomePage : Panel
                 if (current == null)
                 {
                     preview.Stop();
-                    save.Text = "Checking price…";
+                    save.Text = "Проверка цены…";
                     save.Enabled = link.Enabled = false;
                     var result = await Lookup(new WatchItem(link.Text.Trim(), "", "divine"), false);
                     if (form.IsDisposed || !form.Visible) return;
-                    save.Text = "Check price";
+                    save.Text = "Проверить цену";
                     save.Enabled = link.Enabled = true;
                     error.Text = result == null ? message.Text : "";
                     Display(result);
@@ -723,14 +731,14 @@ internal sealed class HomePage : Panel
                 if (!string.IsNullOrWhiteSpace(target.Text))
                 {
                     if (!Amount(target.Text, out var amount) || amount <= 0)
-                    { error.Text = "Enter a positive target or leave it blank."; return; }
+                    { error.Text = "Укажите цену больше нуля или оставьте поле пустым."; return; }
                     limit = (double)amount;
                 }
                 var old = items.Find(i => i.Url == current.Url);
                 var savedName = name.Text.Trim().Length == 0 ? current.Name : name.Text.Trim();
                 Store(current with { Name = savedName,
                     Target = limit, TargetCurrency = limit == null ? null : old?.TargetCurrency ?? current.Currency });
-                if (!dirty) message.Text = "✓ Saved " + savedName;
+                if (!dirty) message.Text = "✓ Сохранено · " + savedName;
                 form.Close();
             };
             remove.Click += (_, _) =>

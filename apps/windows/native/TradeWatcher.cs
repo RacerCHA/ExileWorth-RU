@@ -1,5 +1,4 @@
 using System.Text;
-using System.Text.RegularExpressions;
 
 namespace ExileWorth.Windows;
 
@@ -8,7 +7,7 @@ namespace ExileWorth.Windows;
 /// so the Trades panel can open by itself. Only lines written after the game
 /// is found count: old whispers in the log never open the panel.
 /// </summary>
-internal sealed partial class TradeWatcher : IDisposable
+internal sealed class TradeWatcher : IDisposable
 {
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 700 };
     private readonly Func<bool> enabled;
@@ -33,13 +32,6 @@ internal sealed partial class TradeWatcher : IDisposable
         timer.Tick += (_, _) => Poll();
         timer.Start();
     }
-
-    /// <summary>The same buy request patterns the Mac app watches for.</summary>
-    public static bool IsBuyRequest(string line) =>
-        line.Contains('@') && BuyPattern().IsMatch(line);
-
-    [GeneratedRegex(@"\[INFO Client \d+\] @(?:From|To) [^:]+: Hi, I(?: would like| want|'d like) to buy your .+ in [\w' ]+")]
-    private static partial Regex BuyPattern();
 
     private void Poll()
     {
@@ -100,8 +92,7 @@ internal sealed partial class TradeWatcher : IDisposable
             }
             LogRead?.Invoke(path, text);
             string? selected = league();
-            if (text.Split('\n').Any(line => IsBuyRequest(line) &&
-                (selected is null || Regex.IsMatch(line, $@" in {Regex.Escape(selected)}(?:\s*\(|\.?\s*$)"))))
+            if (text.Split('\n').Any(line => TradeLogFilter.IsBuyRequest(line, selected)))
                 BuyRequest?.Invoke(GameHotkey.FindGameWindow(path));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)

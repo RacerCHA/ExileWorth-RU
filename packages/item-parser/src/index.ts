@@ -11,3 +11,5 @@ export {
   parsePercent,
   parseInteger,
 } from './sections';
+
+export { russianItemName } from './russianCatalogue';

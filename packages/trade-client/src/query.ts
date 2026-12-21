@@ -9,6 +9,7 @@ import type { Game, ListingStatus } from '@vaaluation/shared-types';
 import { defaultListingStatus } from '@vaaluation/shared-types';
 import { conditionRows, itemConditions, type FilterChoice } from './conditions';
 import { gameProfile } from './game';
+import { russianFilter } from './russianFilters';
 
 /**
  * Builds a trade query from a parsed item.
@@ -411,7 +412,7 @@ function baseFilters(item: ParsedItem, game: Game): SelectableFilter[] {
     });
   }
   const properties = new Map<string, number>();
-  for (const line of item.rawText?.split(/\r?\n/) ?? []) {
+  for (const line of (item.normalizedText ?? item.rawText)?.split(/\r?\n/) ?? []) {
     const match = /^([A-Za-z ]+):\s*\+?(\d+)/.exec(line.trim());
     if (match) properties.set(match[1]!.toLowerCase(), Number(match[2]));
   }
@@ -498,6 +499,11 @@ export function buildFilters(
   options: { game?: Game } = {},
 ): SelectableFilter[] {
   const game = options.game ?? stats.game;
+  const rows = itemFilters(item, stats, game);
+  return item.language === 'ru' ? rows.map(russianFilter) : rows;
+}
+
+function itemFilters(item: ParsedItem, stats: StatIndex, game: Game): SelectableFilter[] {
   if (item.kind === 'gem') return baseFilters(item, game);
   if (item.kind !== 'equipment' && item.kind !== 'map' && item.kind !== 'catalogue')
     return [];
@@ -584,7 +590,7 @@ export function buildFilters(
       statId: match.id,
       ...(match.inverted ? { inverted: true } : {}),
       attackSpeed,
-      label: modifier.text,
+      label: modifier.displayText ?? modifier.text,
       value: match.values[0] ?? null,
       ...(match.values.length === 0 &&
       /^(?:Map|Area) contains \d+ additional /i.test(modifier.text)
@@ -730,6 +736,39 @@ export function buildQuery(
   filters: readonly SelectableFilter[],
   options: QueryOptions = {},
 ): TradeQuery {
+  if (item.language === 'ru') {
+    if (options.game !== 'poe2')
+      throw new TradeError(
+        'not_searchable',
+        'Для предметов из русского клиента выберите PoE 2.',
+      );
+    // Never submit an untranslated identity to the English API, or let a
+    // missing unique name turn into a price for every unique of that base.
+    const identities =
+      'baseType' in item
+        ? [item.baseType, ...(item.rarity === 'unique' ? [item.name] : [])]
+        : [item.name];
+    const missing = identities.find((name) => /[а-яё]/i.test(name));
+    if (missing)
+      throw new TradeError(
+        'not_searchable',
+        'Не удалось однозначно определить «' +
+          missing +
+          '». Проверьте предмет на сайте торговли.',
+      );
+    if (
+      'rarity' in item &&
+      item.rarity === 'rare' &&
+      item.identified &&
+      item.modifiers.length &&
+      !filters.some((row) => row.kind === 'stat' && !row.key.startsWith('combined:')) &&
+      !filters.some((row) => row.key.startsWith('property:') && row.selected)
+    )
+      throw new TradeError(
+        'not_searchable',
+        'Не удалось распознать свойства редкого предмета. Сравните его на сайте торговли.',
+      );
+  }
   const baseTypes = options.baseTypes;
   const onlineOnly = options.onlineOnly ?? true;
   const replaced = new Set(

@@ -18,8 +18,8 @@ internal sealed class HomeBanner : Panel
     private static readonly string[] Second = ["Witch", "Druid", "Duelist", "Huntress", "Mercenary", "Monk", "Ranger", "Shadow", "Sorceress", "Warrior"];
     private readonly HomeData data;
     private readonly Action save;
-    private readonly FlatButton choose = new(ButtonKind.Secondary, "Choose artwork ▾");
-    private readonly FlatButton find = new(ButtonKind.Secondary, "Find character ▾");
+    private readonly FlatButton choose = new(ButtonKind.Secondary, "Портрет ▾");
+    private readonly FlatButton find = new(ButtonKind.Secondary, "Найти персонажа ▾");
     private string? logPath;
     private readonly FlatButton compact = new(ButtonKind.Chip);
     private readonly ContextMenuStrip menu = WindowTheme.Menu();
@@ -47,12 +47,12 @@ internal sealed class HomeBanner : Panel
             find.Enabled = false;
             BannerCharacter[] found = [];
             string? path = logPath ?? GameHotkey.FindClientLog(selected);
-            string hint = path == null ? "Launch the selected game first" : "No recent level-ups in this game";
+            string hint = path == null ? "Сначала запустите выбранную игру" : "В журнале нет недавних повышений уровня";
             try
             {
                 if (path != null) found = await Task.Run(() => BannerCharacter.Recent(path, selected));
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { hint = "Could not read Client.txt"; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { hint = "Не удалось прочитать Client.txt"; }
             finally { if (!IsDisposed) find.Enabled = true; }
             if (IsDisposed || selected != game || !Visible) return;
             while (menu.Items.Count > 0) menu.Items[0].Dispose();
@@ -64,10 +64,10 @@ internal sealed class HomeBanner : Panel
                 SetPortrait();
                 save();
             }
-            menu.Items.Add("Clear character", null, (_, _) => SelectProfile(null));
+            menu.Items.Add("Снять выбор персонажа", null, (_, _) => SelectProfile(null));
             if (found.Length == 0) menu.Items.Add(hint).Enabled = false;
             foreach (var c in found)
-                menu.Items.Add($"{c.Name} · {c.Role} · Lv. {c.Level}", null, (_, _) => SelectProfile(c));
+                menu.Items.Add($"{c.Name} · {ClassLabel(c.Role)} · ур. {c.Level}", null, (_, _) => SelectProfile(c));
             menu.Show(find, new Point(0, find.Height + this.Px(4)));
         };
         choose.Click += (_, _) =>
@@ -77,7 +77,7 @@ internal sealed class HomeBanner : Panel
             string selected = data.Artwork.GetValueOrDefault(game) ?? "Automatic";
             foreach (string name in Classes.Prepend("Automatic"))
             {
-                var item = new ToolStripMenuItem(name)
+                var item = new ToolStripMenuItem(ClassLabel(name))
                 {
                     Checked = name == selected,
                     Padding = new Padding(0, this.Px(5), this.Px(10), this.Px(5)),
@@ -99,10 +99,23 @@ internal sealed class HomeBanner : Panel
         Fit();
     }
 
+    private string ClassLabel(string name) => game == "poe2" && BannerCharacter.Poe2Labels.TryGetValue(name, out var label) ? label : name switch
+    {
+        "Automatic" => "Автоматически",
+        "Ranger" => "Охотница",
+        "Duelist" => "Дуэлянт",
+        "Marauder" => "Дикарь",
+        "Scion" => "Дворянка",
+        "Shadow" => "Бандит",
+        "Templar" => "Жрец",
+        "Witch" => "Ведьма",
+        _ => name,
+    };
+
     private void Fit()
     {
         choose.Visible = find.Visible = !data.CompactBanner;
-        compact.Text = data.CompactBanner ? "Expand ▾" : "Compact ▴";
+        compact.Text = data.CompactBanner ? "Развернуть ▾" : "Свернуть ▴";
         compact.AccessibleName = compact.Text;
         Height = this.Px(data.CompactBanner ? 84 : 144);
         PerformLayout();
@@ -137,10 +150,10 @@ internal sealed class HomeBanner : Panel
         SetPortrait();
         var (area, level, seconds) = clock.Visit(game);
         var profile = data.Characters.GetValueOrDefault(game);
-        string nextTitle = profile == null ? area ?? "Welcome, Exile" : $"{profile.Name} · Lv. {profile.Level}";
-        string nextSubtitle = area == null ? "Enter an area to see your visit time." :
-            (level == null ? "" : $"Area level {level}   ·   ") + $"{(int)seconds / 60}:{(int)seconds % 60:00} this visit";
-        if (profile != null) nextSubtitle = area == null ? profile.Role : $"{area} · {nextSubtitle}";
+        string nextTitle = profile == null ? area ?? "Привет, изгнанник!" : $"{profile.Name} · ур. {profile.Level}";
+        string nextSubtitle = area == null ? "Войдите в локацию, чтобы увидеть время в ней." :
+            (level == null ? "" : $"Уровень локации {level}   ·   ") + $"Время в зоне {(int)seconds / 60}:{(int)seconds % 60:00}";
+        if (profile != null) nextSubtitle = area == null ? ClassLabel(profile.Role) : $"{area} · {nextSubtitle}";
         if (nextTitle == title && nextSubtitle == subtitle) return;
         title = nextTitle;
         subtitle = nextSubtitle;
@@ -161,7 +174,7 @@ internal sealed class HomeBanner : Panel
         picture?.Dispose();
         picture = image;
         portrait = name;
-        choose.AccessibleDescription = name;
+        choose.AccessibleDescription = ClassLabel(name);
         Invalidate();
     }
 
@@ -204,7 +217,7 @@ internal sealed class HomeBanner : Panel
             TextRenderer.DrawText(g, text, font, new Rectangle(this.Px(17), this.Px(top), Width * 3 / 5, font.Height + this.Px(5)), color,
                 TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         bool small = data.CompactBanner;
-        string label = title == "Welcome, Exile" ? "EXILEWORTH" : "CURRENT AREA";
+        string label = title == "Привет, изгнанник!" ? "EXILEWORTH" : "ТЕКУЩАЯ ЛОКАЦИЯ";
         Line(label + (game == "poe1" ? "   /   POE 1" : "   /   POE 2"), small ? 8 : 16,
             WindowTheme.Sans(8.5f, FontStyle.Bold), Color.FromArgb(255, 213, 151));
         Line(title, small ? 26 : 34, small ? WindowTheme.Display(14) : heading, Color.FloralWhite);

@@ -15,7 +15,7 @@ internal sealed class PresetPicker : Control
         Visible = false;
         TabStop = false;
         AccessibleRole = AccessibleRole.MenuPopup;
-        AccessibleName = "Search minimum preset";
+        AccessibleName = "Минимум для поиска";
     }
 
     public event Action<int>? Chosen;
@@ -43,7 +43,7 @@ internal sealed class PresetPicker : Control
             if (index == hover || active)
                 WindowTheme.FillRounded(e.Graphics, row, this.Px(5), index == hover ? WindowTheme.AccentFill : WindowTheme.Hover);
             var text = Rectangle.Inflate(row, -this.Px(8), 0);
-            WindowTheme.Text(e.Graphics, percent == 0 ? "Exact" : $"−{percent}%", WindowTheme.Sans(9f), text,
+            WindowTheme.Text(e.Graphics, percent == 0 ? "Точно" : $"−{percent}%", WindowTheme.Sans(9f), text,
                 active ? WindowTheme.AccentSoftText : WindowTheme.Body);
             if (active) WindowTheme.Text(e.Graphics, "✓", WindowTheme.Sans(9f), text, WindowTheme.AccentText,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Right);

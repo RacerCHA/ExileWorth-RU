@@ -1,13 +1,14 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <SatelliteResourceLanguages>en;ru</SatelliteResourceLanguages>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.1.46</Version>
+    <Version>0.1.46.1</Version>
+    <Product>ExileWorth RU</Product>
     <ApplicationIcon>ExileWorth.ico</ApplicationIcon>
     <AssemblyName>ExileWorth</AssemblyName>
     <!-- Controls are built in code; there is no designer to serialize properties for. -->

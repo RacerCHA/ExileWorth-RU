@@ -118,7 +118,7 @@ it('keeps all five Mac pages on the selected league across local and overlay cha
         accessibilityLabel: game === 'poe1' ? 'Path of Exile 1' : 'Path of Exile 2',
       }).props.accessibilityState.selected,
     ).toBe(true);
-    expect(text(CurrencyScreen)).toContain(league + ' · 0 items');
+    expect(text(CurrencyScreen)).toContain(league + ' · предметов — 0');
     expect(text(TradeScreen)).toContain(buyer);
     const selected = tree.root
       .findByType(SettingsScreen)
@@ -183,11 +183,11 @@ it('gives the full league its own row in the measured overlay header', async () 
     tree = renderer.create(<OverlayRoot />);
   });
   const pin = () => tree.root.findByProps({ testID: 'overlay-pin' });
-  expect(pin().props.accessibilityLabel).toBe('Pin overlay');
+  expect(pin().props.accessibilityLabel).toBe('Закрепить окно');
   act(() => pin().props.onPress());
-  expect(pin().props.accessibilityLabel).toBe('Unpin overlay');
+  expect(pin().props.accessibilityLabel).toBe('Открепить окно');
   act(() => pin().props.onPress());
-  expect(pin().props.accessibilityLabel).toBe('Pin overlay');
+  expect(pin().props.accessibilityLabel).toBe('Закрепить окно');
   const label = tree.root.findByProps({ testID: 'overlay-league' });
   expect(label.props.children).toBe(mockLeague);
   expect(label.props.numberOfLines).toBeUndefined();
@@ -214,7 +214,7 @@ it('only confirms Steam copy after the native clipboard succeeds', async () => {
   });
   const copy = () =>
     tree.root
-      .findByProps({ accessibilityLabel: 'Copy Steam launch option' })
+      .findByProps({ accessibilityLabel: 'Скопировать параметр запуска Steam' })
       .props.onPress();
   mockCopySteam
     .mockRejectedValueOnce(new Error('Clipboard busy'))
@@ -222,7 +222,7 @@ it('only confirms Steam copy after the native clipboard succeeds', async () => {
   await act(copy);
   expect(JSON.stringify(tree.toJSON())).toContain('Clipboard busy');
   await act(copy);
-  expect(JSON.stringify(tree.toJSON())).toContain('Copied. Paste into Steam');
+  expect(JSON.stringify(tree.toJSON())).toContain('Скопировано. Вставьте в Steam');
   expect(JSON.stringify(tree.toJSON())).not.toContain('Clipboard busy');
   await act(async () => tree.unmount());
 });

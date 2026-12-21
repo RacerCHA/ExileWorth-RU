@@ -64,11 +64,11 @@ it('validates official searches, games, leagues and icon hosts', () => {
   ).toBeTruthy();
   expect(itemIcon('/gen/image/test')).toBe('https://web.poecdn.com/gen/image/test');
   expect(itemIcon('https://evil.example/image/test')).toBeUndefined();
-  expect(duration(5040)).toBe('1h 24m');
-  expect(duration(237)).toBe('3m 57s');
-  expect(duration(142)).toBe('2m 22s');
-  expect(duration(42)).toBe('42s');
-  expect(duration(279)).toBe('4m 39s');
+  expect(duration(5040)).toBe('1 ч 24 мин');
+  expect(duration(237)).toBe('3 мин 57 с');
+  expect(duration(142)).toBe('2 мин 22 с');
+  expect(duration(42)).toBe('42 с');
+  expect(duration(279)).toBe('4 мин 39 с');
   expect(validAmount('-3')).toBe(false);
 });
 it('renders empty activity, saves a checked item and restores the thumbnail by league', async () => {
@@ -87,12 +87,12 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
       .findAllByType(Text)
       .map((t) => [t.props.children].flat().join(''))
       .join('|');
-  expect(text()).toContain('Watch your first item');
-  expect(text()).toContain('38m');
-  expect(text()).toContain('39m 12s');
-  expect(text()).toContain('Loading|12s');
-  expect(text()).toContain('Areas visited|1');
-  expect(text()).toContain('Price checks|47');
+  expect(text()).toContain('Добавьте первый предмет');
+  expect(text()).toContain('38 мин');
+  expect(text()).toContain('39 мин 12 с');
+  expect(text()).toContain('Загрузка|12 с');
+  expect(text()).toContain('Посещено областей|1');
+  expect(text()).toContain('Проверок цены|47');
   expect(text()).not.toMatch(/profit|breakdown|Trades handled/i);
   await act(async () => {
     tree.unmount();
@@ -120,7 +120,7 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
   await act(async () => {
     tree.root
       .findAllByType(TextInput)
-      .find((n) => n.props.placeholder === 'Target price')!
+      .find((n) => n.props.placeholder === 'Целевая цена')!
       .props.onChangeText('8');
   });
   let finish!: (allowed: boolean) => void;
@@ -131,39 +131,39 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
       }),
   );
   await act(async () => {
-    tree.root.findByProps({ label: 'Save to watchlist' }).props.press();
+    tree.root.findByProps({ label: 'Добавить в список' }).props.press();
   });
   expect(readWatch('poe2', league)[0].target).toBe(8);
-  expect(text()).toContain('✓ Saved Emerald');
+  expect(text()).toContain('✓ Сохранено Emerald');
   await act(async () => finish(true));
   await act(async () => {
     tree.root
-      .findByProps({ accessibilityLabel: 'Seller filter: Sellers. Change' })
+      .findByProps({ accessibilityLabel: 'Фильтр продавцов: Продавцы. Изменить' })
       .props.onPress();
   });
   await act(async () => {
-    tree.root.findByProps({ accessibilityLabel: 'Instant' }).props.onPress();
+    tree.root.findByProps({ accessibilityLabel: 'Выкуп' }).props.onPress();
   });
   expect(readWatch('poe2', league)[0]).toMatchObject({
     sellerStatus: 'securable',
     price: 15,
     target: 8,
   });
-  expect(text()).toContain('Lowest listed');
-  act(() => tree.root.findByProps({ label: 'Off' }).props.press());
+  expect(text()).toContain('Минимум');
+  act(() => tree.root.findByProps({ label: 'Выкл.' }).props.press());
   expect(store['ew.watchSound']).toBe(true);
-  expect(text()).toContain('♪ On');
+  expect(text()).toContain('♪ Вкл.');
   const open = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
-  act(() => tree.root.findByProps({ label: '⌂ Open Trade ↗' }).props.press());
+  act(() => tree.root.findByProps({ label: '⌂ К торговле ↗' }).props.press());
   expect(open).toHaveBeenCalledWith(url);
-  act(() => tree.root.findByProps({ label: 'Fast · 1 min' }).props.press());
+  act(() => tree.root.findByProps({ label: 'Раз в минуту' }).props.press());
   expect(store['ew.watchFast']).toBe(true);
-  act(() => tree.root.findByProps({ label: 'Live Search ↗' }).props.press());
+  act(() => tree.root.findByProps({ label: 'Живой поиск ↗' }).props.press());
   expect(open).toHaveBeenCalledWith(url + '/live');
   open.mockRestore();
-  act(() => tree.root.findByProps({ label: 'Standard · 5 min' }).props.press());
+  act(() => tree.root.findByProps({ label: 'Раз в 5 мин' }).props.press());
   expect(store['ew.watchFast']).toBe(false);
-  expect(text()).toContain('Instant ▾');
+  expect(text()).toContain('Выкуп ▾');
   expect(readWatch('poe1', league)).toEqual([]);
   await act(async () => {
     tree.unmount();
@@ -178,18 +178,18 @@ it('renders empty activity, saves a checked item and restores the thumbnail by l
   await act(async () => {
     tree = renderer.create(page);
   });
-  expect(text()).toContain('Open notification settings');
+  expect(text()).toContain('Настроить уведомления о цене');
   act(() =>
     tree.root
-      .findByProps({ accessibilityLabel: 'Open notification settings' })
+      .findByProps({ accessibilityLabel: 'Открыть настройки уведомлений' })
       .props.onPress(),
   );
   expect(openSystemSettings).toHaveBeenCalledWith('notifications');
   await act(async () => {
-    tree.root.findByProps({ label: 'Already allowed · Hide reminder' }).props.press();
+    tree.root.findByProps({ label: 'Уже разрешено · Скрыть' }).props.press();
   });
   expect(permission).toHaveBeenLastCalledWith(false);
-  expect(text()).not.toContain('Open notification settings');
+  expect(text()).not.toContain('Настроить уведомления о цене');
   expect(store['ew.hideWatchReminder']).toBe(true);
   await act(async () => {
     tree.unmount();
@@ -215,24 +215,34 @@ it('welcomes a new session without empty counters or forms', async () => {
     .findAllByType(Text)
     .map((t) => t.props.children)
     .join('|');
-  expect(copy).toContain('Ready for your first session');
-  expect(copy).not.toMatch(/0m|Daily profit|Save totals/);
+  expect(copy).toContain('Начните игру');
+  expect(copy).not.toMatch(/0 мин|Daily profit|Save totals/);
   expect(tree.root.findAllByType(TextInput)).toHaveLength(0);
   await act(async () => tree.unmount());
 });
 
 it.each([
-  ['poe1', 'Bone Crypt', 237, '3m 57s', 'Alpine Plateau Hideout', 42, '42s', 0, '4m 39s'],
+  [
+    'poe1',
+    'Bone Crypt',
+    237,
+    '3 мин 57 с',
+    'Alpine Plateau Hideout',
+    42,
+    '42 с',
+    0,
+    '4 мин 39 с',
+  ],
   [
     'poe2',
     'The Bone Pits',
     142,
-    '2m 22s',
+    '2 мин 22 с',
     'Bloodreaver Manor Hideout',
     131,
-    '2m 11s',
+    '2 мин 11 с',
     5,
-    '4m 38s',
+    '4 мин 38 с',
   ],
 ] as const)(
   'shows %s area time separately from total foreground time',
@@ -257,12 +267,12 @@ it.each([
         .findAllByType(Text)
         .map((t) => t.props.children)
         .join('|');
-      expect(copy).toContain('Time played|' + total);
-      expect(copy).toContain('Areas visited|1');
-      expect(copy).toContain('Time by map|' + total + '|' + area + '|' + expected);
-      expect(copy).toContain('Areas  ' + expected);
+      expect(copy).toContain('В игре|' + total);
+      expect(copy).toContain('Посещено областей|1');
+      expect(copy).toContain('Время на картах|' + total + '|' + area + '|' + expected);
+      expect(copy).toContain('В областях ' + expected);
       expect(copy).toContain(hideout + '|' + homeTime);
-      if (other) expect(copy).toContain('Other areas|5s');
+      if (other) expect(copy).toContain('Другие области|5 с');
     } finally {
       mockSelectedGame = 'poe2';
       await act(async () => tree?.unmount());
@@ -295,9 +305,9 @@ it('rounds a single live visit consistently in the banner and daily row', async 
     .findAllByType(Text)
     .map((t) => t.props.children)
     .join('|');
-  expect(copy).toContain('18s this visit');
-  expect(copy).toContain('The Sarn Encampment|18s');
-  expect(copy).toContain('Time played|27s');
+  expect(copy).toContain('18 с за посещение');
+  expect(copy).toContain('The Sarn Encampment|18 с');
+  expect(copy).toContain('В игре|27 с');
   await act(async () => tree.unmount());
 });
 
@@ -330,9 +340,9 @@ it('bounds the scrolling map history and ranks all entries by time', async () =>
     expect(list.props.style.height).toBe(210);
     expect(list.props.showsVerticalScrollIndicator).toBe(true);
     expect(text()).toContain(
-      'Time by map|1h 6m 12s|Manor Hideout|45m|Steppe|6m|Woodland|5m|Atlas|4m|Backwash|3m|Reservoir|2m|Mire|1m|Loading|12s',
+      'Время на картах|1 ч 6 мин 12 с|Manor Hideout|45 мин|Steppe|6 мин|Woodland|5 мин|Atlas|4 мин|Backwash|3 мин|Reservoir|2 мин|Mire|1 мин|Загрузка|12 с',
     );
-    expect(text()).toContain('Areas  21m|Other time  45m 12s');
+    expect(text()).toContain('В областях 21 мин|Другое время 45 мин 12 с');
   } finally {
     await act(async () => tree.unmount());
   }

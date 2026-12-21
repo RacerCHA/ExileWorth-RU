@@ -124,3 +124,7 @@ export {
 } from './watch';
 
 export { setFilterChoice } from './conditions';
+
+export { russianTradeMessage, russianTradeWarning } from './russianMessages';
+
+export { skippedRussianRolls } from './russianFilters';

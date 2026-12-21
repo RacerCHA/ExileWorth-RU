@@ -51,7 +51,7 @@ describe('Mac price filter controls', () => {
     });
     const inputs = () => tree.root.findAllByType(TextInput);
     expect(inputs().map((input) => input.props.accessibilityLabel)).toEqual(
-      rows.map((r) => r.label + ' search minimum'),
+      rows.map((r) => r.label + ' минимум для поиска'),
     );
     act(() => inputs()[1]!.props.onChangeText('60'));
     expect(
@@ -116,9 +116,11 @@ describe('Mac price filter controls', () => {
     const input = tree.root.findByType(TextInput);
     act(() => input.props.onChangeText('72'));
     expect(change).toHaveBeenLastCalledWith([{ ...filter, min: 72 }]);
+    act(() => input.props.onChangeText('72,5'));
+    expect(change).toHaveBeenLastCalledWith([{ ...filter, min: 72.5 }]);
     act(() => input.props.onChangeText(''));
     expect(validity).toHaveBeenLastCalledWith(false);
-    expect(change).toHaveBeenCalledTimes(1);
+    expect(change).toHaveBeenCalledTimes(2);
   });
 
   it('lets the player change Identified to No and clear it with Any', () => {
@@ -156,7 +158,7 @@ describe('Mac price filter controls', () => {
     });
     const press = (label: string) =>
       act(() => tree.root.findByProps({ accessibilityLabel: label }).props.onPress());
-    press('Edit item filters');
+    press('Настроить фильтры предмета');
     press('Identified No');
     expect(change).toHaveBeenLastCalledWith([
       { ...choice, choice: 'false' },
@@ -198,12 +200,14 @@ describe('Mac price filter controls', () => {
       tree = renderer.create(<View />);
     });
     const toggle = () =>
-      tree.root.findByProps({ accessibilityLabel: 'Edit item filters' }).props.onPress();
+      tree.root
+        .findByProps({ accessibilityLabel: 'Настроить фильтры предмета' })
+        .props.onPress();
     expect(tree.root.findAllByType(TextInput)).toHaveLength(1);
     act(toggle);
     act(() =>
       tree.root
-        .findByProps({ accessibilityLabel: 'Item level search minimum' })
+        .findByProps({ accessibilityLabel: 'Item level минимум для поиска' })
         .props.onChangeText('81'),
     );
     expect(change).toHaveBeenLastCalledWith([{ ...level, min: 81 }, filter]);
@@ -224,18 +228,16 @@ describe('Mac price filter controls', () => {
       tree = renderer.create(<PriceFilterActions filters={[filter]} onChange={change} />);
     });
     act(() =>
-      tree.root
-        .findByProps({ accessibilityLabel: 'Search minimum preset' })
-        .props.onPress(),
+      tree.root.findByProps({ accessibilityLabel: 'Минимум для поиска' }).props.onPress(),
     );
     act(() =>
       tree.root
-        .findByProps({ accessibilityLabel: 'Apply −10% minimum preset' })
+        .findByProps({ accessibilityLabel: 'Применить минимум −10%' })
         .props.onPress(),
     );
     expect(change).toHaveBeenLastCalledWith([{ ...filter, min: 72 }]);
     expect(
-      tree.root.findByProps({ accessibilityLabel: 'Search minimum preset' }).props
+      tree.root.findByProps({ accessibilityLabel: 'Минимум для поиска' }).props
         .accessibilityState.expanded,
     ).toBe(false);
   });

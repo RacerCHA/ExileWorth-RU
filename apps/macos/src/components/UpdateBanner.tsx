@@ -34,10 +34,10 @@ export function UpdateBanner({
       <View style={styles.text}>
         <Text
           style={styles.title}
-        >{`ExileWorth ${status.latestVersion} is available`}</Text>
+        >{`Доступна версия ExileWorth ${status.latestVersion}`}</Text>
         <Text style={styles.hint}>
-          {`You have ${status.currentVersion}. Update now to get the latest fixes. It installs ` +
-            'in place and reopens in under a minute, and your settings stay.'}
+          {`У вас версия ${status.currentVersion}. Обновите приложение, чтобы получить последние исправления. ` +
+            'После установки приложение откроется снова. Настройки сохранятся.'}
         </Text>
       </View>
       <Pressable
@@ -46,7 +46,7 @@ export function UpdateBanner({
         accessibilityRole="button"
         testID="update-now"
       >
-        <Text style={styles.primaryText}>Update now</Text>
+        <Text style={styles.primaryText}>Обновить</Text>
       </Pressable>
       <Pressable
         style={styles.secondary}
@@ -54,7 +54,7 @@ export function UpdateBanner({
         accessibilityRole="button"
         testID="update-later"
       >
-        <Text style={styles.secondaryText}>Later</Text>
+        <Text style={styles.secondaryText}>Позже</Text>
       </Pressable>
     </View>
   );

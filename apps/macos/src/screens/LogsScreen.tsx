@@ -67,29 +67,28 @@ export function LogsScreen() {
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
       <View style={styles.headerRow}>
         <View style={styles.headerText}>
-          <Text style={styles.heading}>Logs</Text>
+          <Text style={styles.heading}>Журнал</Text>
           <Text style={styles.hint}>
-            A record of what ExileWorth did, kept on this Mac. Useful when a shortcut does
-            not fire or a price check comes back empty — and worth attaching to a bug
-            report.
+            Действия ExileWorth хранятся на этом Mac. Если клавиши не срабатывают или
+            поиск ничего не находит, приложите журнал к отчёту об ошибке.
           </Text>
         </View>
       </View>
 
       <View style={styles.toolbar}>
         <Pressable style={styles.button} onPress={refresh}>
-          <Text style={styles.buttonText}>Refresh</Text>
+          <Text style={styles.buttonText}>Обновить</Text>
         </Pressable>
         <Pressable
           style={[styles.button, problemsOnly && styles.buttonActive]}
           onPress={() => setProblemsOnly((only) => !only)}
         >
           <Text style={[styles.buttonText, problemsOnly && styles.buttonTextActive]}>
-            Problems only{problems.length > 0 ? ` (${problems.length})` : ''}
+            Только ошибки{problems.length > 0 ? ` (${problems.length})` : ''}
           </Text>
         </Pressable>
         <Pressable style={styles.button} onPress={onClear}>
-          <Text style={styles.buttonText}>Clear</Text>
+          <Text style={styles.buttonText}>Очистить</Text>
         </Pressable>
       </View>
 
@@ -97,8 +96,8 @@ export function LogsScreen() {
         {shown.length === 0 ? (
           <Text style={styles.empty}>
             {problemsOnly
-              ? 'Nothing has gone wrong since the log was last cleared.'
-              : 'Nothing logged yet.'}
+              ? 'После последней очистки ошибок не было.'
+              : 'Журнал пока пуст.'}
           </Text>
         ) : (
           shown.map((entry, index) => (

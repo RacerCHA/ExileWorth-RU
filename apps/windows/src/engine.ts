@@ -12,6 +12,7 @@ import {
   distribution,
   relaxWeakest,
   setFilterChoice,
+  skippedRussianRolls,
   toPricedListings,
   tradeSearchUrl,
   type TradeClient,
@@ -49,17 +50,19 @@ export class PriceCheckEngine {
       this.item = parseItemText(text);
       this.filters = [];
     }
-    if (!this.item?.ok) throw new Error(this.item?.message ?? 'Copy an item first.');
+    if (!this.item?.ok)
+      throw new Error(this.item?.message ?? 'Сначала скопируйте предмет.');
     const { item } = this.item;
+    const displayName = item.displayName ?? item.name;
     const { leagues, selected } = await this.leagues(preferred);
-    if (selected === null) throw new Error('No PC trade leagues are available.');
+    if (selected === null) throw new Error('Нет доступных торговых лиг для ПК.');
     const exchange = await this.client.quoteExchangeItem(item, selected, check);
     if (exchange !== null) {
       this.filters = [];
       return {
         leagues,
         selected,
-        itemName: item.name,
+        itemName: displayName,
         exchange,
         filters: [],
         total: exchange.offers.length,
@@ -159,7 +162,7 @@ export class PriceCheckEngine {
       false,
       check,
     );
-    const itemName = item.name + itemStateSuffix(item);
+    const itemName = displayName + itemStateSuffix(item, 'ru');
     const first = firstAsk(search.result, fetched);
     const byId = new Map(fetched.map((entry) => [entry.id, entry]));
     const listings = toPricedListings(
@@ -177,6 +180,7 @@ export class PriceCheckEngine {
       listings,
       typical: await this.typical(selected, listings),
       itemName,
+      skippedRolls: skippedRussianRolls(item, filters),
       filters: filters.map(
         ({
           key,

@@ -85,7 +85,7 @@ export function ChoiceMenu({
     <View style={styles.wrap}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`${name}: ${label}. Change`}
+        accessibilityLabel={`${name}: ${label}. Изменить`}
         accessibilityState={{ expanded: open, disabled: off }}
         disabled={off}
         style={[styles.button, size === 'page' && styles.pageButton, off && styles.off]}

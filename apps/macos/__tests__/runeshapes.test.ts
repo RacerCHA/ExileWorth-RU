@@ -14,6 +14,18 @@ const market = [
   { name: 'Greater Storm Rune', rate: 1.69 },
 ];
 
+it('accepts exact Russian and English reward names with a Cyrillic count marker', () => {
+  const market = [
+    { name: 'Exalted Orb', rate: 1 },
+    { name: 'Divine Orb', rate: 200 },
+  ];
+  expect(compareRewards('3х Сфера возвышения; Divine Orb; 3х Сфера', market)).toEqual([
+    { label: '1× Божественная сфера', each: 200, total: 200 },
+    { label: '3× Сфера возвышения', each: 1, total: 3 },
+    { label: '3х Сфера', total: null },
+  ]);
+});
+
 it('orders whole offers while keeping exact rune tiers and quantities separate', () => {
   const ranked = compareRewards(
     'Ix Greater Resolve Rune; 6× Arcanist’s Etcher\r\n4x Arcanist’s Etcher\nResolve Rune\n1x greater storm rune',
@@ -54,7 +66,7 @@ it('repairs only unique complete names within tier and keeps different stack tot
     rates,
   );
   expect(rows.map((r) => r.total)).toEqual([10, 20, 5, 40, null]);
-  expect(rows[0]?.note).toContain('verify');
+  expect(rows[0]?.note).toContain('проверьте');
   expect(
     scanExchange(['1x Tron Rune'], [...rates, { name: 'Trod Rune', rate: 6 }])[0]?.total,
   ).toBeNull();
@@ -69,7 +81,7 @@ it('keeps uncertain counts and cropped names out of the ranking', () => {
     ],
   );
   expect(rows.every((r) => r.total === null)).toBe(true);
-  expect(rows.filter((r) => r.note.endsWith('ex each'))).toHaveLength(4);
+  expect(rows.filter((r) => r.note.endsWith('ex за шт.'))).toHaveLength(4);
 });
 
 it('counts unseen rows separately from missing asks and excludes speculative unit prices', async () => {
@@ -86,9 +98,9 @@ it('counts unseen rows separately from missing asks and excludes speculative uni
     () => false,
   );
   const panel = panels[panels.length - 1]!;
-  expect(panel.summary).toContain('1/4 detected rewards priced');
-  expect(panel.summary).toContain('2 unread or uncertain');
-  expect(panel.summary).toContain('1 without comparable price');
+  expect(panel.summary).toContain('1/4 наград оценено');
+  expect(panel.summary).toContain('2 не распознано');
+  expect(panel.summary).toContain('1 без аналогов');
   expect(panel.partial).toBe(true);
   expect(panel.rows[0]?.label).toBe('1× Resolve Rune');
 });
@@ -132,17 +144,19 @@ it('waits for exchange and gem checks before reporting empty results', async () 
     (p) => panels.push(p),
     () => false,
   );
-  expect(panels[0]?.status).toContain('Loading exchange prices');
+  expect(panels[0]?.status).toContain('Загрузка курсов обмена');
   release(market);
   await done;
   expect(panels[1]?.rows[0]?.label).toBe('1× Resolve Rune');
   for (const panel of panels.slice(0, -1)) {
     expect(panel.partial).toBe(false);
     expect(JSON.stringify(panel)).not.toMatch(
-      /no asks|unavailable|partial scan|unread|without comparable|0\//i,
+      /нет предложений|недоступно|список неполный|не распознано|без аналогов|0\//i,
     );
   }
-  expect(panels[panels.length - 1]?.rows.some((r) => r.note === 'No asks')).toBe(true);
+  expect(panels[panels.length - 1]?.rows.some((r) => r.note === 'Нет предложений')).toBe(
+    true,
+  );
 });
 
 it('checks clipped Retina panel names without guessing quantities or ambiguous orbs', () => {
@@ -151,7 +165,7 @@ it('checks clipped Retina panel names without guessing quantities or ambiguous o
     rate: 2,
   }));
   const rows = scanExchange(['Ix Rune of the Hun', '3x Regal Or'], rates);
-  expect(rows[0]).toMatchObject({ total: 2, note: 'total · verify' });
+  expect(rows[0]).toMatchObject({ total: 2, note: 'всего · проверьте' });
   expect(rows[1]?.total).toBeNull();
   expect(scanExchange(['3x Regal Or'], rates.slice(0, 2))[0]?.total).toBe(6);
 });
@@ -208,7 +222,7 @@ it('recovers Expedition labels from Vision without ranking uncertain quantities 
   );
   expect(rows).toHaveLength(7);
   expect(rows.map((r) => r.total)).toEqual([31, 23, 53, 16, 1.3 * 3, 4, null]);
-  expect(rows[2]?.note).toContain('verify');
+  expect(rows[2]?.note).toContain('проверьте');
   expect(
     scanExchange(['?x Medved Saga', '1x Medved Saga II'], rates).every(
       (r) => r.total === null,
@@ -366,8 +380,8 @@ it('ranks all six currency stacks without trade searches or guessed quantities',
   expect(
     scanExchange(["4x Blacksrnith's Whctstone", "6x Arcanist's ELcher"], rates),
   ).toMatchObject([
-    { label: "4× Blacksmith's Whetstone", total: 1, note: 'total · verify' },
-    { label: "6× Arcanist's Etcher", note: 'total · verify' },
+    { label: "4× Blacksmith's Whetstone", total: 1, note: 'всего · проверьте' },
+    { label: "6× Arcanist's Etcher", note: 'всего · проверьте' },
   ]);
   expect(search).not.toHaveBeenCalled();
   expect(
@@ -408,7 +422,7 @@ it('matches Vision Thane labels to the full owner and ranks confirmed totals', a
   expect(panel.rows[0]).toMatchObject({
     label: "1× Thane Grannell's Rune of Mastery",
     total: 5.72,
-    note: 'total · verify',
+    note: 'всего · проверьте',
   });
   const missing = await read([
     "?x Thane Grannell's Rune of Mastery",
@@ -433,7 +447,7 @@ it('recovers a joined Vision word only for a complete Rune name', () => {
   ] as const) {
     expect(scanExchange([count + 'x Rune ofthe Hunt'], rates)[0]).toMatchObject({
       total,
-      note: 'total · verify',
+      note: 'всего · проверьте',
     });
   }
   expect(scanExchange(['?x Rune ofthe Hunt'], rates)[0]?.total).toBeNull();

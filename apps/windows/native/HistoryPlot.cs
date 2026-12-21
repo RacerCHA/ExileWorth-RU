@@ -20,7 +20,7 @@ internal sealed class HistoryPlot : Control
         DoubleBuffered = true;
         ResizeRedraw = true;
         BackColor = WindowTheme.Card;
-        AccessibleName = "Currency price history";
+        AccessibleName = "История курса валюты";
     }
 
     protected override void OnPaint(PaintEventArgs e)
@@ -69,7 +69,7 @@ internal sealed class HistoryPlot : Control
         base.OnMouseMove(e);
         if (points.Length == 0) return;
         var point = points.MinBy(point => Math.Abs(X(point.At) - e.X))!;
-        string value = point.Rate is double rate ? $"{rate:0.#####} {Unit}\n{point.GiveVolume:0.##} source / {point.WantVolume:0.##} quote units traded" : "No trades recorded";
+        string value = point.Rate is double rate ? $"{rate:0.#####} {Unit}\nОбъём обмена {point.GiveVolume:0.##} / {point.WantVolume:0.##}" : "Сделок нет";
         string text = $"{DateTimeOffset.FromUnixTimeMilliseconds(point.At).LocalDateTime:g}\n{value}";
         if (tip.GetToolTip(this) != text) tip.SetToolTip(this, text);
     }

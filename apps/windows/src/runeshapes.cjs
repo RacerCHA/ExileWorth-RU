@@ -305,13 +305,15 @@ async function scan(width, height, pixels, preview, budget, native) {
     };
     const coversTooltip = (rows) =>
       !titles.length || readPanel([], titles, new Set(rows), true).length === rows.length;
-    let triedNative = false;
-    async function confirm(rows) {
-      triedNative = true;
-      const crops = boxes.map((b) => {
+    const nativeCrops = () =>
+      boxes.map((b) => {
         const { x, right, top, end } = stripBounds(pixels, width, b, true);
         return [x, top, right - x, end - top];
       });
+    let triedNative = false;
+    async function confirm(rows) {
+      triedNative = true;
+      const crops = nativeCrops();
       // A mismatch always requires the full scan. Only an unavailable
       // helper may be replaced by the OS reader.
       const result = await confirmFullPanel(rows, pixels, width, crops, core);
@@ -529,6 +531,13 @@ async function scan(width, height, pixels, preview, budget, native) {
       singles.delete(row.slice(row.indexOf(' ') + 1).toLowerCase());
     for (const name of singles.values()) candidates.add('?x ' + name);
     const rows = readPanel(list, titles, candidates, heading);
+    // Keep every usable English result. Only a complete, otherwise empty
+    // Windows panel may request two Russian reads of these same local strips.
+    if (native && complete && !rows.length) {
+      const { russianPanel } = require('./runeshape-russian.cjs');
+      const russian = await russianPanel(nativeCrops(), native);
+      if (russian.length) return russian;
+    }
     if (boxes.length >= 3 && (heading || rows.length >= 2))
       rows.unshift('#visible=' + visible);
     return rows;
@@ -553,8 +562,8 @@ async function serve() {
   // a crop request, and it must reply before sending the next frame.
   let native =
     process.argv[3] === '--windows-ocr'
-      ? async (ocr) => {
-          process.stdout.write(JSON.stringify({ ocr }) + '\n');
+      ? async (ocr, options) => {
+          process.stdout.write(JSON.stringify({ ocr, ...options }) + '\n');
           let bytes = Buffer.alloc(0);
           while (!bytes.includes(10)) {
             const part = await input.next();

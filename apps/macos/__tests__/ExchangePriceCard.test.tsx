@@ -33,11 +33,11 @@ describe('Mac exchange quote', () => {
     act(() => {
       tree = renderer.create(<ExchangePriceCard quote={quote} />);
     });
-    expect(text()).toContain('Exchange');
-    expect(text()).toContain('Bulk offers');
-    expect(text()).toContain('0.0025 chaos each');
+    expect(text()).toContain('Обмен');
+    expect(text()).toContain('Оптовые предложения');
+    expect(text()).toContain('0.0025 c за шт.');
     expect(text()).toContain('0.05');
-    expect(text()).toContain('not live in-game exchange orders');
+    expect(text()).toContain('Заявки игровой биржи могут отличаться');
   });
   it('shows an unavailable exchange rate without inventing a zero price', () => {
     act(() => {
@@ -45,9 +45,9 @@ describe('Mac exchange quote', () => {
         <ExchangePriceCard quote={{ ...quote, perItemChaos: null, stackChaos: null }} />,
       );
     });
-    expect(text()).toContain('No exchange offers in Chaos');
-    expect(text()).not.toContain('0 chaos each');
-    expect(text()).not.toContain('in stack');
+    expect(text()).toContain('Нет предложений за сферы хаоса');
+    expect(text()).not.toContain('0 c за шт.');
+    expect(text()).not.toContain('шт. ≈');
   });
   it('prices Path of Exile 2 exchange quotes in exalted orbs', () => {
     act(() => {
@@ -64,8 +64,8 @@ describe('Mac exchange quote', () => {
         />,
       );
     });
-    expect(text()).toMatch(/Bulk offers ·\s+Exalted/);
-    expect(text()).toContain('410 exalted each');
+    expect(text()).toMatch(/Оптовые предложения ·\s+Сфера возвышения/);
+    expect(text()).toContain('410 ex за шт.');
     expect(text()).not.toContain('chaos');
   });
 });

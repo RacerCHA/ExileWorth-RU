@@ -39,7 +39,7 @@ internal sealed class Worker : IDisposable
             while (true)
             {
                 string line = await process.StandardOutput.ReadLineAsync().WaitAsync(timeout ?? TimeSpan.FromSeconds(100))
-                    ?? throw new IOException("The trade engine stopped.");
+                    ?? throw new IOException("Служба поиска остановлена.");
                 using var response = JsonDocument.Parse(line);
                 if (response.RootElement.TryGetProperty("progress", out var message))
                 {
@@ -47,12 +47,12 @@ internal sealed class Worker : IDisposable
                     continue;
                 }
                 if (response.RootElement.TryGetProperty("error", out var error))
-                    throw new TradeException(error.GetString() ?? "Trade request failed.",
+                    throw new TradeException(error.GetString() ?? "Ошибка запроса к сайту торговли.",
                         response.RootElement.TryGetProperty("code", out var code) ? code.GetString() : null,
                         response.RootElement.TryGetProperty("retryAfterMs", out var retry) && retry.TryGetDouble(out double milliseconds) ? milliseconds : null,
                         response.RootElement.TryGetProperty("cachedPrice", out var price) ? price.Deserialize<CachedPrice>(Json) : null);
                 return response.RootElement.GetProperty("result").Deserialize<T>(Json)
-                    ?? throw new IOException("The trade engine returned no result.");
+                    ?? throw new IOException("Служба поиска не вернула результат.");
             }
         }
         catch (Exception error) when (error is not TradeException)
@@ -74,7 +74,7 @@ internal sealed class Worker : IDisposable
         // Do not inherit optional Node loaders or hooks from the shell.
         info.Environment.Remove("NODE_OPTIONS");
         info.Environment.Remove("NODE_PATH");
-        return Process.Start(info) ?? throw new IOException("Could not start the trade engine.");
+        return Process.Start(info) ?? throw new IOException("Не удалось запустить службу поиска.");
     }
 
     public void Dispose()
@@ -96,13 +96,9 @@ internal sealed class TradeException(string message, string? code = null, double
     public double? RetryAfterMs { get; } = retryAfterMs;
 }
 
-internal record League(string Id, string Text)
-{
-    public override string ToString() => Text;
-}
 internal record LeagueResult(League[] Leagues, string? Selected);
 internal record PriceResult(League[] Leagues, string Selected, int Total, Listing[] Listings,
-    Modifier[] Filters, string TradeUrl, string? ItemName, TypicalPrice? Typical, ExchangeQuote? Exchange = null, WatchItem? Watch = null);
+    Modifier[] Filters, string TradeUrl, string? ItemName, TypicalPrice? Typical, ExchangeQuote? Exchange = null, WatchItem? Watch = null, int SkippedRolls = 0);
 internal record ExchangeItem(string Id, string Name);
 /// <summary>PerItemChaos and StackChaos are priced in Unit: chaos on PoE 1, exalted on PoE 2.</summary>
 internal record ExchangeQuote(double? PerItemChaos, double? StackChaos, int Quantity, long UpdatedAt, ExchangeItem Item, string Unit = "chaos");
@@ -125,5 +121,5 @@ internal record TradeWhisper(string Character, string Summary, string Direction,
     string Invite, string Trade, string Kick, string? ReceivedAt = null, string? Raw = null,
     string[]? Replies = null)
 {
-    public override string ToString() => $"{(Direction == "incoming" ? "From" : "To")} {Character} · {Summary}";
+    public override string ToString() => $"{(Direction == "incoming" ? "От" : "Кому")} {Character} · {Summary}";
 }

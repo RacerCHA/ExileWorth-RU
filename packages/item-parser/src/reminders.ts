@@ -38,7 +38,7 @@ function stripTrailers(text: string): string {
 }
 
 /** Prose inside parentheses: words, not a lone number or type tag. */
-const PAREN_GROUP = /\(([^()]*[A-Za-z][^()]*)\)/y;
+const PAREN_GROUP = /\(([^()]*[A-Za-zА-Яа-яЁё][^()]*)\)/y;
 
 /**
  * Whether the whole line is one or more parenthesised explanations, e.g.

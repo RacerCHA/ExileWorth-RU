@@ -23,18 +23,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let appMenuItem = NSMenuItem()
     let appMenu = NSMenu(title: "ExileWorth")
     appMenu.addItem(
-      withTitle: "Quit ExileWorth",
+      withTitle: "Завершить ExileWorth",
       action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q"
     )
     appMenuItem.submenu = appMenu
     mainMenu.addItem(appMenuItem)
-    let edit = NSMenu(title: "Edit")
-    edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-    edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-    edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+    let edit = NSMenu(title: "Правка")
+    edit.addItem(withTitle: "Вырезать", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+    edit.addItem(withTitle: "Скопировать", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+    edit.addItem(withTitle: "Вставить", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
     edit.addItem(.separator())
-    edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+    edit.addItem(withTitle: "Выбрать всё", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
     let editMenuItem = NSMenuItem()
     editMenuItem.submenu = edit
     mainMenu.addItem(editMenuItem)
@@ -124,7 +124,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
     HomeActivity.shared.start()
     UpdateController.shared.start()
-    UsageCounter.shared.start()
 
     let route = SettingsStore.shared.onboardingCompleted ? "home" : "onboarding"
     showSettingsWindow(route: route)
@@ -316,10 +315,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       panel.backgroundColor = .clear
       panel.level = .floating
       panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary]
-      let button = TradeLauncherButton(title: "Trades", target: self, action: #selector(showTradeOverlay))
-      button.setAccessibilityLabel("Open Trades")
+      let button = TradeLauncherButton(title: "Сделки", target: self, action: #selector(showTradeOverlay))
+      button.setAccessibilityLabel("Открыть торговлю")
       button.isBordered = false
-      button.attributedTitle = NSAttributedString(string: "Trades", attributes: [
+      button.attributedTitle = NSAttributedString(string: "Сделки", attributes: [
         .font: NSFont.systemFont(ofSize: 13, weight: .semibold),
         .foregroundColor: NSColor(srgbRed: 1, green: 235/255, blue: 225/255, alpha: 1),
       ])
@@ -544,14 +543,14 @@ extension AppDelegate: UNUserNotificationCenterDelegate {
 enum RuneshapeCapture {
   @MainActor static func read(_ app: NSRunningApplication) async -> ([String], String) {
     guard CGPreflightScreenCaptureAccess() else { return ([], "") }
-    guard let point = CGEvent(source: nil)?.location else { return ([], "Move the pointer over the reward list and try again.") }
+    guard let point = CGEvent(source: nil)?.location else { return ([], "Наведите курсор на список наград и повторите попытку.") }
     do {
       let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
       guard app.isActive, let window = content.windows.filter({
         $0.owningApplication?.processID == app.processIdentifier && $0.frame.contains(point)
           && $0.frame.width >= 320 && $0.frame.height >= 240
       }).max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
-      else { return ([], "Move the pointer inside the PoE 2 game window and scan again.") }
+      else { return ([], "Переместите курсор в окно PoE 2 и повторите сканирование.") }
       // The combinations panel is anchored to the left of the game, independent
       // of the pointer. Capture the game window without its shadow, excluding overlays.
       let filter = SCContentFilter(desktopIndependentWindow: window)
@@ -565,9 +564,9 @@ enum RuneshapeCapture {
         let rows = try await Task.detached { try await recognize(image) }.value
         return (rows, "")
       } catch {
-        return ([], "The game window was captured, but text recognition failed. Try again.")
+        return ([], "Не удалось распознать текст в окне игры. Повторите попытку.")
       }
-    } catch { return ([], "Could not capture PoE 2. Check Screen Recording for this build and reopen ExileWorth.") }
+    } catch { return ([], "Не удалось получить снимок PoE 2. Проверьте разрешение на запись экрана и перезапустите ExileWorth.") }
   }
 
   // All brightness checks on the same panel share a single rendering.

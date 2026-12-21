@@ -11,9 +11,9 @@ internal static class TradeLog
     {
         string name = DesktopPreferences.GameName(game);
         if (path is not null && GameHotkey.GameOfLog(path) != game)
-            throw new IOException($"The running game is not {name}. Switch games to see its trades.");
+            throw new IOException($"Сейчас открыта другая игра. Переключитесь на {name}, чтобы увидеть сделки.");
         if (path is null || !File.Exists(path))
-            throw new IOException($"Start {name} to read trade whispers from its chat log.");
+            throw new IOException($"Запустите {name}, чтобы загрузить сообщения о сделках из чата.");
         string[] lines;
         await using (var file = new FileStream(path, FileMode.Open, FileAccess.Read,
             FileShare.ReadWrite | FileShare.Delete, 4096, useAsync: true))

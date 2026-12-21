@@ -1,3 +1,5 @@
+> **ExileWorth RU** · [Запуск и сборка для русской PoE 2](../../README.ru.md). Ниже сохранена документация оригинала. Ссылки на релизы ведут к английским версиям.
+
 This is a new [**React Native**](https://reactnative.dev) project, bootstrapped using [`@react-native-community/cli`](https://github.com/react-native-community/cli).
 
 # Getting Started

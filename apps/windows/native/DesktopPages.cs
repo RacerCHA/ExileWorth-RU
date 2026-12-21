@@ -45,7 +45,7 @@ internal sealed class DesktopPages : IDisposable
     /// </summary>
     private string game;
 
-    private readonly Toggle startup = new() { AccessibleName = "Start with Windows" };
+    private readonly Toggle startup = new() { AccessibleName = "Запускать вместе с Windows" };
     private bool syncingStartup;
 
     /// <summary>
@@ -62,7 +62,7 @@ internal sealed class DesktopPages : IDisposable
         SyncStatus(gameId, settings().StatusFor(gameId));
         market.GameChanged();
         trades.Trades = [];
-        SetTradeStatus($"Reading {DesktopPreferences.GameName(game)} trade whispers…", WindowTheme.Dim);
+        SetTradeStatus($"Загрузка сообщений о сделках в {DesktopPreferences.GameName(game)}…", WindowTheme.Dim);
         if (Trades.Parent is not null) _ = LoadTradesAsync();
     }
 
@@ -76,10 +76,10 @@ internal sealed class DesktopPages : IDisposable
     private void ShowGameLabels()
     {
         string name = DesktopPreferences.GameName(game);
-        tradesTitle.Text = $"Trades · {name}" + (selectedLeague is null ? "" : $" · {selectedLeague}");
-        if (leagueTitle is not null) leagueTitle.Text = $"Trade league · {name}";
-        if (statusTitle is not null) statusTitle.Text = $"Sellers · {name}";
-        trades.Placeholder = $"No recent {name} trade whispers. Start {name} and refresh.";
+        tradesTitle.Text = $"Сделки · {name}" + (selectedLeague is null ? "" : $" · {League.LabelFor(selectedLeague)}");
+        if (leagueTitle is not null) leagueTitle.Text = $"Лига · {name}";
+        if (statusTitle is not null) statusTitle.Text = $"Продавцы · {name}";
+        trades.Placeholder = $"Нет новых сообщений. Запустите {name} и обновите список.";
     }
 
     /// <summary>Reflects a change made elsewhere (the first-run banner, the game or sellers) without re-saving.</summary>
@@ -163,23 +163,23 @@ internal sealed class DesktopPages : IDisposable
 
     private Control BuildTrades()
     {
-        var reload = new FlatButton(ButtonKind.Primary, "Refresh");
-        var page = Page(tradesTitle, "Recent trade whispers from the chosen game's chat log. Each game shows only its own.", out _, reload);
+        var reload = new FlatButton(ButtonKind.Primary, "Обновить");
+        var page = Page(tradesTitle, "Последние сообщения о сделках из журнала выбранной игры.", out _, reload);
         page.Add(Fill(trades, new Padding(10, 6, 6, 6)), SizeType.Percent, 100);
-        tradeStatus.Text = "Buttons here copy the chat command. The in-game overlay's Trades tab types it for you.";
+        tradeStatus.Text = "Здесь кнопки копируют команду. На вкладке «Сделки» в оверлее они отправляют её в чат.";
         page.Add(tradeStatus);
-        trades.Placeholder = "No recent trade whispers. Start Path of Exile and refresh.";
+        trades.Placeholder = "Нет новых сообщений. Запустите Path of Exile и обновите список.";
         reload.Click += async (_, _) => await LoadTradesAsync();
         trades.CommandChosen += (trade, command, label) =>
         {
             try
             {
                 Clipboard.SetText(command);
-                SetTradeStatus($"Copied “{command}”. In game: Enter, Ctrl+V, Enter.", WindowTheme.UpText);
+                SetTradeStatus($"Скопировано «{command}». В игре нажмите Enter, Ctrl+V, Enter.", WindowTheme.UpText);
             }
             catch (System.Runtime.InteropServices.ExternalException)
             {
-                SetTradeStatus("The clipboard is busy. Try again.", WindowTheme.Down);
+                SetTradeStatus("Буфер обмена занят. Попробуйте ещё раз.", WindowTheme.Down);
             }
         };
         return page;
@@ -207,8 +207,8 @@ internal sealed class DesktopPages : IDisposable
                 settings().Replies, requested, leagueId);
             if (Trades.IsDisposed || Changed()) return;
             trades.Trades = result;
-            SetTradeStatus(result.Length == 0 ? "No recent trade whispers."
-                : "Buttons here copy the chat command. The in-game overlay's Trades tab types it for you.", WindowTheme.Dim);
+            SetTradeStatus(result.Length == 0 ? "Нет новых сообщений о сделках."
+                : "Здесь кнопки копируют команду. На вкладке «Сделки» в оверлее они отправляют её в чат.", WindowTheme.Dim);
         }
         catch (Exception error)
         {
@@ -225,7 +225,7 @@ internal sealed class DesktopPages : IDisposable
 
     private Control BuildSettings()
     {
-        var page = Page("Settings", "Changes apply immediately.", out _);
+        var page = Page("Настройки", "Изменения вступают в силу сразу.", out _);
         var scroller = new Panel { Dock = DockStyle.Fill, AutoScroll = true, Margin = Padding.Empty };
         var stack = Ui.Stack();
         stack.Dock = DockStyle.Top;
@@ -238,7 +238,7 @@ internal sealed class DesktopPages : IDisposable
         var modifierMenu = WindowTheme.Menu();
         var keyMenu = WindowTheme.Menu();
         keyMenu.MaximumSize = new Size(0, 420);
-        var reset = new FlatButton(ButtonKind.Ghost, "Reset to default");
+        var reset = new FlatButton(ButtonKind.Ghost, "Сбросить");
         void ShowShortcut()
         {
             modifier.Text = $"{Shortcut.FormatModifiers(current.Shortcut.Modifiers)}  ▾";
@@ -268,11 +268,11 @@ internal sealed class DesktopPages : IDisposable
         var plus = Ui.Label("+", WindowTheme.Sans(10f), WindowTheme.Faint);
         plus.Anchor = AnchorStyles.None;
         plus.Margin = new Padding(0, 0, 8, 0);
-        stack.Add(Ui.Section("Price-check shortcut",
-            "Press it while hovering an item in Path of Exile. It only works while the game is in front, " +
-            $"and ExileWorth copies the item once. The default is {Shortcut.Default}. Choose another shortcut if it conflicts with a game binding.",
+        stack.Add(Ui.Section("Клавиши оценки",
+            "Наведите указатель на предмет в активном окне Path of Exile и нажмите сочетание. " +
+            $"ExileWorth скопирует предмет один раз. По умолчанию используется {Shortcut.Default}. При совпадении с командой игры выберите другое сочетание.",
             Ui.Row(modifier, plus, key, reset),
-            Ui.Label("Ctrl + Alt + E opens a pinned check. If that’s your normal shortcut, use Alt + Shift + E to pin. Ctrl + Shift + Space hides or restores the overlay.", WindowTheme.Sans(9), WindowTheme.Secondary, wrap: true)));
+            Ui.Label("Ctrl + Alt + E открывает закреплённый оверлей. Если сочетание занято обычной оценкой, используйте Alt + Shift + E. Ctrl + Shift + Пробел скрывает и возвращает оверлей.", WindowTheme.Sans(9), WindowTheme.Secondary, wrap: true)));
 
         // Trade replies.
         var thanksField = new TextField(DesktopPreferences.DefaultThanks) { Width = 420 };
@@ -294,7 +294,7 @@ internal sealed class DesktopPages : IDisposable
             QuickReplies = replies.Select(reply => reply.Trim()).Where(reply => reply.Length > 0).ToArray(),
         });
         replyDebounce.Tick += (_, _) => { replyDebounce.Stop(); SaveReplies(); };
-        var addReply = new FlatButton(ButtonKind.Secondary, "+ Add reply");
+        var addReply = new FlatButton(ButtonKind.Secondary, "+ Добавить ответ");
         void BuildReplies()
         {
             repliesList.SuspendLayout();
@@ -303,7 +303,7 @@ internal sealed class DesktopPages : IDisposable
             for (int index = 0; index < replies.Count; index++)
             {
                 int position = index;
-                var field = new TextField("Reply text") { Width = 420, Margin = new Padding(0, 0, 8, 0) };
+                var field = new TextField("Текст ответа") { Width = 420, Margin = new Padding(0, 0, 8, 0) };
                 field.Input.Text = replies[position];
                 field.Input.MaxLength = 120;
                 field.Input.TextChanged += (_, _) =>
@@ -312,7 +312,7 @@ internal sealed class DesktopPages : IDisposable
                     replyDebounce.Stop();
                     replyDebounce.Start();
                 };
-                var remove = new FlatButton(ButtonKind.Ghost, "Remove") { AccessibleName = $"Remove reply {position + 1}" };
+                var remove = new FlatButton(ButtonKind.Ghost, "Удалить") { AccessibleName = $"Удалить ответ {position + 1}" };
                 // Rebuild after the click returns: disposing a button in its own Click is unsafe.
                 remove.Click += (_, _) => repliesList.BeginInvoke(() =>
                 {
@@ -334,15 +334,15 @@ internal sealed class DesktopPages : IDisposable
             BuildReplies();
         });
         BuildReplies();
-        var repliesLabel = Ui.Label("Quick replies", WindowTheme.Sans(9.5f), WindowTheme.Body);
+        var repliesLabel = Ui.Label("Быстрые ответы", WindowTheme.Sans(9.5f), WindowTheme.Body);
         repliesLabel.Margin = new Padding(0, 14, 0, 2);
-        var repliesHint = Ui.Label("Shown under Reply on each trade whisper. One press sends one message.",
+        var repliesHint = Ui.Label("Кнопка «Ответ» открывает список. Одно нажатие отправляет одно сообщение.",
             WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true);
         repliesHint.Margin = new Padding(0, 0, 0, 8);
-        var thanksLabel = Ui.Label("Thanks button", WindowTheme.Sans(9.5f), WindowTheme.Body);
+        var thanksLabel = Ui.Label("Кнопка «Спасибо»", WindowTheme.Sans(9.5f), WindowTheme.Body);
         thanksLabel.Margin = new Padding(0, 0, 0, 6);
-        stack.Add(Ui.Section("Trade replies",
-            "Edit, add, or remove replies used in the desktop Trades tab and the in-game overlay.",
+        stack.Add(Ui.Section("Ответы при торговле",
+            "Здесь можно изменить, добавить или удалить ответы для вкладки «Сделки» и оверлея. По умолчанию сообщения на английском.",
             thanksLabel, thanksField, repliesLabel, repliesHint, repliesList, addReply));
 
         // Accent colour.
@@ -363,8 +363,8 @@ internal sealed class DesktopPages : IDisposable
             };
             swatches.Controls.Add(chip);
         }
-        stack.Add(Ui.Section("Accent colour",
-            "Tints buttons, tabs and highlights in this window and the in-game overlay. The ExileWorth mark stays red.",
+        stack.Add(Ui.Section("Цвет акцента",
+            "Цвет кнопок, вкладок и выделения в приложении и оверлее. Логотип ExileWorth остаётся красным.",
             swatches));
 
         // Game.
@@ -382,8 +382,8 @@ internal sealed class DesktopPages : IDisposable
             };
             gameChips.Controls.Add(chip);
         }
-        stack.Add(Ui.Section("Game",
-            "All pages follow the game you bring to the front. You can also switch here. Each game remembers its own league and sellers.",
+        stack.Add(Ui.Section("Игра",
+            "Все вкладки следуют за активной игрой. Здесь можно переключиться вручную. Для каждой игры сохраняются своя лига и фильтр продавцов.",
             gameChips));
 
         // Sellers, for the chosen game.
@@ -400,15 +400,15 @@ internal sealed class DesktopPages : IDisposable
             };
             statusChips.Controls.Add(chip);
         }
-        var sellers = Ui.Section("Sellers",
-            "Which listings price checks count. In Person prices can be bait from sellers who never answer; Instant Buyout listings can be bought at the price shown.",
+        var sellers = Ui.Section("Продавцы",
+            "При личной торговле продавец может не ответить. При мгновенном выкупе предмет можно купить по указанной цене.",
             statusChips);
         statusTitle = SectionTitle(sellers);
         stack.Add(sellers);
 
         // League, for the chosen game.
-        var leagues = Ui.Section("Trade league",
-            "Prices come from this league's public trade listings. Leagues load from the trade site, so a new league appears here as soon as it opens, with no update needed. Private leagues need a sign-in, which ExileWorth deliberately does not ask for.",
+        var leagues = Ui.Section("Лига",
+            "Цены берутся из публичных объявлений выбранной лиги. Новые лиги появляются на сайте торговли и здесь автоматически. Частные лиги требуют входа в аккаунт и недоступны в ExileWorth.",
             leagueChips);
         leagueTitle = SectionTitle(leagues);
         stack.Add(leagues);
@@ -416,17 +416,17 @@ internal sealed class DesktopPages : IDisposable
         leagueChips.MaximumSize = new Size(700, 0);
 
         // Overlay.
-        var nearCursor = new Toggle { Checked = current.NearCursor, AccessibleName = "Open the overlay next to the cursor" };
+        var nearCursor = new Toggle { Checked = current.NearCursor, AccessibleName = "Открывать оверлей у указателя" };
         nearCursor.CheckedChanged += (_, _) => Apply(current with { NearCursor = nearCursor.Checked });
-        var tradePopup = new Toggle { Checked = current.OpensTradesOnWhisper, AccessibleName = "Open Trades for sent and received requests" };
+        var tradePopup = new Toggle { Checked = current.OpensTradesOnWhisper, AccessibleName = "Открывать «Сделки» при отправке и получении запросов" };
         tradePopup.CheckedChanged += (_, _) => Apply(current with { TradePopup = tradePopup.Checked });
-        stack.Add(Ui.Section("In-game overlay", null,
-            SwitchRow(nearCursor, "Open next to the cursor", "Otherwise the panel opens in the top-right corner of the game's screen."),
-            SwitchRow(tradePopup, "Open Trades for sent and received requests",
-                "The Trades panel opens in the top-right corner with invite, trade and reply buttons, and stays open until you close it, " +
-                "even when you click in the game. Drag it once and it keeps that spot."),
-            Ui.Label("The overlay never takes focus from the game, and hides itself when you switch to another app. " +
-                "Drag its top bar to move it.", WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true)));
+        stack.Add(Ui.Section("Игровой оверлей", null,
+            SwitchRow(nearCursor, "Открывать у указателя", "Если отключено, панель открывается в правом верхнем углу игры."),
+            SwitchRow(tradePopup, "Открывать «Сделки» при отправке и получении запросов",
+                "Панель с кнопками приглашения, обмена и ответа появляется справа вверху и остаётся открытой до закрытия вручную. " +
+                "Перетащите панель, чтобы сохранить новое положение."),
+            Ui.Label("Игра остаётся активной. При переходе в другое приложение оверлей скрывается. " +
+                "Перемещайте его за верхнюю панель.", WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true)));
 
         // Startup.
         startup.Checked = Startup.IsEnabled();
@@ -437,17 +437,17 @@ internal sealed class DesktopPages : IDisposable
             {
                 Startup.SetEnabled(startup.Checked);
                 Apply(current with { StartupPromptAnswered = true });
-                ShowFeedback(startup.Checked ? "ExileWorth will start in the tray when you sign in." : "Start with Windows turned off.");
+                ShowFeedback(startup.Checked ? "При входе в Windows ExileWorth запустится в трее." : "Автозапуск отключён.");
             }
             catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
             {
                 syncingStartup = true;
                 try { startup.Checked = !startup.Checked; }
                 finally { syncingStartup = false; }
-                ShowFeedback("Windows did not allow changing the startup setting.", error: true);
+                ShowFeedback("Windows не разрешила изменить настройки автозапуска.", error: true);
             }
         };
-        var steamCopy = new FlatButton(ButtonKind.Secondary, "Copy Steam launch option");
+        var steamCopy = new FlatButton(ButtonKind.Secondary, "Скопировать параметр запуска Steam");
         steamCopy.Click += (_, _) =>
         {
             try
@@ -455,44 +455,44 @@ internal sealed class DesktopPages : IDisposable
                 string launcher = Path.Combine(AppContext.BaseDirectory, "ExileWorthSteam.exe");
                 if (!File.Exists(launcher))
                 {
-                    ShowFeedback("Extract the entire ExileWorth ZIP to include ExileWorthSteam.exe.", error: true);
+                    ShowFeedback("Распакуйте архив ExileWorth целиком, включая ExileWorthSteam.exe.", error: true);
                     return;
                 }
                 Clipboard.SetText($"\"{launcher}\" %command%");
-                ShowFeedback("Copied. Paste in Steam → Properties → Launch Options for each game. Copy again if you move ExileWorth.");
+                ShowFeedback("Скопировано. Вставьте в свойствах игры в Steam, в поле «Параметры запуска». После перемещения программы скопируйте заново.");
             }
             catch (System.Runtime.InteropServices.ExternalException)
             {
-                ShowFeedback("Windows did not allow copying. Try again.", error: true);
+                ShowFeedback("Windows запретила копирование. Попробуйте ещё раз.", error: true);
             }
         };
-        stack.Add(Ui.Section("Startup", null,
-            SwitchRow(startup, "Start with Windows", "Starts in the tray at sign-in and opens the main window when you launch PoE 1 or PoE 2."),
-            Ui.Label("Start with the game instead (Steam): copy this launch option and paste it in Steam under Path of Exile " +
-                "(or Path of Exile 2) → Properties → Launch Options. Pressing Play then opens ExileWorth too, and you can turn " +
-                "Start with Windows off.", WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true),
+        stack.Add(Ui.Section("Автозапуск", null,
+            SwitchRow(startup, "Запускать вместе с Windows", "При входе в Windows приложение запускается в трее. При запуске PoE 1 или PoE 2 открывается главное окно."),
+            Ui.Label("Для запуска вместе с игрой откройте в Steam свойства Path of Exile или Path of Exile 2. " +
+                "Вставьте скопированную строку в «Параметры запуска». По кнопке «Играть» откроется и ExileWorth. " +
+                "Запуск с Windows можно отключить.", WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true),
             steamCopy));
 
-        var advancedCopy = new Toggle { Checked = current.AdvancedItemCopy == true, AccessibleName = "Use advanced item copy" };
+        var advancedCopy = new Toggle { Checked = current.AdvancedItemCopy == true, AccessibleName = "Копировать подробное описание" };
         advancedCopy.CheckedChanged += (_, _) => Apply(current with { AdvancedItemCopy = advancedCopy.Checked });
-        stack.Add(Ui.Section("Item copy",
-            "Standard copy uses Ctrl + C. If advanced copy pins the tooltip, change the game’s Pin Popups binding or use standard copy.",
-            SwitchRow(advancedCopy, "Use advanced item copy",
-                "Uses Ctrl + Alt + C for extra modifier details. This may pin the game’s tooltip if Pin Popups uses Alt.")));
+        stack.Add(Ui.Section("Копирование предмета",
+            "Обычное копирование использует Ctrl + C. Если подробное описание закрепляет подсказку, измените клавишу её закрепления в игре или включите обычное копирование.",
+            SwitchRow(advancedCopy, "Копировать подробное описание",
+                "Ctrl + Alt + C копирует расширенные сведения о свойствах. Если Alt закрепляет подсказки в игре, подсказка останется на экране.")));
 
         // Updates.
         var updateText = Ui.Label("", WindowTheme.Sans(9.5f), WindowTheme.Body, wrap: true);
         updateText.Margin = new Padding(0, 0, 0, 8);
-        var updateNow = new FlatButton(ButtonKind.Primary, "Update now") { Visible = false };
-        var checkNow = new FlatButton(ButtonKind.Secondary, "Check now");
-        var releaseNotes = new FlatButton(ButtonKind.Ghost, "Release notes ↗");
-        var autoCheck = new Toggle { Checked = current.ChecksForUpdates, AccessibleName = "Check for updates automatically" };
+        var updateNow = new FlatButton(ButtonKind.Primary, "Обновить") { Visible = false };
+        var checkNow = new FlatButton(ButtonKind.Secondary, "Проверить");
+        var releaseNotes = new FlatButton(ButtonKind.Ghost, "Релизы оригинала ↗");
+        var autoCheck = new Toggle { Checked = current.ChecksForUpdates, AccessibleName = "Автоматически проверять версию оригинала" };
         void ShowUpdates()
         {
             updateText.Text = Updates.Describe();
             var available = Updates.Available;
             updateNow.Visible = available is not null;
-            updateNow.Text = available is null ? "Update now" : $"Update to {available.Version}";
+            updateNow.Text = available is null ? "Обновить" : $"Обновить до {available.Version}";
             updateNow.AccessibleName = updateNow.Text;
             updateNow.Enabled = !Updates.Installing;
             checkNow.Enabled = !Updates.Checking && !Updates.Installing;
@@ -509,34 +509,29 @@ internal sealed class DesktopPages : IDisposable
             ShowUpdates();
         };
         ShowUpdates();
-        stack.Add(Ui.Section("Updates",
-            $"You have ExileWorth {Program.Version}. Updates come from ExileWorth's GitHub releases. ExileWorth checks each download " +
-            "against the checksum GitHub publishes, replaces its own files, and restarts. Your settings stay.",
+        stack.Add(Ui.Section("Обновления",
+            $"Установлена русская сборка ExileWorth {Program.Version}. Проверка показывает версию оригинального проекта на GitHub. " +
+            "Установка английских обновлений из приложения отключена, чтобы сохранить русскую версию.",
             updateText, Ui.Row(updateNow, checkNow, releaseNotes),
-            SwitchRow(autoCheck, "Check for updates automatically",
-                "Asks GitHub for the newest Windows release on startup, when reopened from the tray and every 15 minutes, and tells you when one is ready. No account or personal data is sent.", topMargin: 12)));
+            SwitchRow(autoCheck, "Автоматически проверять версию оригинала",
+                "Приложение запрашивает версию для Windows на GitHub при запуске, при открытии из трея и каждые 15 минут. Данные аккаунта не передаются.", topMargin: 12)));
 
         // Data.
-        var folder = new FlatButton(ButtonKind.Secondary, "Open settings folder");
+        var folder = new FlatButton(ButtonKind.Secondary, "Открыть папку настроек");
         folder.Click += (_, _) =>
         {
             string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vaaluation");
             Directory.CreateDirectory(path);
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         };
-        var usageCount = new Toggle { Checked = current.SharesUsageCount, AccessibleName = "Count me as an ExileWorth user" };
-        usageCount.CheckedChanged += (_, _) => Apply(current with { UsageCount = usageCount.Checked });
-        stack.Add(Ui.Section("Data",
-            "Settings are stored on this PC only. ExileWorth reads the public trade API and your game's chat log; neither is uploaded.",
-            folder,
-            SwitchRow(usageCount, "Count me as an ExileWorth user",
-                "While ExileWorth is open, it sends an anonymous count every ten minutes: a random id, Windows, which game and the app " +
-                "version. Nothing else, no IP address is kept, and it helps show how many people use the app.", topMargin: 12)));
+        stack.Add(Ui.Section("Данные",
+            "Настройки хранятся на компьютере. Цены загружаются через API торговли. Журнал чата обрабатывается локально. Русская сборка не отправляет статистику использования.",
+            folder));
         var github = new FlatButton(ButtonKind.Secondary, "GitHub ↗");
-        var issue = new FlatButton(ButtonKind.Ghost, "Report an issue ↗");
+        var issue = new FlatButton(ButtonKind.Ghost, "Сообщить об ошибке ↗");
         github.Click += (_, _) => Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
         issue.Click += (_, _) => Process.Start(new ProcessStartInfo($"{RepositoryUrl}/issues/new/choose") { UseShellExecute = true });
-        stack.Add(Ui.Section("Help", $"ExileWorth {Program.Version} for Path of Exile on Windows.",
+        stack.Add(Ui.Section("Справка", $"ExileWorth {Program.Version} · русская сборка для Windows. Ссылки ведут на страницу оригинала.",
             Ui.Row(github, issue)));
 
         feedback.Margin = new Padding(2, 4, 0, 0);
@@ -576,11 +571,11 @@ internal sealed class DesktopPages : IDisposable
             save(next);
             bool shortcutChanged = next.Shortcut != current.Shortcut;
             current = next;
-            ShowFeedback(shortcutChanged ? $"Saved. Price check: {next.Shortcut} while Path of Exile is in front." : "Saved.");
+            ShowFeedback(shortcutChanged ? $"Сохранено. Для оценки нажмите {next.Shortcut} в активном окне Path of Exile." : "Сохранено.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            ShowFeedback("Could not save your settings.", error: true);
+            ShowFeedback("Не удалось сохранить настройки.", error: true);
         }
         then?.Invoke();
     }
@@ -605,7 +600,7 @@ internal sealed class DesktopPages : IDisposable
             while (leagueChips.Controls.Count > 0) leagueChips.Controls[0].Dispose();
             foreach (var entry in available)
             {
-                var chip = new FlatButton(ButtonKind.Chip, entry.Text) { Tag = entry, Margin = new Padding(0, 0, 6, 6) };
+                var chip = new FlatButton(ButtonKind.Chip, entry.DisplayName) { Tag = entry, Margin = new Padding(0, 0, 6, 6) };
                 chip.Click += async (_, _) => await selectLeague(entry);
                 leagueChips.Controls.Add(chip);
             }

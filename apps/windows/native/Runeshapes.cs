@@ -48,6 +48,12 @@ internal sealed class RewardPages
 
 internal static class Runeshapes
 {
+    // A copied item goes straight to the parser, including catalogue items
+    // with a class but no rarity. Only fall back to OCR for non-item text.
+    internal static bool NeedsScan(string text) => !Regex.IsMatch(text,
+        @"^[\uFEFF\t\p{Zs}]*(?:Rarity|Item Class|Редкость|Класс предмет(?:а|ов))[\t\p{Zs}]*:",
+        RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     // Match the entire reward. A missing Greater rune must never use the ordinary rune's price.
     private static string Key(string name) =>
         Regex.Replace(name.Trim().Replace('’', '\'').ToLowerInvariant(), @"\s+", " ");
@@ -59,22 +65,22 @@ internal static class Runeshapes
         var unknown = new List<string>();
         foreach (var raw in input.Split([';', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
-            var match = Regex.Match(raw, @"^([1-9][0-9]{0,3}|[Il])\s*[xX×]\s*(.+)$");
+            var match = Regex.Match(raw, @"^([1-9][0-9]{0,3}|[Il])\s*[xXхХ×]\s*(.+)$");
             // OCR may read a standalone 1 as an uppercase I or lowercase L.
             int count = int.TryParse(match.Groups[1].Value, out int value) ? value : 1;
             string name = match.Success ? match.Groups[2].Value : raw;
             var found = rates[Key(name)].ToArray();
             if (found.Length != 1 || !double.IsFinite(found[0].Rate) || found[0].Rate <= 0)
             {
-                unknown.Add($"{raw}   ·   No exact exchange price");
+                unknown.Add($"{raw}   ·   Нет точного курса");
                 continue;
             }
             var item = found[0];
             double total = count * item.Rate;
-            offers.Add((total, scan ? $"{count}× {item.Name}   ·   {total:G4} ex total" : $"{count}× {item.Name}   ·   {item.Rate:G4} ex each   ·   {total:G4} ex total"));
+            offers.Add((total, scan ? $"{count}× {item.Name}   ·   {total:G4} ex всего" : $"{count}× {item.Name}   ·   {item.Rate:G4} ex за шт.   ·   {total:G4} ex всего"));
         }
         if (scan && unknown.Count > 0)
-            unknown = ["Some rows could not be confirmed. Check Currency → Runeshapes."];
+            unknown = ["Часть строк не распознана. Проверьте раздел «Валюта»."];
         return string.Join(Environment.NewLine + Environment.NewLine,
             offers.OrderByDescending(x => x.Total).Select(x => x.Label).Concat(unknown));
     }
@@ -234,61 +240,61 @@ internal static class Runeshapes
             if (Gem(row))
             {
                 string name = row.Replace("Support: ", "").Replace("Skill (any): ", "").Replace("Skill Level ", "L");
-                if (row.StartsWith("Skill (any)")) name += " (any level)";
+                if (row.StartsWith("Skill (any)")) name += " (любой уровень)";
                 if (!quotes.TryGetValue(row, out var quote))
                 {
-                    pending.Add($"{name}  ·  {(finished ? "Unavailable" : "Checking…")}");
+                    pending.Add($"{name}  ·  {(finished ? "Нет данных" : "Проверка…")}");
                     continue;
                 }
                 if (quote?.Asks.FirstOrDefault() is not Ask first)
                 {
-                    pending.Add($"{name}  ·  {(quote == null ? "Unavailable" : "No asks")}");
+                    pending.Add($"{name}  ·  {(quote == null ? "Нет данных" : "Нет цен")}");
                     continue;
                 }
                 double total = Convert(first);
-                if (total > 0) values.Add((total, $"{name}  ·  {total:G4} ex ask", quote.Url));
-                else pending.Add($"{name}  ·  {first.Amount:G4} {first.Currency} (unranked)");
+                if (total > 0) values.Add((total, $"{name}  ·  {total:G4} ex по объявлению", quote.Url));
+                else pending.Add($"{name}  ·  {first.Amount:G4} {first.Currency} (вне сравнения)");
                 continue;
             }
             if (row.StartsWith("?x "))
             {
                 double unit = Rate(row[3..]);
-                if (unit > 0) pending.Add($"{rates[Key(row[3..])].FirstOrDefault().Name ?? row[3..]}  ·  {unit:G4} ex each (check quantity)");
+                if (unit > 0) pending.Add($"{rates[Key(row[3..])].FirstOrDefault().Name ?? row[3..]}  ·  {unit:G4} ex за шт. (сверьте количество)");
                 else unread = true;
                 continue;
             }
             var match = Regex.Match(row, @"^([1-9]\d{0,3})x (.+)$");
-            if (!match.Success) { if (row == "Verisium Pile") pending.Add("Verisium Pile  ·  Unpriced"); continue; }
+            if (!match.Success) { if (row == "Verisium Pile") pending.Add("Verisium Pile  ·  нет цены"); continue; }
             var item = match.Groups[2].Value;
             var count = int.Parse(match.Groups[1].Value);
             var amount = Rate(item) * count;
-            var check = resolved[row].Inferred ? " (verify)" : "";
-            if (amount > 0) values.Add((amount, $"{count}× {rates[Key(item)].FirstOrDefault().Name ?? item}  ·  {amount:G4} ex total{check}", null));
+            var check = resolved[row].Inferred ? " (проверьте)" : "";
+            if (amount > 0) values.Add((amount, $"{count}× {rates[Key(item)].FirstOrDefault().Name ?? item}  ·  {amount:G4} ex всего{check}", null));
             else unread = true;
         }
         foreach (var name in partials)
-            if (Rate(name) > 0) pending.Add($"Possible {rates[name].First().Name} · {Rate(name):G4} ex each (verify)");
+            if (Rate(name) > 0) pending.Add($"Возможно, {rates[name].First().Name} · {Rate(name):G4} ex за шт. (проверьте)");
         if (rates.Count == 0 && rows.Any(r => Regex.IsMatch(r, @"^(?:[0-9]+|\?)x ") && !Key(r).EndsWith(" exalted orb")))
         {
-            pending.Add("Exchange prices unavailable. Retry later.");
-            pending.AddRange(offline.Select(n => $"{n} · unpriced (verify)"));
+            pending.Add("Курсы недоступны. Попробуйте позже.");
+            pending.AddRange(offline.Select(n => $"{n} · нет цены (проверьте)"));
             detected = Math.Max(detected, recognized.Length + offline.Count);
         }
         if (rates.Count > 0 && offline.Contains("Perfect Chaos Orb"))
         {
-            pending.Add("Perfect Chaos Orb · no exchange price");
+            pending.Add("Perfect Chaos Orb · нет курса");
             detected = Math.Max(detected, recognized.Length + offline.Count);
         }
         int unseen = Math.Max(0, detected - recognized.Length - offline.Count);
         if (unseen > 0)
-            pending.Add(rates.Count == 0 ? $"{unseen} more rows unverified" : $"{unseen} unread or unverified · uncover and rescan");
-        if (unread && (detected == 0 || unseen > 0)) pending.Add("Partial scan. Keep rewards visible and scan again.");
+            pending.Add(rates.Count == 0 ? $"Не проверено строк: {unseen}" : $"Не распознано строк: {unseen}. Откройте весь список и повторите.");
+        if (unread && (detected == 0 || unseen > 0)) pending.Add("Неполный скан. Откройте весь список наград и повторите.");
         // Unresolved rows can still be filled by the exchange or a pending gem request.
         // Only completed snapshots can report missing prices or recommend a winner.
         if (!finished)
         {
             var progress = values.OrderByDescending(v => v.Total).Select(v => v.Label);
-            return new(string.Join("\n", progress.Append("Checking reward prices…")), null,
+            return new(string.Join("\n", progress.Append("Проверка цен наград…")), null,
                 values.Count, false, Math.Max(detected, recognized.Length));
         }
         bool partial = pending.Count > 0 || resolved.Values.Any(m => m.Inferred);
@@ -296,7 +302,7 @@ internal static class Runeshapes
         // A unit quote is not a comparable stack total. Never pick a
         // winner or link a trade while an identified count is missing.
         var missingCount = units.Count > 0;
-        var lines = sorted.Select(v => (!missingCount && v.Total == sorted[0].Total ? (partial ? "★ BEST SEEN   " : "★ BEST   ") : "") + v.Label);
+        var lines = sorted.Select(v => (!missingCount && v.Total == sorted[0].Total ? (partial ? "★ ЛУЧШЕЕ ИЗ ВИДИМЫХ   " : "★ ЛУЧШЕЕ   ") : "") + v.Label);
         return new(string.Join("\n", lines.Concat(pending)), missingCount ? null : sorted.FirstOrDefault().Link, sorted.Count, partial, Math.Max(detected, recognized.Length));
     }
 }

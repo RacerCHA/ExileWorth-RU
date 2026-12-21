@@ -3,7 +3,11 @@ using System.Drawing.Drawing2D;
 namespace ExileWorth.Windows;
 
 internal record MarketRowData(string Id, string Name, string Category, string? Icon, double Chaos,
-    double Volume, double?[] Series, double? Change);
+    double Volume, double?[] Series, double? Change, string? DisplayName = null)
+{
+    // Keep the canonical English name for OCR and allow either language in search.
+    public string Label => string.IsNullOrWhiteSpace(DisplayName) ? Name : DisplayName;
+}
 internal record MarketCategory(string Id, string Label);
 /// <summary>
 /// One game's market. Values (<see cref="MarketRowData.Chaos"/>, a historical name) are in the base unit:
@@ -18,7 +22,7 @@ internal record MarketResult(string League, string Period, long LatestHour, int 
     public string BaseLabel => BaseName ?? "Chaos Orb";
     public string BaseSuffix => BaseShort ?? "c";
     public (string Id, string Label)[] CategoryList =>
-        Categories is { Length: > 0 } list ? [("All", "All items"), .. list.Select(entry => (entry.Id, entry.Label))] : MarketPage.Categories;
+        Categories is { Length: > 0 } list ? [("All", "Все предметы"), .. list.Select(entry => (entry.Id, MarketPage.CategoryLabel(entry)))] : MarketPage.Categories;
 }
 internal record ItemPoint(long At, double? Value, double? Volume);
 internal record ItemHistoryResult(ItemPoint[] Points, int FailedHours);
@@ -37,31 +41,55 @@ internal sealed class MarketPage : UserControl
     /// <summary>PoE 1's categories; a market result carries its own game's.</summary>
     public static readonly (string Id, string Label)[] Categories =
     [
-        ("All", "All items"), ("Currency", "Currency"), ("Fragments", "Fragments"), ("Essences", "Essences"),
-        ("Delve", "Fossils & Resonators"), ("Oils", "Oils"), ("Catalysts", "Catalysts"),
-        ("DeliriumOrbs", "Delirium Orbs"), ("Ancestor", "Tattoos & Omens"), ("Runegrafts", "Runegrafts"),
-        ("Keepers", "Foulborn & Wombgifts"), ("Expedition", "Expedition"), ("EnshroudingCrystals", "Crystals"),
-        ("Sanctum", "Sanctum"), ("Heist", "Heist"), ("Beasts", "Beasts"), ("Cards", "Divination Cards"),
-        ("MapKey", "Maps"), ("Other", "Other"),
+        ("All", "Все предметы"), ("Currency", "Валюта"), ("Fragments", "Фрагменты"), ("Essences", "Сущности"),
+        ("Delve", "Ископаемые"), ("Oils", "Масла"), ("Catalysts", "Катализаторы"),
+        ("DeliriumOrbs", "Сферы Делирия"), ("Ancestor", "Тату и знамения"), ("Runegrafts", "Рунические привои"),
+        ("Keepers", "Хранители"), ("Expedition", "Экспедиция"), ("EnshroudingCrystals", "Кристаллы"),
+        ("Sanctum", "Святилище"), ("Heist", "Кража"), ("Beasts", "Звери"), ("Cards", "Гадальные карты"),
+        ("MapKey", "Карты"), ("Other", "Прочее"),
     ];
+
+    internal static string CategoryLabel(MarketCategory entry) => entry.Id switch
+    {
+        "Runes" => "Руны",
+        "Abyss" => "Кости Бездны",
+        "Breach" => "Разлом",
+        "Delirium" => "Делириум",
+        "Ritual" => "Ритуал",
+        "Vaal" => "Ваал",
+        "UncutGems" => "Неогранённые камни",
+        "LineageSupportGems" => "Династические камни поддержки",
+        "Waystones" => "Путевые камни",
+        "Forgemarks" => "Метки",
+        "Verisium" => "Веризий",
+        _ => Categories.FirstOrDefault(category => category.Id == entry.Id).Label ?? entry.Label,
+    };
+
+    internal static string PeriodLabel(string period) => period switch
+    {
+        "24h" => "24 ч",
+        "7d" => "7 дн",
+        "30d" => "30 дн",
+        _ => period,
+    };
 
     private readonly Worker worker = new();
     private readonly Func<string?> preferred;
     private readonly Func<string> game;
-    private readonly Label title = Ui.Label("Currency", WindowTheme.Display(18f), WindowTheme.Foreground);
+    private readonly Label title = Ui.Label("Валюта", WindowTheme.Display(18f), WindowTheme.Foreground);
     private readonly Label note = Ui.Label("", WindowTheme.Sans(8f), WindowTheme.Faint, wrap: true);
-    private readonly Label meta = Ui.Label("Loading completed trades…", WindowTheme.Sans(9f), WindowTheme.Muted);
-    private readonly FlatButton unitButton = new(ButtonKind.Secondary, "Auto  ▾") { AccessibleName = "Show prices in" };
+    private readonly Label meta = Ui.Label("Загрузка завершённых сделок…", WindowTheme.Sans(9f), WindowTheme.Muted);
+    private readonly FlatButton unitButton = new(ButtonKind.Secondary, "Авто  ▾") { AccessibleName = "Валюта цен" };
     private readonly ContextMenuStrip unitMenu = WindowTheme.Menu();
-    private readonly FlatButton refresh = new(ButtonKind.Primary, "Refresh");
+    private readonly FlatButton refresh = new(ButtonKind.Primary, "Обновить");
     private readonly List<(FlatButton Button, string Period)> periodButtons = [];
     private readonly CategoryList categories = new() { Dock = DockStyle.Fill };
-    private readonly TextField search = new("Search items…") { Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 10) };
-    private readonly FlatButton compare = new(ButtonKind.Secondary, "Runeshapes") { Dock = DockStyle.Right };
+    private readonly TextField search = new("Поиск по названию…") { Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 10) };
+    private readonly FlatButton compare = new(ButtonKind.Secondary, "Комбинации рун") { Dock = DockStyle.Right };
     private readonly TextBox offers = new() {
         Multiline = true, Dock = DockStyle.Top, ScrollBars = ScrollBars.Vertical, BorderStyle = BorderStyle.FixedSingle,
         BackColor = WindowTheme.Sunken, ForeColor = WindowTheme.Foreground, Font = WindowTheme.Sans(10f),
-        PlaceholderText = "6x Arcanist’s Etcher\r\n1x Greater Resolve Rune"
+        PlaceholderText = "6х Сфера хаоса\r\n1х Сфера возвышения"
     };
     private readonly TextBox ranking = new() {
         Multiline = true, ReadOnly = true, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
@@ -109,13 +137,13 @@ internal sealed class MarketPage : UserControl
         header.Controls.Add(titles, 0, 0);
         var actions = Ui.Row();
         actions.Anchor = AnchorStyles.Right;
-        actions.Controls.Add(Ui.Label("Price in", WindowTheme.Sans(8.5f), WindowTheme.Dim));
+        actions.Controls.Add(Ui.Label("Цена в", WindowTheme.Sans(8.5f), WindowTheme.Dim));
         actions.Controls[0].Margin = new Padding(0, S(9), S(6), 0);
         actions.Controls.Add(unitButton);
         foreach (string value in new[] { "24h", "7d" })
         {
-            var button = new FlatButton(ButtonKind.Chip, value) { Selected = value == period, Margin = new Padding(0, S(5), S(4), 0) };
-            new ToolTip().SetToolTip(button, value == "24h" ? "Sparklines show each of the last 24 hours" : "Sparklines show each of the last 7 days");
+            var button = new FlatButton(ButtonKind.Chip, MarketPage.PeriodLabel(value)) { Selected = value == period, Margin = new Padding(0, S(5), S(4), 0) };
+            new ToolTip().SetToolTip(button, value == "24h" ? "График по часам за последние сутки" : "График по дням за последнюю неделю");
             button.Click += (_, _) =>
             {
                 if (period == value) return;
@@ -135,7 +163,7 @@ internal sealed class MarketPage : UserControl
 
         // List: categories on the left; search and the table on the right.
         var list = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, Margin = new Padding(0, S(14), 0, 0) };
-        list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(190)));
+        list.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, S(210)));
         list.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         list.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var categoryCard = new Card { Dock = DockStyle.Fill, Padding = new Padding(S(8)), Margin = new Padding(0, 0, S(12), 0) };
@@ -147,7 +175,7 @@ internal sealed class MarketPage : UserControl
         tools.Controls.Add(search);
         tools.Controls.Add(compare);
         offers.Height = S(100);
-        var help = Ui.Label("One reward per line, e.g. 6x Arcanist’s Etcher. Highest estimated total first (24h, ex).",
+        var help = Ui.Label("По одной награде на строку, например 6х Сфера хаоса. Принимаются русские и английские названия. Сверху — самые дорогие стопки по курсу за сутки, в ex.",
             WindowTheme.Sans(9f), WindowTheme.Muted, wrap: true);
         help.Dock = DockStyle.Top;
         help.Padding = new Padding(0, S(6), 0, S(8));
@@ -214,12 +242,12 @@ internal sealed class MarketPage : UserControl
         SetComparing(false);
         search.Input.Text = "";
         ShowList();
-        SetUnit("auto", "Auto");
+        SetUnit("auto", "Авто");
         table.Show([], unit, UnitRates(), UnitIcon, period, Base, game() == "poe2" ? "ex" : "c");
-        categories.SetCounts([("All", "All items", 0)], "All");
+        categories.SetCounts([("All", "Все предметы", 0)], "All");
         BuildUnitMenu();
         ShowGame();
-        meta.Text = "Loading completed trades from GGG…";
+        meta.Text = "Загрузка сделок с биржи GGG…";
         if (Parent is not null) _ = LoadAsync();
     }
 
@@ -227,10 +255,10 @@ internal sealed class MarketPage : UserControl
     {
         compare.Visible = game() == "poe2";
         string name = DesktopPreferences.GameName(game());
-        title.Text = $"Currency · {name}";
-        string unitName = game() == "poe2" ? "Exalted Orbs" : "Chaos Orbs";
-        note.Text = $"Prices are GGG's completed {name} Currency Exchange trades over the last 24 hours, volume-weighted, " +
-            $"in {unitName} unless you choose another unit. Item names: RePoE game data. Thinly traded items move more.";
+        title.Text = $"Валюта · {name}";
+        string unitName = game() == "poe2" ? "сферах возвышения" : "сферах хаоса";
+        note.Text = $"Показаны средневзвешенные цены сделок на бирже {name} за 24 часа по данным GGG. " +
+            $"По умолчанию цены в {unitName}. Названия взяты из данных RePoE. Курсы при малом объёме могут резко меняться.";
     }
 
     private async Task LoadAsync()
@@ -241,9 +269,9 @@ internal sealed class MarketPage : UserControl
         string? requestedLeague = preferred();
         pending = (requestedGame, requestedLeague);
         refresh.Enabled = false;
-        refresh.Text = "Loading…";
-        meta.Text = $"Loading {DesktopPreferences.GameName(requestedGame)} completed trades from GGG…";
-        table.Placeholder = "Loading the last 24 hours of trades…";
+        refresh.Text = "Загрузка…";
+        meta.Text = $"Загрузка сделок {DesktopPreferences.GameName(requestedGame)} с биржи GGG…";
+        table.Placeholder = "Загрузка сделок за последние сутки…";
         try
         {
             var result = await worker.SendAsync<MarketResult>(
@@ -254,8 +282,8 @@ internal sealed class MarketPage : UserControl
             loadedLeague = result.League;
             loadedGame = requestedGame;
             var updated = DateTimeOffset.FromUnixTimeMilliseconds(result.LatestHour + 3_600_000).ToLocalTime();
-            meta.Text = $"{result.League} · {result.Rows.Length:N0} items · completed trades to {updated:t}" +
-                (result.FailedHours > 0 ? $" · {result.FailedHours} hour(s) unavailable" : "");
+            meta.Text = $"{League.LabelFor(result.League)} · позиций {result.Rows.Length:N0} · на {updated:t}" +
+                (result.FailedHours > 0 ? $" · пропущено {result.FailedHours} ч" : "");
             BuildUnitMenu();
             categories.SetCounts(result.CategoryList.Select(entry => (entry.Id, entry.Label,
                 entry.Id == "All" ? result.Rows.Length : result.Rows.Count(row => row.Category == entry.Id)))
@@ -268,7 +296,7 @@ internal sealed class MarketPage : UserControl
             if (!IsDisposed && requested == revision)
             {
                 meta.Text = error.Message;
-                table.Placeholder = "Prices could not be loaded. Check your connection and refresh.";
+                table.Placeholder = "Не удалось загрузить цены. Проверьте соединение и обновите список.";
             }
         }
         finally
@@ -277,7 +305,7 @@ internal sealed class MarketPage : UserControl
             if (!IsDisposed && requested == revision)
             {
                 refresh.Enabled = true;
-                refresh.Text = "Refresh";
+                refresh.Text = "Обновить";
             }
         }
     }
@@ -292,7 +320,7 @@ internal sealed class MarketPage : UserControl
     private void SetComparing(bool active)
     {
         comparing = active;
-        compare.Text = active ? "Back to prices" : "Runeshapes";
+        compare.Text = active ? "К ценам" : "Комбинации рун";
         search.Visible = table.Visible = !active;
         rewards.Visible = active;
         if (active) { RankOffers(); offers.Focus(); }
@@ -302,9 +330,23 @@ internal sealed class MarketPage : UserControl
     {
         if (!comparing) return;
         ranking.Text = data is { GameId: "poe2" } snapshot
-            ? Runeshapes.Compare(offers.Text, snapshot.Rows.Select(r => (r.Name, r.Chaos))
-                .Append((snapshot.BaseLabel, 1d)))
-            : "Waiting for exchange data…";
+            ? Runeshapes.Compare(offers.Text, RewardNames(snapshot))
+            : "Ожидание данных биржи…";
+    }
+
+    private static IEnumerable<(string Name, double Rate)> RewardNames(MarketResult data)
+    {
+        // Do not collapse distinct items that translate to the same name.
+        // Compare deliberately rejects such ambiguous matches.
+        foreach (var row in data.Rows)
+        {
+            yield return (row.Name, row.Chaos);
+            if (!string.Equals(row.Name, row.Label, StringComparison.OrdinalIgnoreCase))
+                yield return (row.Label, row.Chaos);
+        }
+        yield return (data.BaseLabel, 1d);
+        if (data.Base == ExaltedId && data.BaseLabel != "Сфера возвышения")
+            yield return ("Сфера возвышения", 1d);
     }
 
     private void ApplyFilter()
@@ -314,9 +356,10 @@ internal sealed class MarketPage : UserControl
         string query = search.Input.Text.Trim();
         var rows = data.Rows.Where(row =>
             (category == "All" || row.Category == category) &&
-            (query.Length == 0 || row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)));
+            (query.Length == 0 || row.Label.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+             row.Name.Contains(query, StringComparison.OrdinalIgnoreCase)));
         table.Show(rows.ToArray(), unit, UnitRates(), UnitIcon, period, data.Base, data.BaseSuffix);
-        table.Placeholder = query.Length > 0 ? $"Nothing traded matches “{query}”." : "Nothing traded in this category in the last 24 hours.";
+        table.Placeholder = query.Length > 0 ? $"Сделок по запросу «{query}» не найдено." : "В этой категории не было сделок за последние сутки.";
     }
 
     /// <summary>The icon of a unit, so prices read "214 [divine icon]".</summary>
@@ -335,25 +378,25 @@ internal sealed class MarketPage : UserControl
         }
         // Each game's everyday unit first: Chaos in PoE 1, Exalted in PoE 2.
         bool poe2 = (data?.GameId ?? game()) == "poe2";
-        Add(unitMenu.Items, "auto", poe2 ? "Auto (Exalted or Divine)" : "Auto (Chaos or Divine)");
+        Add(unitMenu.Items, "auto", poe2 ? "Авто (ex или div)" : "Авто (chaos или div)");
         unitMenu.Items.Add(new ToolStripSeparator());
-        Add(unitMenu.Items, Base, poe2 ? "Exalted Orb" : "Chaos Orb");
+        Add(unitMenu.Items, Base, poe2 ? "Сфера возвышения" : "Сфера хаоса");
         var favourites = poe2
-            ? new[] { (DivineId, "Divine Orb"), (ChaosId, "Chaos Orb"), (MirrorId, "Mirror of Kalandra") }
-            : new[] { (DivineId, "Divine Orb"), (ExaltedId, "Exalted Orb"), (MirrorId, "Mirror of Kalandra") };
+            ? new[] { (DivineId, "Божественная сфера"), (ChaosId, "Сфера хаоса"), (MirrorId, "Зеркало Каландры") }
+            : new[] { (DivineId, "Божественная сфера"), (ExaltedId, "Сфера возвышения"), (MirrorId, "Зеркало Каландры") };
         foreach (var (id, label) in favourites)
             if (data is null || data.Rows.Any(row => row.Id == id)) Add(unitMenu.Items, id, label);
         // Any other traded currency can be the unit as well.
         var others = data?.Rows.Where(row => row.Category == "Currency" &&
-            row.Id is not DivineId and not ExaltedId and not ChaosId and not MirrorId).OrderBy(row => row.Name).ToArray() ?? [];
+            row.Id is not DivineId and not ExaltedId and not ChaosId and not MirrorId).OrderBy(row => row.Label).ToArray() ?? [];
         if (others.Length > 0)
         {
             unitMenu.Items.Add(new ToolStripSeparator());
-            var more = new ToolStripMenuItem("Other currency");
+            var more = new ToolStripMenuItem("Другая валюта");
             more.DropDown = WindowTheme.Menu();
             ((ContextMenuStrip)more.DropDown).ShowImageMargin = false;
             more.DropDown.MaximumSize = new Size(0, this.Px(460));
-            foreach (var row in others) Add(more.DropDownItems, row.Id, row.Name);
+            foreach (var row in others) Add(more.DropDownItems, row.Id, row.Label);
             unitMenu.Items.Add(more);
         }
     }
@@ -361,7 +404,7 @@ internal sealed class MarketPage : UserControl
     private void SetUnit(string id, string label)
     {
         unit = id;
-        unitButton.Text = $"{(id == "auto" ? "Auto" : label)}  ▾";
+        unitButton.Text = $"{(id == "auto" ? "Авто" : label)}  ▾";
         void Check(ToolStripItemCollection items)
         {
             foreach (var item in items.OfType<ToolStripMenuItem>())
@@ -437,7 +480,7 @@ internal sealed class CategoryList : ScrollList
 
     public CategoryList()
     {
-        AccessibleName = "Item categories";
+        AccessibleName = "Категории предметов";
         AccessibleRole = AccessibleRole.List;
         RowClicked += (index, _) =>
         {
@@ -457,7 +500,7 @@ internal sealed class CategoryList : ScrollList
     }
 
     protected override int Count => entries.Length;
-    protected override int RowHeight => this.Px(34);
+    protected override int RowHeight => this.Px(38);
     protected override bool IsClickable(int index, Point local) => true;
 
     protected override void DrawRow(Graphics g, int index, Rectangle bounds, bool hovered)
@@ -471,9 +514,11 @@ internal sealed class CategoryList : ScrollList
         WindowTheme.Text(g, count.ToString("N0"), WindowTheme.Mono(7.5f), text,
             active ? WindowTheme.AccentSoftText : WindowTheme.Faint, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         int countWidth = TextRenderer.MeasureText(count.ToString("N0"), WindowTheme.Mono(7.5f)).Width;
-        WindowTheme.Text(g, label, active ? WindowTheme.Sans(9.5f, FontStyle.Bold) : WindowTheme.Sans(9.5f),
+        TextRenderer.DrawText(g, label, active ? WindowTheme.Sans(9f, FontStyle.Bold) : WindowTheme.Sans(9f),
             Rectangle.FromLTRB(text.Left, text.Top, text.Right - countWidth - this.Px(6), text.Bottom),
-            active ? WindowTheme.AccentSoftText : hovered ? WindowTheme.Body : WindowTheme.Secondary);
+            active ? WindowTheme.AccentSoftText : hovered ? WindowTheme.Body : WindowTheme.Secondary,
+            TextFormatFlags.NoPadding | TextFormatFlags.WordBreak | TextFormatFlags.VerticalCenter |
+            TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 }
 
@@ -494,7 +539,7 @@ internal sealed class MarketTable : ScrollList
 
     public MarketTable()
     {
-        AccessibleName = "Currency market";
+        AccessibleName = "Валютная биржа";
         AccessibleRole = AccessibleRole.Table;
         RowClicked += (index, _) => Opened?.Invoke(shown[index]);
     }
@@ -522,7 +567,7 @@ internal sealed class MarketTable : ScrollList
         {
             Sort.Volume => rows.OrderBy(row => row.Volume),
             Sort.Change => rows.OrderBy(row => row.Change ?? double.MinValue),
-            Sort.Name => rows.OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase),
+            Sort.Name => rows.OrderBy(row => row.Label, StringComparer.OrdinalIgnoreCase),
             _ => rows.OrderBy(row => row.Chaos),
         };
         shown = (descending ? ordered.Reverse() : ordered).ToArray();
@@ -568,11 +613,11 @@ internal sealed class MarketTable : ScrollList
             string arrow = key == sort ? (descending ? " ▼" : " ▲") : "";
             WindowTheme.Text(g, label + arrow, font, box, key == sort ? WindowTheme.Body : WindowTheme.Faint, align | TextFormatFlags.VerticalCenter);
         }
-        Head("ITEM", name, Sort.Name, TextFormatFlags.Left);
-        Head("PRICE", price, Sort.Price, TextFormatFlags.Right);
-        if (!volume.IsEmpty) Head("TRADED 24H", volume, Sort.Volume, TextFormatFlags.Right);
-        if (!spark.IsEmpty) Head(period == "7d" ? "7 DAYS" : "24 HOURS", spark, null, TextFormatFlags.HorizontalCenter);
-        Head("CHANGE", change, Sort.Change, TextFormatFlags.Right);
+        Head("ПРЕДМЕТ", name, Sort.Name, TextFormatFlags.Left);
+        Head("ЦЕНА", price, Sort.Price, TextFormatFlags.Right);
+        if (!volume.IsEmpty) Head("ОБЪЁМ 24Ч", volume, Sort.Volume, TextFormatFlags.Right);
+        if (!spark.IsEmpty) Head(period == "7d" ? "7 ДНЕЙ" : "24 ЧАСА", spark, null, TextFormatFlags.HorizontalCenter);
+        Head("ИЗМ.", change, Sort.Change, TextFormatFlags.Right);
         using var line = new Pen(WindowTheme.Hairline);
         g.DrawLine(line, 0, bounds.Bottom - 1, Width - this.Px(8), bounds.Bottom - 1);
     }
@@ -613,9 +658,9 @@ internal sealed class MarketTable : ScrollList
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(image, Rectangle.Inflate(tile, -this.Px(2), -this.Px(2)));
         }
-        else WindowTheme.Text(g, row.Name[..Math.Min(2, row.Name.Length)].ToUpperInvariant(), WindowTheme.Mono(9f),
+        else WindowTheme.Text(g, row.Label[..Math.Min(2, row.Label.Length)].ToUpperInvariant(), WindowTheme.Mono(9f),
             tile, WindowTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        WindowTheme.Text(g, row.Name, WindowTheme.Sans(10f, FontStyle.Bold), name, WindowTheme.Foreground);
+        WindowTheme.Text(g, row.Label, WindowTheme.Sans(10f, FontStyle.Bold), name, WindowTheme.Foreground);
 
         // Price: amount followed by the unit's own icon (or its name when no icon).
         if (MarketPage.InUnit(row.Chaos, unit, rates, baseId) is var (amount, unitId))
@@ -688,7 +733,7 @@ internal static class Sparkline
 internal sealed class MarketDetail : UserControl
 {
     private readonly Worker worker;
-    private readonly FlatButton back = new(ButtonKind.Ghost, "←  All items");
+    private readonly FlatButton back = new(ButtonKind.Ghost, "←  Все предметы");
     private readonly ItemHeader header = new() { Dock = DockStyle.Fill };
     private readonly Label stats = Ui.Label("", WindowTheme.Sans(9f), WindowTheme.Secondary);
     private readonly Label status = Ui.Label("", WindowTheme.Sans(8f), WindowTheme.Faint);
@@ -727,7 +772,7 @@ internal sealed class MarketDetail : UserControl
         chips.Margin = new Padding(0, 0, 0, S(8));
         foreach (string value in new[] { "24h", "7d", "30d" })
         {
-            var button = new FlatButton(ButtonKind.Chip, value) { Selected = value == period };
+            var button = new FlatButton(ButtonKind.Chip, MarketPage.PeriodLabel(value)) { Selected = value == period };
             button.Click += (_, _) =>
             {
                 period = value;
@@ -792,15 +837,21 @@ internal sealed class MarketDetail : UserControl
         string chart = ChartUnit();
         header.Show(row, MarketPage.InUnit(row.Chaos, chart, rates, Base), UnitName(chart));
         string divine = rates.TryGetValue(MarketPage.DivineId, out double div) && div > 0
-            ? $" · {MarketPage.Amount(row.Chaos / div)} Divine" : "";
-        string change = row.Change is { } pct ? $"{(pct >= 0 ? "+" : "")}{pct:0.#}% over the table period" : "change unavailable";
-        string baseWord = (data?.BaseLabel ?? "Chaos Orb").Replace(" Orb", "");
-        stats.Text = $"{MarketPage.Amount(row.Chaos)} {baseWord}{divine} · {row.Volume:N0} traded in 24h · {change}";
+            ? $" · {MarketPage.Amount(row.Chaos / div)} div" : "";
+        string change = row.Change is { } pct ? $"{(pct >= 0 ? "+" : "")}{pct:0.#}% за период" : "динамика неизвестна";
+        string baseWord = data?.BaseSuffix ?? "c";
+        stats.Text = $"{MarketPage.Amount(row.Chaos)} {baseWord}{divine} · объём за сутки {row.Volume:N0} · {change}";
         plot.Unit = UnitName(chart);
     }
 
     private string UnitName(string id) =>
-        id == Base ? data?.BaseLabel ?? "Chaos Orb" : data?.Rows.FirstOrDefault(entry => entry.Id == id)?.Name ?? data?.BaseLabel ?? "Chaos Orb";
+        id switch
+        {
+            MarketPage.ChaosId => "Сфера хаоса",
+            MarketPage.DivineId => "Божественная сфера",
+            MarketPage.ExaltedId => "Сфера возвышения",
+            _ => data?.Rows.FirstOrDefault(entry => entry.Id == id)?.Label ?? data?.BaseLabel ?? "Сфера хаоса",
+        };
 
     private async Task LoadAsync()
     {
@@ -808,12 +859,12 @@ internal sealed class MarketDetail : UserControl
         int requested = ++revision;
         string chart = ChartUnit();
         plot.Points = [];
-        plot.Placeholder = "Loading history…";
+        plot.Placeholder = "Загрузка истории…";
         status.Text = period switch
         {
-            "24h" => "Each point is one hour of GGG completed trades.",
-            "7d" => "Each point combines four sampled hours of one day.",
-            _ => "Each point is one sampled hour per day; quiet days stay gaps.",
+            "24h" => "Каждая точка показывает сделки за один час по данным GGG.",
+            "7d" => "Каждая точка объединяет данные за четыре выбранных часа одного дня.",
+            _ => "Каждая точка показывает один час за день. Пропуски означают отсутствие сделок.",
         };
         try
         {
@@ -823,8 +874,8 @@ internal sealed class MarketDetail : UserControl
                 TimeSpan.FromMinutes(3));
             if (IsDisposed || requested != revision) return;
             plot.Points = result.Points.Select(point => new HistoryPoint(point.At, point.Value, point.Volume, null)).ToArray();
-            plot.Placeholder = "No trades in this period.";
-            if (result.FailedHours > 0) status.Text += $" {result.FailedHours} hour(s) could not be loaded.";
+            plot.Placeholder = "За этот период сделок не было.";
+            if (result.FailedHours > 0) status.Text += $" Нет данных за {result.FailedHours} ч.";
         }
         catch (Exception error)
         {
@@ -856,7 +907,7 @@ internal sealed class ItemHeader : Control
         row = value;
         price = inUnit;
         unitName = name;
-        AccessibleName = $"{value.Name}, {(inUnit is { } p ? MarketPage.Amount(p.Amount) + " " + name : "no price")}";
+        AccessibleName = $"{value.Label}, {(inUnit is { } p ? MarketPage.Amount(p.Amount) + " " + name : "нет цены")}";
         Invalidate();
     }
 
@@ -873,7 +924,7 @@ internal sealed class ItemHeader : Control
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(image, Rectangle.Inflate(tile, -this.Px(6), -this.Px(6)));
         }
-        else WindowTheme.Text(g, row.Name[..Math.Min(2, row.Name.Length)].ToUpperInvariant(), WindowTheme.Mono(12f),
+        else WindowTheme.Text(g, row.Label[..Math.Min(2, row.Label.Length)].ToUpperInvariant(), WindowTheme.Mono(12f),
             tile, WindowTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
         string category = Categories.FirstOrDefault(entry => entry.Id == row.Category).Label ?? row.Category;
         int priceWidth = 0;
@@ -889,14 +940,14 @@ internal sealed class ItemHeader : Control
             TextRenderer.DrawText(g, text, big, new Point(x, top), Color.White, TextFormatFlags.NoPadding);
             if (unitImage is not null)
                 g.DrawImage(unitImage, new Rectangle(Width - unitSize, top + (size.Height - unitSize) / 2, unitSize, unitSize));
-            string caption = $"in {unitName}";
+            string caption = unitName;
             var small = WindowTheme.Sans(8.5f);
             Size captionSize = TextRenderer.MeasureText(caption, small);
             TextRenderer.DrawText(g, caption, small, new Point(Width - captionSize.Width, top + size.Height + this.Px(2)), WindowTheme.Dim);
-            priceWidth = size.Width + unitSize + this.Px(24);
+            priceWidth = Math.Max(size.Width + unitSize, captionSize.Width) + this.Px(24);
         }
         var text2 = Rectangle.FromLTRB(tile.Right + this.Px(16), 0, Width - priceWidth, Height);
-        WindowTheme.Text(g, row.Name, WindowTheme.Display(17f), new Rectangle(text2.Left, text2.Top + this.Px(10), text2.Width, this.Px(34)),
+        WindowTheme.Text(g, row.Label, WindowTheme.Display(17f), new Rectangle(text2.Left, text2.Top + this.Px(10), text2.Width, this.Px(34)),
             WindowTheme.Foreground, TextFormatFlags.Top);
         WindowTheme.Text(g, category.ToUpperInvariant(), WindowTheme.Mono(7.5f),
             new Rectangle(text2.Left, text2.Top + this.Px(44), text2.Width, this.Px(18)), WindowTheme.AccentText, TextFormatFlags.Top);

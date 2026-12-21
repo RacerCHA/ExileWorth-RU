@@ -1,3 +1,4 @@
+import { russianTradeMessage } from '@vaaluation/trade-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Game, League } from '@vaaluation/shared-types';
 import { getTradeClient } from '../services/trade';
@@ -41,7 +42,11 @@ export function useLeagues(game: Game): LeaguesState {
       })
       .catch((cause: unknown) => {
         if (request !== latest.current) return;
-        setError(cause instanceof Error ? cause.message : 'Could not load leagues.');
+        setError(
+          cause instanceof Error
+            ? russianTradeMessage(cause.message)
+            : 'Не удалось загрузить список лиг.',
+        );
         setLoading(false);
       });
   }, [game]);

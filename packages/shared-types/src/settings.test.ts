@@ -60,8 +60,9 @@ describe('DEFAULT_SETTINGS', () => {
 });
 
 describe('game setting', () => {
-  it('defaults to Path of Exile 1 with no league for either game', () => {
-    expect(DEFAULT_SETTINGS.game).toBe('poe1');
+  it('starts a fresh profile in Path of Exile 2 with no league for either game', () => {
+    expect(DEFAULT_SETTINGS.game).toBe('poe2');
+    expect(DEFAULT_SETTINGS.leagueId).toBeNull();
     expect(DEFAULT_SETTINGS.poe2LeagueId).toBeNull();
   });
 

@@ -24,11 +24,11 @@ enum ChatSender {
     var message: String {
       switch self {
       case .permissionDenied:
-        return "Accessibility permission is required to send chat commands."
+        return "Для отправки команд в чат разрешите универсальный доступ."
       case .gameNotRunning:
-        return "Path of Exile is not running."
+        return "Path of Exile не запущена."
       case .emptyCommand:
-        return "The command was empty."
+        return "Пустая команда."
       }
     }
   }

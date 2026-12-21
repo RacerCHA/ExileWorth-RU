@@ -30,11 +30,11 @@ final class HotkeyCenter {
     var message: String {
       switch self {
       case .noModifier:
-        return "Shortcuts must include at least one modifier key (⌃⌥⇧⌘)."
+        return "Добавьте хотя бы одну клавишу ⌃, ⌥, ⇧ или ⌘."
       case .alreadyRegisteredElsewhere(let status):
-        return "This shortcut is already taken by another app or the system (OSStatus \(status))."
+        return "Сочетание занято системой или другим приложением (OSStatus \(status))."
       case .conflictWithOwnHotkey(let action):
-        return "This shortcut is already used by \"\(action)\"."
+        return "Сочетание уже назначено действию «\(action)»."
       }
     }
   }

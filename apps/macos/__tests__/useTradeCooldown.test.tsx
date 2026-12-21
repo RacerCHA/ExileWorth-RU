@@ -31,7 +31,7 @@ describe('trade cooldown countdown', () => {
     expect(current.seconds).toBe(1);
     act(() => jest.advanceTimersByTime(1000));
     expect(current.seconds).toBe(0);
-    expect(current.message).toContain('Cooldown finished');
+    expect(current.message).toContain('Пауза завершена');
   });
 
   it('does not restart the wait when given only the remaining delay', () => {
@@ -55,7 +55,7 @@ describe('trade cooldown countdown', () => {
     jest.setSystemTime(Date.now() + 3_600_000);
     act(() => jest.advanceTimersByTime(1000));
     expect(current.seconds).toBe(0);
-    expect(current.message).toContain('Cooldown finished');
+    expect(current.message).toContain('Пауза завершена');
   });
 
   it('shows a cached quote with age and runs the latest check only once', () => {
@@ -70,9 +70,9 @@ describe('trade cooldown countdown', () => {
       current.start(error, old);
       current.start(error, latest);
     });
-    expect(current.message).toContain('145 divine · 42s ago');
+    expect(current.message).toContain('145 divine · 42 с назад');
     act(() => jest.advanceTimersByTime(2000));
-    expect(current.message).toContain('Refreshing in 1s');
+    expect(current.message).toContain('Повтор через 1 с');
     expect(latest).not.toHaveBeenCalled();
     act(() => jest.advanceTimersByTime(6000));
     expect(latest).toHaveBeenCalledTimes(1);

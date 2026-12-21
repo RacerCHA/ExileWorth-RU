@@ -29,12 +29,20 @@ globalThis.fetch = async (url, options) => {
     item:{icon:'/gen/image/'+id+'.png'}
   }))});
   if (url.endsWith('/data/items') && poe2)
-    return json({ result: [{ label: 'Traps', entries: [{ type: 'Urn Trap' }] }] });
+    return json({ result: [
+      { label: 'Traps', entries: [{ type: 'Urn Trap' }] },
+      { label: 'Accessories', entries: [{ type: 'Sapphire Ring' }] },
+    ] });
   if (url.endsWith('/data/stats') && poe2)
-    return json({ result: [{ label: 'Explicit', entries: [] }] });
+    return json({ result: [{ label: 'Explicit', entries: [
+      { id: 'explicit.stat_3299347043', text: '# to maximum Life', type: 'explicit' },
+    ] }] });
   if (url.endsWith('/data/leagues'))
     return json({ result: [{ id: poe2 ? 'Conquerors of Wraeclast' : 'Covens', realm: poe2 ? 'poe2' : 'pc', text: poe2 ? 'Conquerors of Wraeclast' : 'Covens' }] });
-  if (url.endsWith('/data/static')) return json({ result: [{ id: 'Currency', entries: [{id:'divine',text:'Divine Orb',image:poe2?'/gen/image/poe2.png':'/gen/image/poe1.png'}] }] });
+  if (url.endsWith('/data/static')) return json({ result: [{ id: 'Currency', entries: [
+    {id:'divine',text:'Divine Orb',image:poe2?'/gen/image/poe2.png':'/gen/image/poe1.png'},
+    {id:'exalted',text:'Exalted Orb'},
+  ] }] });
   if (url.includes('base_items'))
     return json({ '${DIVINE}': { name: 'Divine Orb' }, '${CHAOS}': { name: 'Chaos Orb' }, '${EXALTED}': { name: 'Exalted Orb' } });
   const hour = Number(url.split('/').at(-1));
@@ -93,6 +101,78 @@ async function ask(
 }
 
 describe('Windows worker keeps each game apart', () => {
+  it('shows Russian rolls and sends the same PoE 2 filters as the English copy', async () => {
+    const check = (text: string) =>
+      ask({ action: 'check', game: 'poe2', preferred: 'Conquerors of Wraeclast', text });
+    const russian = await check(
+      [
+        'Класс предмета: Кольца',
+        'Редкость: Редкий',
+        'Кольцо вихря',
+        'Кольцо с сапфиром',
+        '--------',
+        'Уровень предмета: 79',
+        '--------',
+        '+70 к максимуму здоровья',
+      ].join('\r\n'),
+    );
+    const english = await check(
+      [
+        'Item Class: Rings',
+        'Rarity: Rare',
+        'Vortex Loop',
+        'Sapphire Ring',
+        '--------',
+        'Item Level: 79',
+        '--------',
+        '+70 to maximum Life',
+      ].join('\r\n'),
+    );
+    const query = (response: unknown) =>
+      (response as { watch: { query: unknown } }).watch.query;
+    expect(query(russian.result)).toEqual(query(english.result));
+    expect(russian.result).toMatchObject({
+      itemName: 'Кольцо вихря',
+      filters: expect.arrayContaining([
+        expect.objectContaining({
+          label: '+70 к максимуму здоровья',
+          enabled: true,
+          min: 70,
+        }),
+      ]),
+      watch: {
+        name: 'Кольцо вихря',
+        query: {
+          query: {
+            filters: {
+              type_filters: { filters: { category: { option: 'accessory.ring' } } },
+            },
+            stats: [
+              { filters: [{ id: 'explicit.stat_3299347043', value: { min: 70 } }] },
+            ],
+          },
+        },
+      },
+    });
+  });
+
+  it('uses the exchange ID for a Russian stack and keeps its original name', async () => {
+    const { result } = await ask({
+      action: 'check',
+      game: 'poe2',
+      preferred: 'Conquerors of Wraeclast',
+      text: 'Класс предмета: Валюта\r\nРедкость: Валюта\r\nСфера возвышения\r\n--------\r\nРазмер стопки: 8/20',
+    });
+    expect(result).toMatchObject({
+      itemName: 'Сфера возвышения',
+      exchange: {
+        item: { id: 'exalted', name: 'Exalted Orb' },
+        stackChaos: 8,
+        quantity: 8,
+      },
+    });
+  });
+
   it('prices Runeshapes without calling trade endpoints during a trade cooldown', async () => {
     const { result, urls } = await ask({
       action: 'rewardMarket',
@@ -236,7 +316,7 @@ describe('Windows worker keeps each game apart', () => {
         (await ask({ ...request, watch: { ...watch, targetCurrency: 'divine' } })).result,
       ).toMatchObject({ hit: false });
       await expect(ask({ ...request, preferred: 'Standard' })).rejects.toThrow(
-        'selected game',
+        'Скопируйте полную ссылку на поиск для выбранной игры и лиги.',
       );
     },
   );
@@ -250,6 +330,22 @@ describe('Windows worker keeps each game apart', () => {
     expect(result).toEqual([
       expect.objectContaining({ character: 'Seller', direction: 'outgoing' }),
     ]);
+  });
+
+  it('matches a Russian trade whisper to the canonical league only', async () => {
+    const lines = [
+      '2026/12/21 12:34:56 123456 cffb0716 [INFO Client 1234] @От кого Искра: Здравствуйте, хочу купить у вас Кольцо за 1,5 divine в лиге Завоеватели Рэкласта (секция "Продажа"; позиция: 10 столбец, 3 ряд).',
+    ];
+    const request = { action: 'trades', game: 'poe2', lines };
+    const { result } = await ask({ ...request, preferred: 'Conquerors of Wraeclast' });
+    expect(result).toEqual([
+      expect.objectContaining({
+        character: 'Искра',
+        direction: 'incoming',
+        invite: '/invite Искра',
+      }),
+    ]);
+    expect((await ask({ ...request, preferred: 'Standard' })).result).toEqual([]);
   });
 
   it('filters the selected league before limiting trade whispers', async () => {
@@ -287,6 +383,7 @@ describe('Windows worker keeps each game apart', () => {
     expect(market.rows).toEqual([
       expect.objectContaining({
         id: DIVINE,
+        displayName: 'Божественная сфера',
         chaos: 300,
         icon: 'https://web.poecdn.com/gen/image/poe2.png',
       }),
@@ -340,6 +437,6 @@ describe('Runeshape tooltip prices', () => {
     'Skill Level 21: Grim Pillars',
     'Support: Grim Pillars',
   ])('rejects %s', async (text) => {
-    await expect(ask({ ...base, text })).rejects.toThrow('Unconfirmed Runeshape gem');
+    await expect(ask({ ...base, text })).rejects.toThrow('Не удалось определить камень');
   });
 });

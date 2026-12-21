@@ -97,6 +97,28 @@ struct HomeActivityReplay {
       let events = HomeActivity.recentCharacters(Data(log.utf8), skipFirst: false)
       precondition(events.count == 1 && events[0]["level"] as? Int == 43)
     }
+    let prefix = "2026/12/13 22:03:53 123 abc [INFO Client 456] "
+    let levelUp = "Искра (Маг крови) достигает 12 уровня."
+    let valid = prefix + ": " + levelUp
+    let invalid = [
+      "@От кого Игрок: " + levelUp,
+      "#Игрок: " + levelUp,
+      ": Игрок: " + levelUp,
+      ": Искра (Маг крови) достигает 0 уровня.",
+      ": Искра (Маг крови) достигает 101 уровня.",
+      ": Искра (Маг крови) достигает 13",
+      ": Искра (Маг крови) is now level 13 уровня.",
+      ": Искра (Маг крови) достигает 13 уровня. Сообщение",
+    ].map { prefix + $0 }
+    for line in invalid { precondition(HomeActivity.characterEvent(line) == nil) }
+    let lines = [prefix + ": Искра (Ведьма) достигает 11 уровня", valid] + invalid
+    let russian = HomeActivity.recentCharacters(
+      Data(lines.joined(separator: "\r\n").utf8), skipFirst: false)
+    precondition(russian.count == 1 && russian[0]["level"] as? Int == 12)
+    precondition(russian[0]["name"] as? String == "Искра" && russian[0]["role"] as? String == "Маг крови")
+    tracker.receive(lines, game: "poe2")
+    precondition(defaults.dictionary(forKey: "home.levelUp.poe2")?["level"] as? Int == 12)
+    precondition(defaults.dictionary(forKey: "home.levelUp.poe1") == nil)
     print(
       "PASS: both games, repeat visits, menus, hideouts, background, relaunch, midnight and character lookup"
     )

@@ -51,7 +51,7 @@ it('offers restart without resetting permission and clears help on a grant', asy
   expect(resetAccessibility).not.toHaveBeenCalled();
   act(() => mockChange({ accessibility: 'granted', inputMonitoring: 'notRequired' }));
   expect(tree.root.findAllByProps({ testID: 'accessibility-restart' })).toHaveLength(0);
-  expect(JSON.stringify(tree.toJSON())).toContain('Granted');
+  expect(JSON.stringify(tree.toJSON())).toContain('Доступ разрешён');
   act(() => tree.unmount());
 });
 

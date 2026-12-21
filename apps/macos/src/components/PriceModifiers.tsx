@@ -39,7 +39,11 @@ function MinimumInput({
   const rawRef = useRef(raw);
   const inputRef = useRef<TextInput>(null);
   useEffect(() => {
-    if (rawRef.current.trim() !== '' && Number(rawRef.current) === value) return;
+    if (
+      rawRef.current.trim() !== '' &&
+      Number(rawRef.current.replace(',', '.')) === value
+    )
+      return;
     const next = value === null ? '' : String(value);
     rawRef.current = next;
     setRaw(next);
@@ -50,24 +54,25 @@ function MinimumInput({
     <TextInput
       ref={inputRef}
       style={[styles.input, !valid && styles.invalid]}
-      accessibilityLabel={`${filter.label} ${filter.exact ? 'exact count' : filter.key.endsWith('_max') ? 'search maximum' : 'search minimum'}`}
+      accessibilityLabel={`${filter.label} ${filter.exact ? 'точное количество' : filter.key.endsWith('_max') ? 'максимум для поиска' : 'минимум для поиска'}`}
       value={raw}
       editable={!disabled}
       selectTextOnFocus
       onChangeText={(next) => {
         rawRef.current = next;
         setRaw(next);
-        const ok = next.trim() !== '' && Number.isFinite(Number(next));
+        const parsed = Number(next.replace(',', '.'));
+        const ok = next.trim() !== '' && Number.isFinite(parsed);
         setValid(ok);
         onValidity(ok);
-        if (ok) onChange(Number(next));
+        if (ok) onChange(parsed);
       }}
       onSubmitEditing={() => inputRef.current?.blur()}
       onKeyPress={(event) => {
         if (event.nativeEvent.key === 'Escape' && filter.value !== null)
           onChange(filter.value);
       }}
-      placeholder="any"
+      placeholder="любое"
       placeholderTextColor={palette.faint}
     />
   );
@@ -90,7 +95,7 @@ function ChoiceRow({
   return (
     <View>
       <View style={styles.row}>
-        <Text numberOfLines={1} style={styles.label}>
+        <Text numberOfLines={2} style={styles.label}>
           {filter.label}
         </Text>
         {compact ? (
@@ -121,7 +126,7 @@ function ChoiceRow({
             onPress={() => setOpen(!open)}
             style={styles.choice}
           >
-            <Text style={styles.buttonText}>{current?.label ?? 'Any'} ▾</Text>
+            <Text style={styles.buttonText}>{current?.label ?? 'Любое'} ▾</Text>
           </Pressable>
         )}
       </View>
@@ -213,7 +218,7 @@ export function PriceModifiers({
         {properties.length > 0 ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Edit item filters"
+            accessibilityLabel="Настроить фильтры предмета"
             accessibilityState={{ expanded }}
             disabled={disabled}
             style={[styles.button, expanded && { borderColor: theme.accent }]}
@@ -222,7 +227,7 @@ export function PriceModifiers({
             }}
           >
             <Text style={styles.buttonText}>
-              ⚙ Item filters · {properties.filter((row) => row.selected).length}{' '}
+              ⚙ Фильтры · {properties.filter((row) => row.selected).length}{' '}
               {expanded ? '▴' : '▾'}
             </Text>
           </Pressable>
@@ -265,7 +270,7 @@ export function PriceModifiers({
                 </View>
               ) : (
                 <Text
-                  numberOfLines={1}
+                  numberOfLines={2}
                   style={[styles.label, !filter.selected && styles.dim]}
                 >
                   {filter.kind === 'property' && filter.value !== null
@@ -311,12 +316,12 @@ export function PriceFilterActions({ filters, onChange, disabled = false }: Prop
           <Pressable
             disabled={disabled}
             style={styles.button}
-            accessibilityLabel="Search minimum preset"
+            accessibilityLabel="Минимум для поиска"
             accessibilityState={{ expanded: open }}
             onPress={() => setOpen(!open)}
           >
             <Text style={styles.buttonText}>
-              {preset === null ? 'Custom' : preset === 0 ? 'Exact' : `−${preset}%`} ▾
+              {preset === null ? 'Вручную' : preset === 0 ? 'Точно' : `−${preset}%`} ▾
             </Text>
           </Pressable>
           {open ? (
@@ -324,7 +329,7 @@ export function PriceFilterActions({ filters, onChange, disabled = false }: Prop
               {[0, 5, 10, 20].map((percent) => (
                 <Pressable
                   key={percent}
-                  accessibilityLabel={`Apply ${percent === 0 ? 'Exact' : `−${percent}%`} minimum preset`}
+                  accessibilityLabel={`Применить минимум ${percent === 0 ? 'Точно' : `−${percent}%`}`}
                   style={styles.option}
                   onPress={() => {
                     onChange(applyMinimumPreset(filters, percent));
@@ -332,7 +337,7 @@ export function PriceFilterActions({ filters, onChange, disabled = false }: Prop
                   }}
                 >
                   <Text style={styles.buttonText}>
-                    {percent === 0 ? 'Exact' : `−${percent}%`}
+                    {percent === 0 ? 'Точно' : `−${percent}%`}
                     {preset === percent ? '  ✓' : ''}
                   </Text>
                 </Pressable>

@@ -25,7 +25,7 @@ final class StatusItemController: NSObject {
       )
       image?.isTemplate = true
       button.image = image
-      button.toolTip = "ExileWorth — Path of Exile price check"
+      button.toolTip = "ExileWorth RU — проверка цен в Path of Exile"
     }
 
     statusItem.menu = buildMenu()
@@ -35,7 +35,7 @@ final class StatusItemController: NSObject {
     let menu = NSMenu()
 
     let settingsItem = NSMenuItem(
-      title: "Open Settings…",
+      title: "Настройки…",
       action: #selector(openSettings),
       keyEquivalent: ","
     )
@@ -43,7 +43,7 @@ final class StatusItemController: NSObject {
     menu.addItem(settingsItem)
 
     let logsItem = NSMenuItem(
-      title: "View Logs…",
+      title: "Журнал…",
       action: #selector(openLogs),
       keyEquivalent: ""
     )
@@ -53,7 +53,7 @@ final class StatusItemController: NSObject {
     menu.addItem(.separator())
 
     let aboutItem = NSMenuItem(
-      title: "About ExileWorth",
+      title: "Об ExileWorth",
       action: #selector(openAbout),
       keyEquivalent: ""
     )
@@ -61,7 +61,7 @@ final class StatusItemController: NSObject {
     menu.addItem(aboutItem)
 
     let updateItem = NSMenuItem(
-      title: "Check for Updates…",
+      title: "Проверить обновления…",
       action: #selector(checkForUpdates),
       keyEquivalent: ""
     )
@@ -73,7 +73,7 @@ final class StatusItemController: NSObject {
     menu.addItem(.separator())
 
     let quitItem = NSMenuItem(
-      title: "Quit ExileWorth",
+      title: "Завершить ExileWorth",
       action: #selector(quit),
       keyEquivalent: "q"
     )
@@ -91,13 +91,13 @@ final class StatusItemController: NSObject {
 
   /// Names a found update in the menu and badges the menu-bar icon.
   func showUpdate(version: String?) {
-    updateItem?.title = version.map { "Update to ExileWorth \($0)…" } ?? "Check for Updates…"
+    updateItem?.title = version.map { "Обновить ExileWorth до \($0)…" } ?? "Проверить обновления…"
     guard let button = statusItem.button else { return }
     let symbol = version == nil ? "scalemass.fill" : "arrow.down.circle.fill"
     let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "ExileWorth")
     image?.isTemplate = true
     button.image = image
-    button.toolTip = version.map { "ExileWorth — version \($0) is available" }
-      ?? "ExileWorth — Path of Exile price check"
+    button.toolTip = version.map { "ExileWorth — доступна версия \($0)" }
+      ?? "ExileWorth RU — проверка цен в Path of Exile"
   }
 }
