@@ -21,7 +21,7 @@ internal static class CurrencyIcons
     static CurrencyIcons()
     {
         Http.DefaultRequestHeaders.UserAgent.ParseAdd(
-            $"ExileWorth-RU/{Application.ProductVersion.Split('+')[0]} (+https://github.com/RacerCHA/ExileWorth-RU)");
+            $"CHApoe-Overlay/{Application.ProductVersion.Split('+')[0]} (+https://github.com/RacerCHA/ExileWorth-RU)");
     }
 
     public static Image? Get(string id)

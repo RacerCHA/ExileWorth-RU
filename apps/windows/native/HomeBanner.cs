@@ -211,7 +211,7 @@ internal sealed class HomeBanner : Panel
         {
             g.DrawImage(picture, left * 7 / 10, -cropTop, h * 3, h);
         }
-        using var shade = new LinearGradientBrush(ClientRectangle, Color.FromArgb(226, 14, 10, 15), Color.Transparent, 0f);
+        using var shade = new LinearGradientBrush(ClientRectangle, Color.FromArgb(232, 6, 18, 38), Color.Transparent, 0f);
         g.FillRectangle(shade, ClientRectangle);
         void Line(string text, int top, Font font, Color color) =>
             TextRenderer.DrawText(g, text, font, new Rectangle(this.Px(17), this.Px(top), Width * 3 / 5, font.Height + this.Px(5)), color,
@@ -219,8 +219,8 @@ internal sealed class HomeBanner : Panel
         bool small = data.CompactBanner;
         string label = title == "Привет, изгнанник!" ? "EXILEWORTH" : "ТЕКУЩАЯ ЛОКАЦИЯ";
         Line(label + (game == "poe1" ? "   /   POE 1" : "   /   POE 2"), small ? 8 : 16,
-            WindowTheme.Sans(8.5f, FontStyle.Bold), Color.FromArgb(255, 213, 151));
-        Line(title, small ? 26 : 34, small ? WindowTheme.Display(14) : heading, Color.FloralWhite);
+            WindowTheme.Sans(8.5f, FontStyle.Bold), Color.FromArgb(147, 215, 255));
+        Line(title, small ? 26 : 34, small ? WindowTheme.Display(14) : heading, Color.AliceBlue);
         Line(subtitle, small ? 53 : 72, WindowTheme.Sans(9.5f), Color.WhiteSmoke);
     }
 

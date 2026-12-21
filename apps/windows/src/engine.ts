@@ -1,5 +1,6 @@
 import { parseItemText } from '@vaaluation/item-parser';
 import {
+  type ParsedItem,
   defaultListingStatus,
   isListingStatus,
   itemStateSuffix,
@@ -17,6 +18,7 @@ import {
   toPricedListings,
   tradeSearchUrl,
   type TradeClient,
+  type FetchResult,
   type PriceRequest,
 } from '@vaaluation/trade-client';
 import previewStats from './poe2-preview.json';
@@ -65,7 +67,14 @@ export class PriceCheckEngine {
   private liveIndex?: StatIndex;
   private missingTiers = false;
 
-  constructor(private readonly client: TradeClient) {}
+  constructor(
+    private readonly client: TradeClient,
+    private readonly observe?: (
+      item: ParsedItem,
+      league: string,
+      rows: readonly FetchResult[],
+    ) => void,
+  ) {}
 
   // Previewing a newly copied item or changed settings must never touch the
   // network or replace the active search. Online searches resolve IDs afresh.
@@ -266,6 +275,7 @@ export class PriceCheckEngine {
       check,
     );
     const first = firstAsk(search.result, fetched);
+    if (game === 'poe2') this.observe?.(item, selected, fetched);
     const byId = new Map(fetched.map((entry) => [entry.id, entry]));
     const listings = toPricedListings(
       search.result.slice(0, 10).flatMap((id) => {

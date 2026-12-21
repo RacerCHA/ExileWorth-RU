@@ -1,15 +1,20 @@
 import { parseItemText } from '@vaaluation/item-parser';
-import { isListingStatus } from '@vaaluation/shared-types';
+import { isListingStatus, type EquipmentItem } from '@vaaluation/shared-types';
 import {
   toPricedListings,
   TradeError,
   type TradeClient,
   type PriceRequest,
   type StatFilter,
-  type CurrencyRate,
 } from '@vaaluation/trade-client';
 import { windowsFilters } from './filters';
-import { orbs, prepareCraft, simulateCraft } from './craft';
+import {
+  orbs,
+  prepareCraft,
+  projectedItem,
+  simulateCraft,
+  type CraftPlan,
+} from './craft';
 import type { PriceOptions } from './preferences';
 
 const median = (prices: number[]) =>
@@ -25,7 +30,24 @@ interface CraftQuote {
   min: number | null;
   max: number | null;
 }
-interface CraftView {
+export interface CraftEvaluation {
+  low?: number;
+  high?: number;
+  score?: number;
+  confidence?: string;
+  build?: string;
+  source?: string;
+  reason?: string;
+  basis?: string;
+  sample?: number;
+}
+
+export interface CraftPricing {
+  rate: (orb: string) => number | undefined;
+  value: (item: EquipmentItem) => CraftEvaluation | null;
+}
+
+export interface CraftView {
   verdict: 'go' | 'risk' | 'stop' | 'unknown';
   reasonCode:
     | 'rate_limited'
@@ -39,6 +61,11 @@ interface CraftView {
     | 'below_target'
     | 'not_profitable'
     | 'blocked'
+    | 'goal_hit'
+    | 'goal_lost'
+    | 'step_limit'
+    | 'confirm_step'
+    | 'uncertain'
     | 'risk';
   reason: string;
   target?: string;
@@ -51,12 +78,19 @@ interface CraftView {
   budget?: number;
   threshold?: number;
   estimate?: number | null;
-  steps?: { id: string; orb: string; cost: number; chance: number }[];
+  steps?: {
+    id: string;
+    orb: string;
+    cost: number | null;
+    chance: number;
+    conditional: number;
+  }[];
   market?: CraftQuote[];
   details?: string[];
   limit?: string;
   retryAfterMs?: number;
   rateSource?: string;
+  local?: boolean;
 }
 function quoteRow(label: string, prices: number[]): CraftQuote {
   return {
@@ -68,6 +102,153 @@ function quoteRow(label: string, prices: number[]): CraftQuote {
   };
 }
 
+// An indicative range is not a set of live orders. Never invent a sample
+// size, and use both bounds when judging whether a target covers the orbs.
+function quickQuote(label: string, forecast: CraftEvaluation | null): CraftQuote {
+  // Replacement materials and a build fit are not a selling price.
+  if (forecast?.basis !== 'listings') return quoteRow(label, []);
+  const { low, high } = forecast ?? {};
+  if (!low || !high || !Number.isFinite(low + high) || low <= 0 || high < low)
+    return quoteRow(label, []);
+  return { label, min: low, max: high, median: (low + high) / 2, count: 0 };
+}
+
+function forecastSale(
+  local: CraftPricing,
+  plan: CraftPlan,
+  summary: Pick<
+    Required<CraftView>,
+    'expected' | 'threshold' | 'market' | 'details' | 'steps'
+  >,
+  rareChance: number,
+  magicChance: number,
+): CraftView {
+  const { expected, threshold, market, details } = summary;
+  const before = local.value(plan.item);
+  const current = quickQuote('До крафта', before);
+  if (current.median !== null) market.push(current);
+  details.push(
+    'Быстрый расчёт по модели спроса. В таблице ориентиры, без запроса объявлений.',
+    'Учитываем только целевое свойство. При промахе цена условно прежняя. Занятое место может снизить стоимость.',
+  );
+  if (before?.build) details.push('Профиль спроса · ' + before.build);
+  if (before?.source) details.push(before.source);
+  let lowConfidence = !['medium', 'high'].includes(before?.confidence ?? '');
+  if (!lowConfidence && current.min !== null && current.min >= threshold)
+    return {
+      ...summary,
+      verdict: 'stop',
+      reasonCode: 'already_valuable',
+      reason: 'Вещь уже достигла порога по нижней границе оценки.',
+    };
+  let priced = current.median !== null,
+    conditional = false;
+  let expensive = 0,
+    estimate = -expected,
+    worst = -expected,
+    best = -expected;
+  for (const [rarity, chance, label] of [
+    ['rare', rareChance, 'Редкий с целью'],
+    ['magic', magicChance, 'Волшебный с целью'],
+  ] as const) {
+    if (chance <= 0) continue;
+    const forecast = local.value(projectedItem(plan, rarity));
+    const after = quickQuote(label, forecast);
+    if (after.median !== null) market.push(after);
+    if (after.median === null || current.median === null) {
+      priced = false;
+      continue;
+    }
+    if (after.min! >= threshold) expensive += chance;
+    else if (after.max! >= threshold) conditional = true;
+    if (!['medium', 'high'].includes(forecast?.confidence ?? '')) lowConfidence = true;
+    if (forecast?.source) details.push(label + ' · ' + forecast.source);
+    estimate += chance * (after.median - current.median);
+    worst += chance * (after.min! - current.max!);
+    best += chance * (after.max! - current.min!);
+  }
+  if (!priced)
+    return {
+      ...summary,
+      verdict: 'unknown',
+      reasonCode: 'missing_prices',
+      reason:
+        'Нет надёжной цены для сравнения. Проверьте объявления по кнопке «По рынку».',
+    };
+  if (lowConfidence)
+    return {
+      ...summary,
+      verdict: 'unknown',
+      reasonCode: 'uncertain',
+      reason: 'Аналоги отличаются от предмета. Сравните объявления до траты сфер.',
+    };
+  const result = { ...summary, estimate, expensive: conditional ? null : expensive };
+  details.push(
+    'Средний итог по серединам диапазонов, за вычетом сфер. Фактический результат может отличаться.',
+  );
+  if (best <= 0)
+    return {
+      ...result,
+      verdict: 'stop',
+      reasonCode: 'not_profitable',
+      reason: 'Даже верхняя оценка прироста не покрывает расходы.',
+    };
+  if (!conditional && !expensive)
+    return {
+      ...result,
+      verdict: 'stop',
+      reasonCode: 'below_target',
+      reason: 'Даже верхняя оценка с целью ниже порога.',
+    };
+  if (conditional || worst <= 0 || current.max! >= threshold)
+    return {
+      ...result,
+      verdict: 'unknown',
+      reasonCode: 'uncertain',
+      reason: conditional
+        ? 'Порог цены внутри вилки. Уточните по рынку перед тратой сфер.'
+        : worst <= 0
+          ? 'С учётом разброса цен сферы могут не окупиться. Уточните по рынку.'
+          : 'Нужны объявления, чтобы подтвердить выгоду. Нажмите «По рынку».',
+    };
+  return saleDecision(result);
+}
+
+function saleDecision(
+  result: Omit<CraftView, 'reason' | 'reasonCode' | 'verdict'> & {
+    estimate: number;
+    expensive: number | null;
+  },
+): CraftView {
+  if (!result.expensive)
+    return {
+      ...result,
+      verdict: 'stop',
+      reasonCode: 'below_target',
+      reason: 'Медиана аналогов с целью ниже порога.',
+    };
+  if (result.estimate <= 0)
+    return {
+      ...result,
+      verdict: 'stop',
+      reasonCode: 'not_profitable',
+      reason: 'Средняя прибавка не покрывает затраты.',
+    };
+  if (result.expensive < 0.5)
+    return {
+      ...result,
+      verdict: 'risk',
+      reasonCode: 'risk',
+      reason: 'Средняя выгода положительна, но чаще цель не достигается.',
+    };
+  return {
+    ...result,
+    verdict: 'go',
+    reasonCode: 'profitable',
+    reason: 'После первого шага оцените вещь заново.',
+  };
+}
+
 export async function craftReport(
   client: TradeClient,
   text: string,
@@ -76,16 +257,18 @@ export async function craftReport(
   options: PriceOptions = {},
   check?: PriceRequest,
   offline = false,
+  route?: { plan: CraftPlan; local?: CraftPricing; cachedRate?: CraftPricing['rate'] },
 ): Promise<CraftView> {
   const unknown = (
     reason: string,
     reasonCode: CraftView['reasonCode'] = 'unsupported',
   ): CraftView => ({ verdict: 'unknown', reason, reasonCode });
-  if (client.game !== 'poe2' || (!league && !offline))
+  const local = route?.local;
+  if (client.game !== 'poe2' || (!league && !offline && !local))
     return unknown('Выберите торговую лигу PoE 2.');
   const parsed = parseItemText(text);
   if (!parsed.ok) return unknown(parsed.message);
-  const plan = prepareCraft(parsed.item, options);
+  const plan = route?.plan ?? prepareCraft(parsed.item, options);
   if (typeof plan === 'string')
     return {
       verdict: plan.startsWith('Стоп.') ? 'stop' : 'unknown',
@@ -96,7 +279,7 @@ export async function craftReport(
   const budget = options.budget ?? 10,
     threshold = options.threshold ?? 50;
   const simulation = simulateCraft(plan);
-  const rates = new Map<string, CurrencyRate>();
+  const rates = new Map<string, number>();
   const targetInfo = {
     target: plan.label,
     prefixes: plan.prefixes,
@@ -106,7 +289,7 @@ export async function craftReport(
   };
   const details = [
     '12 000 симуляций по RePoE. У доступных записей одинаковый вес. Шансы в игре могут отличаться.',
-    'Шанс дорогой вещи учитывает только достижение цели с медианой аналогов выше или на уровне порога. Это не вероятность продажи.',
+    'Шанс дорогой вещи учитывает только попадание в цель при достаточной цене аналогов. Продажа не гарантирована.',
     'После каждого шага оцените вещь заново. Остановитесь при успехе, слабом тире этой группы или заполнении нужной стороны.',
   ];
   let limited: TradeError | undefined;
@@ -118,17 +301,24 @@ export async function craftReport(
       ? { retryAfterMs: limited.retryAfterMs, rateSource: limited.rateSource ?? 'local' }
       : {};
   }
-  const rate = (c: string) => (c === 'exalted' ? 1 : rates.get(c)?.median);
+  const rate = (c: string) => {
+    if (c === 'exalted') return 1;
+    const value = rates.get(c) ?? local?.rate(c) ?? route?.cachedRate?.(c);
+    if (value === undefined || !Number.isFinite(value) || value <= 0) return;
+    rates.set(c, value);
+    return value;
+  };
   // Never send follow-up probes to recover a missing rate. Do not query
   // exchange at all when every price is already denominated in ex.
   const tried = new Set<string>();
   async function loadRates(ids: string[]) {
-    const batch = [...new Set(ids)].filter((id) => id !== 'exalted' && !tried.has(id));
-    if (!batch.length || offline || limited || check?.signal.aborted) return;
+    const batch = [...new Set(ids)].filter((id) => !rate(id) && !tried.has(id));
+    if (!batch.length || local || offline || limited || check?.signal.aborted) return;
     batch.forEach((id) => tried.add(id));
     try {
       for (const [id, value] of await client.currencyRates(league, batch, 'exalted'))
-        rates.set(id, value);
+        if (value.median > 0 && Number.isFinite(value.median))
+          rates.set(id, value.median);
     } catch (error) {
       failed(error);
     }
@@ -143,23 +333,52 @@ export async function craftReport(
   for (const step of simulation) {
     if (!step.attempts) break;
     const cost = rate(step.orb);
-    if (!cost) {
+    if (!cost || cost < 0 || !Number.isFinite(cost)) {
       limit = 'Нет курса «' + orbs[step.orb] + '».';
       break;
     }
-    if (maximum + cost > budget) {
+    if (maximum + cost > budget + 1e-10) {
       limit = 'Следующий шаг превысит бюджет.';
       break;
     }
-    maximum += cost;
+    maximum = Math.min(maximum + cost, budget);
     expected += step.attempts * cost;
     chance = step.chance;
     if (step.orb === 'transmute' || step.orb === 'aug') magicChance = chance;
-    steps.push({ id: step.orb, orb: orbs[step.orb], cost, chance });
+    steps.push({
+      id: step.orb,
+      orb: orbs[step.orb],
+      cost,
+      chance,
+      conditional: step.conditional,
+    });
   }
-  const summary = { ...targetInfo, steps, details, limit };
+  const summary = { ...targetInfo, steps, details, limit, local: !!local };
   if (!steps.length || chance === 0) {
     const missingRate = limit.startsWith('Нет курса');
+    if (local && missingRate) {
+      // The first magic roll can have zero chance, e.g. Augmentation
+      // cannot roll a second prefix. Do not duplicate its cost or step.
+      for (const step of simulation.slice(steps.length)) {
+        if (!step.attempts) break;
+        const price = rate(step.orb);
+        chance = step.chance;
+        steps.push({
+          id: step.orb,
+          orb: orbs[step.orb],
+          cost: price && price > 0 ? price : null,
+          chance,
+          conditional: step.conditional,
+        });
+      }
+      return {
+        ...summary,
+        chance,
+        verdict: 'unknown',
+        reasonCode: 'missing_prices',
+        reason: limit + ' Бюджет и выгода не проверены.',
+      };
+    }
     return {
       ...summary,
       ...waitInfo(),
@@ -180,7 +399,8 @@ export async function craftReport(
   let current: number | null = null,
     upside = 0,
     expensive = 0;
-  let complete = true;
+  let complete = true,
+    conservativeNet = -expected;
   const summaryWithCosts = { ...summary, expected, maximum, chance, market };
   // An explicit player constraint can rule the route out locally. In that case
   // there is no reason to spend up to three search + fetch pairs on prices.
@@ -192,6 +412,7 @@ export async function craftReport(
       reasonCode: 'min_chance',
       reason: 'Шанс ниже вашего минимума ' + options.minChance + '%.',
     };
+  if (local) return forecastSale(local, plan, summaryWithCosts, rareChance, magicChance);
   if (offline || limited)
     return {
       ...summaryWithCosts,
@@ -220,7 +441,7 @@ export async function craftReport(
       .slice(0, 2);
     const filters: StatFilter[] = anchors.map((row) => ({
       id: row.statId,
-      value: { min: Math.floor(row.value! * 0.8) },
+      value: { min: Math.ceil(row.value! * 0.8) },
     }));
     const after = [...filters, { id: target.statId, value: { min: target.value } }];
     async function quote(rarity: string, modifiers: StatFilter[]) {
@@ -258,21 +479,45 @@ export async function craftReport(
         complete = false;
         details.push('Без курса обмена · объявлений ' + unpriced.length + '.');
       }
-      const sellers = new Set<string>();
-      return offers
-        .flatMap((offer) => {
-          const conversion = rate(offer.currency);
-          if (!conversion || offer.amount <= 0 || sellers.has(offer.accountName))
-            return [];
-          sellers.add(offer.accountName);
-          return [offer.amount * conversion];
-        })
-        .sort((a, b) => a - b);
+      // The order returned by trade can differ from our exchange sheet,
+      // particularly for mixed chaos/divine offers by the same seller.
+      const sellers = new Map<string, number>();
+      for (const offer of offers) {
+        const conversion = rate(offer.currency);
+        const seller = offer.accountName.trim().toLowerCase();
+        if (!conversion || !seller) continue;
+        const amount = offer.amount * conversion;
+        if (!Number.isFinite(amount) || amount <= 0) continue;
+        sellers.set(seller, Math.min(amount, sellers.get(seller) ?? Infinity));
+      }
+      return [...sellers.values()].sort((a, b) => a - b);
+    }
+    details.push(
+      'Лига · ' + league,
+      'Отдельный поиск аналогов. Та же база, ' +
+        (anchors.length
+          ? 'от 80% значений · ' + anchors.map((a) => a.label).join(', ')
+          : 'без дополнительных свойств') +
+        '.',
+      'До 10 дешёвых объявлений. Минимум 3 разных продавца, по одной самой низкой цене. При промахе цена считается неизменной.',
+    );
+    function showRates() {
+      for (const [id, value] of rates)
+        details.push(
+          '1 ' +
+            id +
+            ' ≈ ' +
+            value.toLocaleString('ru-RU', {
+              maximumSignificantDigits: 5,
+            }) +
+            ' ex.',
+        );
     }
     const before = await quote(item.rarity, filters);
     current = median(before);
-    market.push(quoteRow('Сейчас', before));
-    if (complete && current !== null && current >= threshold)
+    market.push(quoteRow('Аналоги до крафта', before));
+    if (complete && current !== null && current >= threshold) {
+      showRates();
       return {
         ...summaryWithCosts,
         verdict: 'stop',
@@ -283,44 +528,39 @@ export async function craftReport(
           'Порог достигнут до крафта. Цены после улучшения не запрашивались.',
         ],
       };
+    }
     for (const [rarity, probability, name] of [
       ['rare', rareChance, 'Редкий'],
       ['magic', magicChance, 'Волшебный'],
     ] as const) {
+      // Another search cannot repair an unpriced baseline or a missing
+      // previous branch. Leave the remaining trade budget for the user.
+      if (!complete || current === null) break;
       if (probability <= 0) continue;
       const matches = await quote(rarity, after);
       const mid = median(matches);
       market.push(quoteRow(name + ' с целью', matches));
       if (mid === null) {
         complete = false;
-        continue;
+        break;
       }
       // Probability of reaching a target whose comparable asking median
       // clears the threshold. Neither a sale probability nor a guaranteed price.
       if (mid >= threshold) expensive += probability;
-      if (current !== null) upside += (mid - current) * probability;
+      upside += (mid - current) * probability;
+      conservativeNet += (matches[0]! - before.at(-1)!) * probability;
     }
-    details.push(
-      'Лига · ' + league,
-      'Та же база, ' +
-        (anchors.length
-          ? 'от 80% значений · ' + anchors.map((a) => a.label).join(', ')
-          : 'без дополнительных свойств') +
-        '.',
-    );
+    showRates();
   } catch (error) {
     failed(error);
     complete = false;
   }
-  details.push(
-    'До 10 дешёвых объявлений, минимум 3 разных продавца. При промахе цена считается неизменной.',
-  );
   const estimate = complete && current !== null ? upside - expected : null;
   const result = {
     ...summaryWithCosts,
     ...waitInfo(),
     estimate,
-    expensive: complete ? expensive : null,
+    expensive: complete && current !== null ? expensive : null,
   };
   if (!complete || estimate === null)
     return {
@@ -332,32 +572,10 @@ export async function craftReport(
         limited ? 'rate_limited' : 'missing_prices',
       ),
     };
-  if (!expensive)
+  if (expensive > 0 && estimate > 0 && conservativeNet <= 0)
     return {
       ...result,
-      verdict: 'stop',
-      reasonCode: 'below_target',
-      reason: 'Медиана аналогов с целью ниже порога.',
+      ...unknown('При разбросе цен на рынке сферы могут не окупиться.', 'uncertain'),
     };
-  if (estimate <= 0)
-    return {
-      ...result,
-      verdict: 'stop',
-      reasonCode: 'not_profitable',
-      reason: 'Средняя прибавка не покрывает затраты.',
-    };
-  // A positive expectation is not a typical outcome for a single item.
-  if (expensive < 0.5)
-    return {
-      ...result,
-      verdict: 'risk',
-      reasonCode: 'risk',
-      reason: 'Средняя выгода положительна, но чаще цель не достигается.',
-    };
-  return {
-    ...result,
-    verdict: 'go',
-    reasonCode: 'profitable',
-    reason: 'После первого шага оцените вещь заново.',
-  };
+  return saleDecision({ ...result, estimate });
 }

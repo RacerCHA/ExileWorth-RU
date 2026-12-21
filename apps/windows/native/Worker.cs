@@ -100,10 +100,10 @@ internal sealed class TradeException(string message, string? code = null, double
 
 internal record LeagueResult(League[] Leagues, string? Selected);
 internal record ItemPreview(string ItemName, Modifier[] Filters, bool Equipment = false, bool MissingTiers = false,
-    bool TierFallback = false, bool TierEmpty = false, bool TierInferred = false)
+    bool TierFallback = false, bool TierEmpty = false, bool TierInferred = false, QuickEstimate? Estimate = null)
 {
     public bool WaitForSearch(PriceOptions? options) =>
-        Equipment && (TierEmpty || TierFallback || options?.ManualSearch == true);
+        (Equipment && (TierEmpty || TierFallback)) || (Estimate is not null && options?.AutoCompare != true);
 }
 internal record PriceResult(League[] Leagues, string Selected, int Total, Listing[] Listings,
     Modifier[] Filters, string? TradeUrl, string? ItemName, TypicalPrice? Typical, ExchangeQuote? Exchange = null, WatchItem? Watch = null,

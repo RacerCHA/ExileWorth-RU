@@ -325,8 +325,8 @@ internal sealed partial class DesktopPages : IDisposable
             };
             swatches.Controls.Add(chip);
         }
-        stack.Add(Ui.Section("Цвет акцента",
-            "Цвет кнопок, вкладок и выделения в приложении и оверлее. Логотип ExileWorth остаётся красным.",
+        stack.Add(Ui.Section("Оформление",
+            "«Сапфир» и «Светлая» используют синие акценты. Оформление меняется сразу в окне приложения и в оверлее.",
             swatches));
 
         // Game.
@@ -370,7 +370,7 @@ internal sealed partial class DesktopPages : IDisposable
 
         // League, for the chosen game.
         var leagues = Ui.Section("Лига",
-            "Цены берутся из публичных объявлений выбранной лиги. Новые лиги появляются на сайте торговли и здесь автоматически. Частные лиги требуют входа в аккаунт и недоступны в ExileWorth.",
+            "Выберите лигу для оценки и поиска объявлений. Новые публичные лиги появляются автоматически. Частные лиги требуют входа в аккаунт и недоступны в CHApoe Overlay.",
             leagueChips);
         leagueTitle = SectionTitle(leagues);
         stack.Add(leagues);
@@ -399,7 +399,7 @@ internal sealed partial class DesktopPages : IDisposable
             {
                 Startup.SetEnabled(startup.Checked);
                 Apply(current with { StartupPromptAnswered = true });
-                ShowFeedback(startup.Checked ? "При входе в Windows ExileWorth запустится в трее." : "Автозапуск отключён.");
+                ShowFeedback(startup.Checked ? "При входе в Windows CHApoe Overlay запустится в трее." : "Автозапуск отключён.");
             }
             catch (Exception error) when (error is UnauthorizedAccessException or System.Security.SecurityException or IOException)
             {
@@ -417,7 +417,7 @@ internal sealed partial class DesktopPages : IDisposable
                 string launcher = Path.Combine(AppContext.BaseDirectory, "ExileWorthSteam.exe");
                 if (!File.Exists(launcher))
                 {
-                    ShowFeedback("Распакуйте архив ExileWorth целиком, включая ExileWorthSteam.exe.", error: true);
+                    ShowFeedback("Распакуйте архив CHApoe Overlay целиком, включая ExileWorthSteam.exe.", error: true);
                     return;
                 }
                 Clipboard.SetText($"\"{launcher}\" %command%");
@@ -431,7 +431,7 @@ internal sealed partial class DesktopPages : IDisposable
         stack.Add(Ui.Section("Автозапуск", null,
             SwitchRow(startup, "Запускать вместе с Windows", "При входе в Windows приложение запускается в трее. При запуске PoE 1 или PoE 2 открывается главное окно."),
             Ui.Label("Для запуска вместе с игрой откройте в Steam свойства Path of Exile или Path of Exile 2. " +
-                "Вставьте скопированную строку в «Параметры запуска». По кнопке «Играть» откроется и ExileWorth. " +
+                "Вставьте скопированную строку в «Параметры запуска». По кнопке «Играть» откроется и CHApoe Overlay. " +
                 "Запуск с Windows можно отключить.", WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true),
             steamCopy));
 
@@ -471,11 +471,11 @@ internal sealed partial class DesktopPages : IDisposable
             ShowUpdates();
         };
         ShowUpdates();
-        var ruReleases = new FlatButton(ButtonKind.Primary, "Обновления ExileWorth RU ↗");
+        var ruReleases = new FlatButton(ButtonKind.Primary, "Обновления CHApoe Overlay ↗");
         ruReleases.Click += (_, _) => Process.Start(new ProcessStartInfo($"{RepositoryUrl}/releases/latest") { UseShellExecute = true });
         stack.Add(Ui.Section("Обновления",
-            $"Установлена русская сборка ExileWorth {Program.Version}. Проверка показывает версию оригинального проекта на GitHub. " +
-            "Установка английских обновлений из приложения отключена, чтобы сохранить русскую версию.",
+            $"Установлен CHApoe Overlay {Program.Version}. Кнопка «Проверить» показывает версию исходного ExileWorth на GitHub. " +
+            "Для обновления оверлея скачайте установщик CHApoe Overlay.",
             ruReleases, updateText, Ui.Row(updateNow, checkNow, releaseNotes),
             SwitchRow(autoCheck, "Автоматически проверять версию оригинала",
                 "Приложение запрашивает версию для Windows на GitHub при запуске, при открытии из трея и каждые 15 минут. Данные аккаунта не передаются.", topMargin: 12)));
@@ -489,14 +489,16 @@ internal sealed partial class DesktopPages : IDisposable
             Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
         };
         stack.Add(Ui.Section("Данные",
-            "Настройки хранятся на компьютере. Цены загружаются через API торговли. Журнал чата обрабатывается локально. Русская сборка не отправляет статистику использования.",
+            "Настройки и кэш цен хранятся на компьютере. Журнал чата обрабатывается локально. CHApoe Overlay использует данные биржи, poe.ninja и официальной торговли. Статистика использования не отправляется.",
             folder));
         var github = new FlatButton(ButtonKind.Secondary, "GitHub ↗");
         var issue = new FlatButton(ButtonKind.Ghost, "Сообщить об ошибке ↗");
         github.Click += (_, _) => Process.Start(new ProcessStartInfo(RepositoryUrl) { UseShellExecute = true });
         issue.Click += (_, _) => Process.Start(new ProcessStartInfo($"{RepositoryUrl}/issues/new/choose") { UseShellExecute = true });
-        stack.Add(Ui.Section("Справка", $"ExileWorth {Program.Version} · русская сборка для Windows. Исходный проект разработан wild-butterfly.",
-            Ui.Row(github, issue)));
+        var upstream = new FlatButton(ButtonKind.Ghost, "Исходный ExileWorth ↗");
+        upstream.Click += (_, _) => Process.Start(new ProcessStartInfo("https://github.com/wild-butterfly/ExileWorth") { UseShellExecute = true });
+        stack.Add(Ui.Section("Справка", $"CHApoe Overlay {Program.Version} на базе ExileWorth от wild-butterfly. Лицензия MIT.",
+            Ui.Row(github, issue, upstream)));
 
         feedback.Margin = new Padding(2, 4, 0, 0);
         stack.Add(feedback);

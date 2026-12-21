@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
+  <title>CHApoe Overlay</title>
+  <path fill="#081936" d="M32 1 60 17V47L32 63 4 47V17Z"/>
+  <path fill="#1B6BF8" d="M32 2 59 17 48 24 32 15 16 24V40L32 49 48 40 59 47 32 62 5 47V17Z"/>
+  <path fill="#55BEFF" d="M5 17 32 2V15L16 24Z"/>
+  <path fill="#B5F5FF" d="M5 17 32 2 16 24Z"/>
+  <path fill="#4A93FF" d="M32 2 59 17 48 24Z"/>
+  <path fill="#309EFF" d="M5 17 16 24 5 47Z"/>
+  <path fill="#1544BF" d="M5 47 16 40 32 62Z"/>
+  <path fill="#448BFF" d="M32 62V49L48 40Z"/>
+  <path fill="#6ADBFF" d="M32 62 48 40 59 47Z"/>
+  <path fill="#A2EFFF" d="M34 19 46 32 34 45 22 32Z"/>
+  <path fill="#E8FDFF" d="M34 19V32H22Z"/>
+  <path fill="#259DFF" d="M22 32H46L34 45Z"/>
+  <path fill="#4271FF" d="M34 32H46L34 45Z"/>
+</svg>

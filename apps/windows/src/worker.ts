@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import currencies from './runeshape-currencies.json';
 import gems from './runeshape-gems.json';
 import { gunzipSync } from 'node:zlib';
-import { russianItemName } from '@vaaluation/item-parser';
+import { parseItemText, russianItemName } from '@vaaluation/item-parser';
 import { lookupWatch, atTarget, type WatchItem } from '@vaaluation/trade-client';
 import { createInterface } from 'node:readline';
 import {
@@ -36,6 +36,9 @@ import {
 } from '@vaaluation/trade-whispers';
 import { isGame, type Game } from '@vaaluation/shared-types';
 import { craftReport } from './craftMarket';
+import { craftStep } from './craftStep';
+import { QuickPrice } from './quickPrice';
+import { QuickMarket, LocalStore, userAgent } from './quickMarket';
 import type { PriceOptions } from './preferences';
 import { PriceCheckEngine } from './engine';
 import { checkUpdate } from './update';
@@ -71,7 +74,7 @@ function tradeClient(game: Game) {
           ? AbortSignal.any([AbortSignal.timeout(15_000), options.signal])
           : AbortSignal.timeout(15_000),
       }),
-    userAgent: 'ExileWorth-RU/0.2.2 (https://github.com/RacerCHA/ExileWorth-RU)',
+    userAgent,
     game,
   });
 }
@@ -83,9 +86,14 @@ const clients: Record<Game, TradeClient> = {
   poe2: tradeClient('poe2'),
 };
 const client = clients.poe1;
+const quickStore = new LocalStore(cacheDir ? join(cacheDir, 'Quick') : undefined);
+const rates = new QuickMarket(quickStore);
+const quick = new QuickPrice(rates, quickStore);
 const engines: Record<Game, PriceCheckEngine> = {
   poe1: new PriceCheckEngine(clients.poe1),
-  poe2: new PriceCheckEngine(clients.poe2),
+  poe2: new PriceCheckEngine(clients.poe2, (item, league, rows) =>
+    quick.observe(item, league, rows),
+  ),
 };
 const engine = engines.poe1;
 /** Requests from older app builds carry no game; they are PoE 1. */
@@ -93,7 +101,7 @@ const gameOf = (game: unknown): Game => (isGame(game) ? game : 'poe1');
 const engineFor = (game: unknown) => engines[gameOf(game)];
 const historyClient = (game: Game) =>
   new CurrencyHistoryClient({
-    userAgent: 'ExileWorth-RU/0.2.2 (https://github.com/RacerCHA/ExileWorth-RU)',
+    userAgent,
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
     game,
@@ -111,7 +119,7 @@ function marketCatalog(game: Game, rewards = false): Promise<MarketCatalog> {
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(20_000) }),
-      'ExileWorth-RU/0.2.2 (https://github.com/RacerCHA/ExileWorth-RU)',
+      userAgent,
       rewards ? Promise.resolve(null) : clients[game].getStaticData(),
       game,
     ).catch((error: unknown) => {
@@ -205,6 +213,10 @@ async function run() {
         period?: HistoryPeriod;
         options?: PriceOptions;
         offline?: boolean;
+        mode?: 'quick' | 'trade';
+        confirm?: boolean;
+        previous?: unknown;
+        refreshMarket?: boolean;
         minimums?: Record<string, number>;
         currency?: string;
         lines?: string[];
@@ -465,8 +477,43 @@ async function run() {
       }
       const target = engineFor(request.game);
       active = new AbortController();
+      if (request.game === 'poe2' && request.refreshMarket === true)
+        void rates.refresh(histories.poe2);
+      if (request.action === 'localLeagues' && request.game === 'poe2') {
+        process.stdout.write(
+          JSON.stringify({ result: rates.leagues(request.preferred) }) + '\n',
+        );
+        continue;
+      }
       if (request.action === 'preview') {
-        const result = target.preview(request.text ?? '', request.options ?? {});
+        const text = request.text ?? '';
+        const result = target.preview(text, request.options ?? {});
+        const parsed = request.game === 'poe2' ? parseItemText(text) : null;
+        if (parsed?.ok) {
+          const league = rates.leagues(request.preferred).selected;
+          Object.assign(result, {
+            estimate: quick.quote(parsed.item, league, request.refreshMarket === true),
+          });
+        }
+        process.stdout.write(JSON.stringify({ result }) + '\n');
+        continue;
+      }
+      if (request.action === 'craftStep') {
+        const league = rates.leagues(request.preferred).selected;
+        const result = await craftStep(
+          clients[gameOf(request.game)],
+          request.text ?? '',
+          league,
+          request.status,
+          request.options ?? {},
+          { signal: active.signal },
+          {
+            ...quick.context(league),
+            mode: request.mode,
+            previous: request.previous,
+            confirm: request.confirm === true,
+          },
+        );
         process.stdout.write(JSON.stringify({ result }) + '\n');
         continue;
       }

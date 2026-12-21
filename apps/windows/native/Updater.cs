@@ -22,7 +22,7 @@ internal record UpdateStatus(string CurrentVersion, AvailableRelease? Latest, bo
 /// Installing: the portable ZIP cannot replace itself while it runs, so the
 /// new version installs itself. This app downloads the release ZIP, checks its
 /// size and the SHA-256 GitHub published for it, unpacks it into
-/// %LOCALAPPDATA%\Vaaluation\updates, and starts the unpacked ExileWorth.exe
+/// %LOCALAPPDATA%\Vaaluation\updates, and starts the unpacked CHApoeOverlay.exe
 /// with <c>--apply-update &lt;pid&gt; &lt;folder&gt;</c>, then quits. That copy waits for
 /// this process to exit, moves each file it replaces into the folder's
 /// <c>.previous</c> subfolder, copies itself in, and starts the updated app. If
@@ -140,7 +140,7 @@ internal sealed class UpdateService : IDisposable
             "unavailable" => " Список выпусков на GitHub временно недоступен.",
             _ => "",
         };
-        if (Available is { } release) return $"Доступен ExileWorth {release.Version}.{checkedText}{problem}";
+        if (Available is { } release) return $"Доступен CHApoe Overlay {release.Version}.{checkedText}{problem}";
         if (Status.Problem is not null) return $"Не удалось проверить версию для Windows.{problem}{checkedText}";
         if (Status.Latest is null) return $"Выпусков для Windows пока нет.{checkedText}{problem}";
         if (Status.FromCache) return $"Последняя известная версия оригинала для Windows — {Status.Latest.Version}.{checkedText}";
@@ -160,14 +160,14 @@ internal sealed class UpdateService : IDisposable
         {
             string target = AppContext.BaseDirectory;
             if (!CanWrite(target))
-                throw new UpdateException($"Windows запретила изменение папки ExileWorth ({target}). Скачайте архив вручную.");
+                throw new UpdateException($"Windows запретила изменение папки CHApoe Overlay ({target}). Скачайте архив вручную.");
             string staged = await DownloadAsync(release);
-            var info = new ProcessStartInfo(Path.Combine(staged, "ExileWorth.exe")) { UseShellExecute = false, WorkingDirectory = staged };
+            var info = new ProcessStartInfo(Path.Combine(staged, "CHApoeOverlay.exe")) { UseShellExecute = false, WorkingDirectory = staged };
             info.ArgumentList.Add(ApplyArgument);
             info.ArgumentList.Add(Environment.ProcessId.ToString());
             info.ArgumentList.Add(target.TrimEnd(Path.DirectorySeparatorChar));
             Process.Start(info)?.Dispose();
-            SetProgress("Перезапуск ExileWorth…");
+            SetProgress("Перезапуск CHApoe Overlay…");
             return true;
         }
         catch (Exception error) when (error is UpdateException or IOException or HttpRequestException or TaskCanceledException
@@ -201,7 +201,7 @@ internal sealed class UpdateService : IDisposable
 
         using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
         {
-            http.DefaultRequestHeaders.UserAgent.ParseAdd($"ExileWorth-Windows/{Program.Version}");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"CHApoe-Overlay/{Program.Version}");
             using var response = await http.GetAsync(download.Url, HttpCompletionOption.ResponseHeadersRead);
             response.EnsureSuccessStatusCode();
             await using var input = await response.Content.ReadAsStreamAsync();
@@ -218,7 +218,7 @@ internal sealed class UpdateService : IDisposable
                 hash.AppendData(buffer, 0, read);
                 await output.WriteAsync(buffer.AsMemory(0, read));
                 int percent = (int)(received * 100 / download.Size);
-                if (percent != lastPercent) { lastPercent = percent; SetProgress($"Загрузка ExileWorth {release.Version} · {percent} %"); }
+                if (percent != lastPercent) { lastPercent = percent; SetProgress($"Загрузка CHApoe Overlay {release.Version} · {percent} %"); }
             }
             if (received != download.Size) throw new UpdateException("Файл загружен не полностью. Попробуйте ещё раз.");
             string actual = Convert.ToHexString(hash.GetHashAndReset()).ToLowerInvariant();
@@ -232,9 +232,9 @@ internal sealed class UpdateService : IDisposable
         await Task.Run(() => ZipFile.ExtractToDirectory(zip, unpacked));
         File.Delete(zip);
         string? app = new[] { unpacked }.Concat(Directory.GetDirectories(unpacked))
-            .FirstOrDefault(path => File.Exists(Path.Combine(path, "ExileWorth.exe")) && File.Exists(Path.Combine(path, "worker.cjs")));
-        if (app is null) throw new UpdateException("В архиве отсутствует ExileWorth.exe.");
-        string? version = FileVersionInfo.GetVersionInfo(Path.Combine(app, "ExileWorth.exe")).ProductVersion?.Split('+')[0];
+            .FirstOrDefault(path => File.Exists(Path.Combine(path, "CHApoeOverlay.exe")) && File.Exists(Path.Combine(path, "worker.cjs")));
+        if (app is null) throw new UpdateException("В архиве отсутствует CHApoeOverlay.exe.");
+        string? version = FileVersionInfo.GetVersionInfo(Path.Combine(app, "CHApoeOverlay.exe")).ProductVersion?.Split('+')[0];
         if (version != release.Version)
             throw new UpdateException($"Версия в архиве ({version ?? "неизвестна"}) отличается от ожидаемой ({release.Version}).");
         return app;
@@ -284,7 +284,7 @@ internal sealed class UpdateException(string message) : Exception(message);
 
 /// <summary>
 /// The installer step, run from the unpacked new version:
-/// <c>ExileWorth.exe --apply-update &lt;pid&gt; &lt;folder&gt; [--no-launch]</c>.
+/// <c>CHApoeOverlay.exe --apply-update &lt;pid&gt; &lt;folder&gt; [--no-launch]</c>.
 /// Exit codes: 0 installed, 2 bad arguments, 3 the old copy did not exit, 4 copying failed (rolled back).
 /// </summary>
 internal static class UpdateApplier
@@ -298,7 +298,7 @@ internal static class UpdateApplier
         bool launch = !args.Contains("--no-launch");
         string source = Path.GetFullPath(AppContext.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
         // Only ever overwrite an ExileWorth folder, and never the unpacked copy itself.
-        if (!File.Exists(Path.Combine(target, "ExileWorth.exe")) ||
+        if (!File.Exists(Path.Combine(target, "CHApoeOverlay.exe")) ||
             string.Equals(source, target.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
             return 2;
 
@@ -307,7 +307,7 @@ internal static class UpdateApplier
             try
             {
                 using var old = Process.GetProcessById(pid);
-                if (!old.WaitForExit(30_000)) { Fail(target, launch, "Запущенная копия ExileWorth не закрылась. Обновление отменено.", restart: false); return 3; }
+                if (!old.WaitForExit(30_000)) { Fail(target, launch, "Запущенная копия CHApoe Overlay не закрылась. Обновление отменено.", restart: false); return 3; }
             }
             catch (ArgumentException) { } // Already gone.
         }
@@ -369,7 +369,7 @@ internal static class UpdateApplier
     private static void Fail(string target, bool launch, string message, bool restart = true)
     {
         if (!launch) { Console.Error.WriteLine(message); return; }
-        MessageBox.Show(message + "\n\nДля обновления скачайте новую русскую сборку.", "Обновление ExileWorth",
+        MessageBox.Show(message + "\n\nДля обновления скачайте новую русскую сборку.", "Обновление CHApoe Overlay",
             MessageBoxButtons.OK, MessageBoxIcon.Warning);
         if (restart) Start(target, null);
     }
@@ -378,7 +378,7 @@ internal static class UpdateApplier
     {
         try
         {
-            var info = new ProcessStartInfo(Path.Combine(target, "ExileWorth.exe")) { UseShellExecute = false, WorkingDirectory = target };
+            var info = new ProcessStartInfo(Path.Combine(target, "CHApoeOverlay.exe")) { UseShellExecute = false, WorkingDirectory = target };
             if (argument is not null) info.ArgumentList.Add(argument);
             Process.Start(info)?.Dispose();
         }

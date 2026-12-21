@@ -2,6 +2,7 @@ namespace ExileWorth.Windows;
 
 internal sealed partial class PriceWindow
 {
+    private QuickEstimate? quickEstimate;
     private bool localLimit, presetChangePending, previewEquipment, awaitingSearch;
     private static string TierWarning(bool fallback, bool partial, bool empty, bool inferred) =>
         fallback ? "Тиры неизвестны · скопируйте вещь из инвентаря"
@@ -13,7 +14,7 @@ internal sealed partial class PriceWindow
     private static bool DifferentPriceRules(PriceOptions? before, PriceOptions? after)
     {
         static object Rules(PriceOptions settings) => (settings.Normal, settings.Magic,
-            settings.Rare, settings.Unique, settings.Tier, settings.Tolerance, settings.TierSide, settings.ManualSearch);
+            settings.Rare, settings.Unique, settings.Tier, settings.Tolerance, settings.TierSide, settings.AutoCompare);
         return !Equals(Rules(before ?? new()), Rules(after ?? new()));
     }
 
@@ -29,20 +30,22 @@ internal sealed partial class PriceWindow
 
     private async Task ShowPreviewAsync(string text)
     {
-        var preview = await worker.SendAsync<ItemPreview>(new { action = "preview", game, text, options = preferences.Options });
+        var preview = await worker.SendAsync<ItemPreview>(new { action = "preview", game, text, preferred = craftLeague ?? preferred, refreshMarket = game == "poe2", options = preferences.Options });
         if (IsDisposed || quitting || nextCapture != null) return;
+        quickEstimate = preview.Estimate;
         itemName = preview.ItemName;
         hasItem = true;
         previewEquipment = preview.Equipment;
         currentFilters = preview.Filters;
         filters.SetItems(currentFilters);
         meta = TierWarning(preview.TierFallback, preview.MissingTiers, preview.TierEmpty, preview.TierInferred);
-        awaitingSearch = preview.WaitForSearch(preferences.Options);
+        awaitingSearch = preview.WaitForSearch(preferences.Options) || (preview.Equipment && overlay.CraftTabActive);
         if (awaitingSearch)
         {
             statusText = preview.TierFallback || preview.TierEmpty
                 ? "Выберите свойства вручную или измените порог и нажмите «Поиск»."
-                : "Проверьте галочки и нажмите «Поиск», чтобы узнать цену.";
+                : meta.Length > 0 ? meta + " · «Поиск» уточнит цену."
+                : "«Поиск» уточнит цену по текущим предложениям.";
         }
         filters.Placeholder = "Нет свойств для сравнения.";
         Render();

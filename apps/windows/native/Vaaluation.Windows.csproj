@@ -7,16 +7,17 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.2.2</Version>
-    <Product>ExileWorth RU</Product>
-    <ApplicationIcon>ExileWorth.ico</ApplicationIcon>
-    <AssemblyName>ExileWorth</AssemblyName>
+    <Version>0.3.0</Version>
+    <Product>CHApoe Overlay</Product>
+    <ApplicationIcon>CHApoeOverlay.ico</ApplicationIcon>
+    <AssemblyName>CHApoeOverlay</AssemblyName>
     <!-- Controls are built in code; there is no designer to serialize properties for. -->
     <NoWarn>$(NoWarn);WFO1000</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <InternalsVisibleTo Include="FormsCheck" />
+    <EmbeddedResource Include="CHApoeOverlay.ico" LogicalName="Brand.Overlay.ico" />
     <EmbeddedResource Include="runeshapes.png" LogicalName="Release.runeshapes.png" />
     <EmbeddedResource Include="../../macos/src/assets/changes.json" LogicalName="Release.changes.json" />
     <EmbeddedResource Include="../../macos/src/assets/classes/*.png" LogicalName="HomeArt.%(Filename).png" />

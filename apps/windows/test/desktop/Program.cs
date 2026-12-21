@@ -1024,7 +1024,7 @@ internal static class Program
             if (owner != pid || window == exclude || !IsWindowVisible(window)) return true;
             var title = new System.Text.StringBuilder(128);
             GetWindowTextW(window, title, title.Capacity);
-            if ((title.ToString() == "ExileWorth — сделки") != launcher) return true;
+            if ((title.ToString() == "CHApoe Overlay — сделки") != launcher) return true;
             found = window;
             return false;
         }, 0);

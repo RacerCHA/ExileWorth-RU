@@ -289,7 +289,7 @@ internal sealed class GameHotkey : IDisposable
             var input = events.Select(e => Key(e.Key, e.Up)).ToArray();
             return (int)SendInput((uint)input.Length, input, Marshal.SizeOf<Input>());
         }))
-            throw new InvalidOperationException("Windows заблокировала копирование. Запустите игру и ExileWorth с одинаковыми правами.");
+            throw new InvalidOperationException("Windows заблокировала копирование. Запустите игру и CHApoe Overlay с одинаковыми правами.");
         for (int i = 0; i < 20; i++)
         {
             await Task.Delay(25);

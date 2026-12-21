@@ -20,7 +20,7 @@ internal sealed class WatchAlert : Form
 
     public WatchAlert(WatchItem item, string league, Action open)
     {
-        Text = "Уведомление о цене ExileWorth";
+        Text = "Уведомление о цене CHApoe Overlay";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;

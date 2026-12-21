@@ -447,7 +447,7 @@ internal sealed class HomePage : Panel
             age.Tag = item;
             ages.Add(age);
             var price = Ui.Label(item.Price == null ? "—" : $"{item.Price} {WindowTheme.ShortCurrency(item.Currency)}", WindowTheme.Sans(11, FontStyle.Bold),
-                item.Hit ? WindowTheme.UpText : Color.FromArgb(242, 207, 149));
+                item.Hit ? WindowTheme.UpText : WindowTheme.Gold);
             var quote = Ui.Stack();
             quote.Add(price).Anchor = AnchorStyles.Right;
             var target = item.Target == null ? (item.Price == null ? "Нет объявлений" : "Минимальная цена")
@@ -649,7 +649,7 @@ internal sealed class HomePage : Panel
             var name = Field(details, "Название поиска", "");
             details.Add(Detail("Уведомить при цене не выше · по желанию"));
             var targetRow = details.Add(Ui.Stack());
-            var currencyLabel = Ui.Label("", WindowTheme.Sans(10, FontStyle.Bold), Color.FromArgb(242, 207, 149));
+            var currencyLabel = Ui.Label("", WindowTheme.Sans(10, FontStyle.Bold), WindowTheme.Gold);
             var target = Field(targetRow, "Целевая цена", "", false);
             target.Width = this.Px(230);
             targetRow.ColumnCount = 2;

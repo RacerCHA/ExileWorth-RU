@@ -3,39 +3,43 @@ using System.Runtime.InteropServices;
 
 namespace ExileWorth.Windows;
 
-/// <summary>
-/// The Vaal Red glass palette shared with the macOS app (packages/ui/src/tokens.ts),
-/// flattened onto opaque colours because WinForms cannot blend translucent fills.
-/// </summary>
+/// <summary>Opaque WinForms surfaces for the desktop and game overlay.</summary>
 internal static class WindowTheme
 {
-    // Surfaces, darkest first.
-    public static readonly Color Window = Color.FromArgb(12, 10, 11);
-    public static readonly Color Rail = Color.FromArgb(18, 14, 16);
-    public static readonly Color Background = Color.FromArgb(15, 12, 14);
-    public static readonly Color Overlay = Color.FromArgb(19, 14, 16);
-    public static readonly Color Card = Color.FromArgb(25, 21, 23);
-    public static readonly Color Raised = Color.FromArgb(33, 28, 30);
-    public static readonly Color Sunken = Color.FromArgb(10, 8, 9);
-    public static readonly Color Chip = Color.FromArgb(28, 24, 26);
-    public static readonly Color Hover = Color.FromArgb(40, 33, 36);
+    public static bool IsLight { get; private set; }
 
-    // Lines.
-    public static readonly Color Hairline = Color.FromArgb(31, 27, 29);
-    public static readonly Color Border = Color.FromArgb(42, 37, 39);
-    public static readonly Color BorderStrong = Color.FromArgb(58, 52, 54);
-    public static readonly Color RimLight = Color.FromArgb(52, 47, 49);
+    private static Color Rgb(int rgb) => Color.FromArgb(255, (rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255);
+    private static Color Tone(int night, int day) => Rgb(IsLight ? day : night);
 
-    // Text.
-    public static readonly Color Foreground = Color.FromArgb(253, 249, 247);
-    public static readonly Color Body = Color.FromArgb(224, 213, 206);
-    public static readonly Color Secondary = Color.FromArgb(193, 182, 174);
-    public static readonly Color Muted = Color.FromArgb(162, 152, 144);
-    public static readonly Color Dim = Color.FromArgb(143, 133, 126);
-    public static readonly Color Faint = Color.FromArgb(95, 90, 84);
-    public static readonly Color Disabled = Color.FromArgb(67, 64, 60);
+    public static Color Window => Tone(0x080E18, 0xE2EAF5);
+    public static Color Rail => Tone(0x0C1524, 0xEAF0F9);
+    public static Color Background => Tone(0x0A111D, 0xF2F6FB);
+    public static Color Overlay => Tone(0x0D1522, 0xF6F9FE);
+    public static Color Card => Tone(0x121E30, 0xFFFFFF);
+    public static Color Raised => Tone(0x19283E, 0xF3F7FC);
+    public static Color Sunken => Tone(0x080F1A, 0xE9EFF7);
+    public static Color Chip => Tone(0x152338, 0xF7FAFF);
+    public static Color Hover => Tone(0x213451, 0xE0EAF8);
 
-    // Brand. Set by ApplyTheme; Vaal Red is the default, as on macOS.
+    public static Color Hairline => Tone(0x1C2A3F, 0xDCE5F0);
+    public static Color Border => Tone(0x243650, 0xCFDBEB);
+    public static Color BorderStrong => Tone(0x354A67, 0xADBED5);
+    public static Color RimLight => Tone(0x2F425D, 0xC4D3E5);
+
+    public static Color Foreground => Tone(0xF1F7FF, 0x0C1C32);
+    public static Color Body => Tone(0xD5E3F8, 0x203754);
+    public static Color Secondary => Tone(0xB6C8E1, 0x364E6B);
+    public static Color Muted => Tone(0xA3B5D0, 0x465F7B);
+    public static Color Dim => Tone(0x8FA6C4, 0x4C6583);
+    public static Color Faint => Tone(0x8199B8, 0x566D89);
+    public static Color Disabled => Tone(0x596C89, 0x899AB2);
+
+    // Price movement and presence are distinct from the blue action colour.
+    public static Color Up => Tone(0x8FAE6A, 0x326F38);
+    public static Color UpText => Tone(0xB3D197, 0x246435);
+    public static Color Down => Tone(0xD99859, 0xA24F17);
+    public static Color Gold => Tone(0xF2CF95, 0x855307);
+
     public static Color Accent { get; private set; }
     public static Color AccentText { get; private set; }
     public static Color Action { get; private set; }
@@ -47,42 +51,57 @@ internal static class WindowTheme
     public static Color AccentBorder { get; private set; }
     public static Color AccentSoftText { get; private set; }
     public static Color Glow { get; private set; }
-    public static string ThemeName { get; private set; } = "vaalRed";
+    public static string ThemeName { get; private set; } = "midnight";
 
-    /// <summary>The accent palettes the macOS app has offered (packages/ui tokens history).</summary>
+    // Keep saved accent choices. An unset theme and the former red default
+    // both resolve to the first blue palette.
     public static readonly (string Id, string Label, Color Accent, Color AccentText, Color Action, Color ActionText)[] Themes =
     [
-        ("vaalRed", "Красный ваал", Color.FromArgb(158, 17, 34), Color.FromArgb(221, 85, 96), Color.FromArgb(184, 21, 39), Color.White),
-        ("emberGold", "Золото", Color.FromArgb(217, 178, 95), Color.FromArgb(231, 200, 128), Color.FromArgb(176, 58, 58), Color.White),
-        ("coldSteel", "Сталь", Color.FromArgb(143, 184, 216), Color.FromArgb(169, 204, 230), Color.FromArgb(69, 132, 179), Color.FromArgb(12, 16, 22)),
-        ("verdantRot", "Зелень", Color.FromArgb(158, 200, 114), Color.FromArgb(182, 217, 146), Color.FromArgb(77, 127, 71), Color.White),
-        ("vaalViolet", "Фиолетовый", Color.FromArgb(180, 138, 217), Color.FromArgb(201, 168, 230), Color.FromArgb(122, 79, 168), Color.White),
-        ("boneAsh", "Пепел", Color.FromArgb(216, 211, 200), Color.FromArgb(230, 226, 218), Color.FromArgb(138, 131, 120), Color.FromArgb(15, 15, 16)),
+        ("midnight", "Сапфир", Rgb(0x378AFE), Rgb(0x79BFFF), Rgb(0x1762D3), Color.White),
+        ("dayBlue", "Светлая", Rgb(0x2273D9), Rgb(0x094FA4), Rgb(0x125DBF), Color.White),
+        ("coldSteel", "Сталь", Rgb(0x8FB8D8), Rgb(0xA9CCE6), Rgb(0x568BC0), Rgb(0x091522)),
+        ("emberGold", "Золото", Rgb(0xD9B25F), Rgb(0xE7C880), Rgb(0xE7B859), Rgb(0x211505)),
+        ("verdantRot", "Зелень", Rgb(0x9EC872), Rgb(0xB6D992), Rgb(0x396C38), Color.White),
+        ("vaalViolet", "Фиолетовый", Rgb(0xB48AD9), Rgb(0xC9A8E6), Rgb(0x7347A1), Color.White),
+        ("boneAsh", "Пепел", Rgb(0xD8D3C8), Rgb(0xE6E2DA), Rgb(0xB9B2A6), Rgb(0x0F0F10)),
     ];
 
-    /// <summary>Raised after the accent changes so open windows can repaint.</summary>
     public static event Action? ThemeChanged;
+    static WindowTheme() => ApplyTheme(null, notify: false);
 
-    static WindowTheme() => ApplyTheme("vaalRed", notify: false);
+    // WinForms stores colours on already-created controls. Rebind the old
+    // token values on a switch, including hidden pages, without replacing
+    // controls or resetting the item, scroll position or edited minimums.
+    private static Color[] Tokens() => [Window, Rail, Background, Overlay, Card, Raised, Sunken, Chip, Hover,
+        Hairline, Border, BorderStrong, RimLight, Foreground, Body, Secondary, Muted, Dim, Faint, Disabled,
+        Up, UpText, Down, Gold, AccentText, AccentFill, AccentBorder, AccentSoftText];
+    private static readonly Dictionary<Color, Color> Replacement = [];
 
     public static void ApplyTheme(string? id, bool notify = true)
     {
         var theme = Themes.FirstOrDefault(entry => entry.Id == id);
         if (theme.Id is null) theme = Themes[0];
+        var old = Tokens();
         ThemeName = theme.Id;
+        IsLight = theme.Id == "dayBlue";
         Accent = theme.Accent;
         AccentText = theme.AccentText;
         Action = theme.Action;
         ActionText = theme.ActionText;
-        ActionHover = Mix(theme.Action, Color.White, 0.12);
-        ActionEdge = Mix(theme.Action, Color.White, 0.3);
-        // Tints are mixed onto the near-black surface, which WinForms cannot blend for us.
-        AccentFill = Mix(Card, theme.Accent, 0.24);
-        AccentFillHover = Mix(Card, theme.Accent, 0.32);
-        AccentBorder = Mix(Card, theme.Accent, 0.55);
-        AccentSoftText = Mix(theme.AccentText, Color.White, 0.7);
-        Glow = theme.Id == "vaalRed" ? Color.FromArgb(207, 31, 45) : theme.Accent;
-        if (notify) ThemeChanged?.Invoke();
+        ActionHover = Mix(Action, ActionText == Color.White ? Color.Black : Color.White, 0.1);
+        ActionEdge = Mix(Action, IsLight ? Color.Black : Color.White, 0.24);
+        AccentFill = Mix(Card, Accent, IsLight ? 0.13 : 0.23);
+        AccentFillHover = Mix(Card, Accent, IsLight ? 0.19 : 0.31);
+        AccentBorder = Mix(Card, Accent, IsLight ? 0.68 : 0.58);
+        AccentSoftText = Mix(AccentText, Foreground, IsLight ? 0.1 : 0.64);
+        Glow = Accent;
+        if (!notify) return;
+        Replacement.Clear();
+        var current = Tokens();
+        for (int i = 0; i < old.Length; i++)
+            if (old[i] != current[i]) Replacement[old[i]] = current[i];
+        try { ThemeChanged?.Invoke(); }
+        finally { Replacement.Clear(); }
     }
 
     public static Color Mix(Color from, Color to, double amount) => Color.FromArgb(
@@ -104,14 +123,12 @@ internal static class WindowTheme
     /// <summary>Repaints a window and everything in it after a theme change.</summary>
     public static void Repaint(Control root)
     {
-        root.Invalidate(true);
+        if (Replacement.TryGetValue(root.BackColor, out var surface)) root.BackColor = surface;
+        if (Replacement.TryGetValue(root.ForeColor, out var text)) root.ForeColor = text;
+        if (root is Card card && Replacement.TryGetValue(card.Edge, out var edge)) card.Edge = edge;
         foreach (Control child in root.Controls) Repaint(child);
+        root.Invalidate();
     }
-
-    // Price movement and presence avoid red and green, as on macOS.
-    public static readonly Color Up = Color.FromArgb(143, 174, 106);
-    public static readonly Color UpText = Color.FromArgb(179, 209, 151);
-    public static readonly Color Down = Color.FromArgb(192, 134, 79);
 
     public static readonly string SansFamily = Pick("Segoe UI Variable Text", "Segoe UI");
     public static readonly string DisplayFamily = Pick("Segoe UI Variable Display", "Segoe UI Semibold", "Segoe UI");
@@ -198,10 +215,10 @@ internal static class WindowTheme
 
     public static string ExchangeAmount(double value) => value.ToString("G4");
 
-    /// <summary>Dark title bar whose caption matches the window, with Windows 11 rounding.</summary>
+    /// <summary>Native title bar whose caption matches the window, with Windows 11 rounding.</summary>
     public static void ApplyTitleBar(nint handle, Color caption)
     {
-        int enabled = 1;
+        int enabled = IsLight ? 0 : 1;
         _ = DwmSetWindowAttribute(handle, 20, ref enabled, sizeof(int)); // immersive dark mode
         int rounded = 2;
         _ = DwmSetWindowAttribute(handle, 33, ref rounded, sizeof(int)); // round corners
@@ -211,7 +228,7 @@ internal static class WindowTheme
         _ = DwmSetWindowAttribute(handle, 34, ref border, sizeof(int)); // border colour (Win11)
     }
 
-    /// <summary>Rounded corners and a red rim for borderless popups on Windows 11.</summary>
+    /// <summary>Rounded corners and an accent rim for borderless popups on Windows 11.</summary>
     public static void ApplyPopupFrame(nint handle)
     {
         int rounded = 2;
@@ -220,9 +237,9 @@ internal static class WindowTheme
         _ = DwmSetWindowAttribute(handle, 34, ref border, sizeof(int));
     }
 
-    public static ContextMenuStrip Menu() => new()
+    public static ContextMenuStrip Menu() => new ThemedMenu()
     {
-        Renderer = new DarkMenuRenderer(),
+        Renderer = new OverlayMenuRenderer(),
         BackColor = Raised,
         ForeColor = Body,
         ShowImageMargin = false,
@@ -231,11 +248,21 @@ internal static class WindowTheme
         Padding = new Padding(4),
     };
 
+    private sealed class ThemedMenu : ContextMenuStrip
+    {
+        protected override void OnOpening(System.ComponentModel.CancelEventArgs e)
+        {
+            BackColor = Raised;
+            ForeColor = Body;
+            base.OnOpening(e);
+        }
+    }
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
 }
 
-internal sealed class DarkMenuRenderer() : ToolStripProfessionalRenderer(new DarkMenuColors())
+internal sealed class OverlayMenuRenderer() : ToolStripProfessionalRenderer(new OverlayMenuColors())
 {
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
@@ -265,7 +292,7 @@ internal sealed class DarkMenuRenderer() : ToolStripProfessionalRenderer(new Dar
         WindowTheme.FillRounded(e.Graphics, bounds, 5, fill);
     }
 
-    private sealed class DarkMenuColors : ProfessionalColorTable
+    private sealed class OverlayMenuColors : ProfessionalColorTable
     {
         public override Color ToolStripDropDownBackground => WindowTheme.Raised;
         public override Color MenuBorder => WindowTheme.BorderStrong;

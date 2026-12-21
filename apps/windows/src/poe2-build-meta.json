@@ -1,0 +1,48 @@
+{
+  "source": "https://ninthskygames.com/en/poe2/guides/poe2-build-tier-list",
+  "capturedAt": "2026-12-20",
+  "league": "Conquerors of Wraeclast",
+  "characters": 124079,
+  "builds": [
+    { "class": "Master at Arms", "skill": "Engage", "classPct": 23.4, "skillPct": 79 },
+    {
+      "class": "Acolyte of Chayula",
+      "skill": "Herald of Chayula",
+      "classPct": 14,
+      "skillPct": 64
+    },
+    { "class": "Infiltrator", "skill": "Gas Arrow", "classPct": 9.6, "skillPct": 58 },
+    { "class": "Deadeye", "skill": "Ice Shot", "classPct": 6.1, "skillPct": 76 },
+    {
+      "class": "Gemling Legionnaire",
+      "skill": "Oil Grenade",
+      "classPct": 5.8,
+      "skillPct": 81
+    },
+    {
+      "class": "Infernalist",
+      "skill": "Ravenous Swarm",
+      "classPct": 5.8,
+      "skillPct": 43
+    },
+    { "class": "Titan", "skill": "Sunder", "classPct": 4.4, "skillPct": 70 },
+    { "class": "Assassin", "skill": "Eclipse", "classPct": 4.2, "skillPct": 50 },
+    { "class": "Knight", "skill": "War Banner", "classPct": 3, "skillPct": 96 },
+    { "class": "Blood Mage", "skill": "Exsanguinate", "classPct": 3, "skillPct": 52 },
+    {
+      "class": "Spirit Walker",
+      "skill": "Wild Protector",
+      "classPct": 2.6,
+      "skillPct": 99
+    },
+    { "class": "Stormweaver", "skill": "Comet", "classPct": 2.1, "skillPct": 76 },
+    { "class": "Pathfinder", "skill": "Gas Arrow", "classPct": 2.1, "skillPct": 40 },
+    { "class": "Lich", "skill": "Essence Drain", "classPct": 1.9, "skillPct": 59 },
+    {
+      "class": "Smith of Kitava",
+      "skill": "Infernal Cry",
+      "classPct": 1.4,
+      "skillPct": 65
+    }
+  ]
+}

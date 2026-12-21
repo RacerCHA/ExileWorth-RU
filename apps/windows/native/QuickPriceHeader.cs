@@ -1,0 +1,94 @@
+namespace ExileWorth.Windows;
+
+internal sealed record QuickEstimate(string Basis, string Source, string Reason, string Confidence, double? Low = null,
+    double? High = null, double? Unit = null, double? Score = null, long? At = null, long? Sample = null,
+    long? Quantity = null, string? Build = null, string? League = null)
+{
+    private static string Price(double value) => value switch
+    {
+        >= 10000 => value.ToString("N0"),
+        >= 100 => value.ToString("0.#"),
+        >= 1 => value.ToString("0.##"),
+        >= 0.0001 => value.ToString("0.####"),
+        _ => "<0,0001"
+    };
+    public string Amount => Low is not > 0 ? "Нет цены"
+        : (High > Low && Price(High.Value) != Price(Low.Value)
+            ? $"{Price(Low.Value)}–{Price(High.Value)}" : Price(Low.Value)) + " ex";
+    public string Label => Basis switch
+    {
+        "exchange" => Quantity > 1 ? $"За {Quantity} шт." : "Биржевой курс",
+        "unique" => "Ориентир по базе",
+        "listings" => Confidence == "low" ? "Грубая оценка" : "Цены аналогов",
+        "materials" => "Расход на сферы",
+        _ => "Мало данных",
+    };
+    public string Feature => Basis switch
+    {
+        "exchange" when Unit > 0 => $"1 шт. ≈ {Price(Unit.Value)} ex" + (Sample > 0 ? $"   ·   объём {Sample:N0} шт." : ""),
+        "unique" => $"Объявлений в индексе   {Sample:N0}",
+        _ when Score != null => $"Спрос по свойствам   {Score:0}/100" + (Build is null ? "" : "   ·   " + Build),
+        _ => "Проверьте предложения в выбранной лиге"
+    };
+    public string Footnote
+    {
+        get
+        {
+            if (At is not > 0 or > 253402300799999) return Source;
+            var age = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(At.Value);
+            string time = age.TotalHours >= 1 ? $"{(int)age.TotalHours} ч" : $"{Math.Max(0, (int)age.TotalMinutes)} мин";
+            return $"{Source}   ·   {time} назад" + (Confidence == "low" ? "   ·   мало данных" : "");
+        }
+    }
+    public string Hint => Basis switch
+    {
+        "exchange" => "За сколько можно обменять сейчас?\nНажмите «Поиск» для проверки предложений биржи.",
+        "unique" => "Цена зависит от значений свойств и гнёзд.\nПроверьте похожие варианты через «Поиск».",
+        "materials" => "Цены продажи пока нет. Вверху показан расход на сферы.\nНажмите «Поиск», чтобы сравнить с объявлениями.",
+        "listings" when Confidence == "low" => "Мало точных совпадений. Сверьте свойства и цены.\n«Поиск» покажет актуальные предложения.",
+        "listings" => "Ориентир из недавних объявлений этой лиги.\n«Поиск» обновит список продавцов.",
+        _ => "Мало данных по этой вещи.\nПроверьте предложения через «Поиск»."
+    };
+    public string Describe() => $"Предварительно. {Label} {Amount}. {Feature}. {Reason}. {Footnote}";
+}
+
+internal sealed partial class PriceHeader
+{
+    private QuickEstimate? quick;
+    private Font ValueFont => WindowTheme.Mono(compact ? 12f : 15f, FontStyle.Bold);
+    private Font FeatureFont => WindowTheme.Sans(compact ? 9f : 10f, FontStyle.Bold);
+    private int TopHeight => Math.Max(Line(TitleFont), Line(ValueFont)) + this.Px(4);
+    private int QuickHeight => TopHeight + Line(FeatureFont) + Line(MetaFont) * 3 + this.Px(39);
+    private void DrawQuick(Graphics g, QuickEstimate q)
+    {
+        int pad = this.Px(compact ? 12 : 4), w = Width - 2 * pad, y = this.Px(7);
+        if (w <= 0) return;
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
+            TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+        void Draw(string value, Font font, Color ink, int h, int left = 0, int? width = null, bool right = false) =>
+            TextRenderer.DrawText(g, value, font, new Rectangle(pad + left, y, Math.Max(0,width ?? w), h), ink,
+                flags | (right ? TextFormatFlags.Right : TextFormatFlags.Left));
+        int gap = this.Px(10), h = Line(MetaFont) + this.Px(3);
+        int right = Math.Min(w * 2 / 3, Math.Max(this.Px(135), TextRenderer.MeasureText(g, q.Amount, ValueFont, Size.Empty, flags).Width + this.Px(3)));
+        Draw("ПРЕДВАРИТЕЛЬНО", MetaFont, WindowTheme.AccentSoftText, h, 0, w - right);
+        Draw(q.Label, MetaFont, WindowTheme.Secondary, h, w - right, right, true);
+        y += h;
+        Draw(title, TitleFont, WindowTheme.Foreground, TopHeight, 0, w - right - gap);
+        Draw(q.Amount, ValueFont, q.Low is null ? WindowTheme.Muted : q.Basis == "materials" ? WindowTheme.Gold : WindowTheme.AccentSoftText,
+            TopHeight, w - right, right, true);
+        y += TopHeight + this.Px(5);
+        var track = new Rectangle(pad, y, w, this.Px(3));
+        WindowTheme.FillRounded(g, track, 1, WindowTheme.BorderStrong);
+        if (q.Score is > 0)
+        {
+            track.Width = Math.Max(2, (int)(w * Math.Clamp(q.Score.Value, 0, 100) / 100));
+            WindowTheme.FillRounded(g, track, 1, WindowTheme.Accent);
+        }
+        y += this.Px(9);
+        Draw(q.Feature, FeatureFont, WindowTheme.Body, Line(FeatureFont) + this.Px(2));
+        y += Line(FeatureFont) + this.Px(4);
+        Draw(q.Reason, MetaFont, WindowTheme.Secondary, h);
+        y += h;
+        Draw(q.Footnote, MetaFont, WindowTheme.Muted, h);
+    }
+}

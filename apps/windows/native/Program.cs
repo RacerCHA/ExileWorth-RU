@@ -42,7 +42,10 @@ internal static class Program
         if (!first && startHidden) return;
         if (!first && !ReplaceOlderInstance(singleInstance, steam)) return;
         ApplicationConfiguration.Initialize();
-        Application.Run(new PriceWindow(reveal, startHidden));
+        // The palette must be active before WinForms creates the fields of PriceWindow.
+        var preferences = DesktopPreferences.Load();
+        WindowTheme.ApplyTheme(preferences.Theme, notify: false);
+        Application.Run(new PriceWindow(reveal, startHidden, preferences));
     }
 
     /// <summary>
@@ -70,14 +73,19 @@ internal static class Program
             }
             if (steam) return false;
             string? other = running.Select(VersionOf).FirstOrDefault(version => version is not null);
-            if (other is null || other == Version)
+            if (other is null)
             {
-                MessageBox.Show("Нажмите ^ рядом с часами Windows, затем правой кнопкой мыши по значку ExileWorth и выберите «Открыть ExileWorth».", "ExileWorth");
+                MessageBox.Show("Закройте предыдущую копию CHApoe Overlay или ExileWorth через значок в трее и повторите запуск.", "CHApoe Overlay");
+                return false;
+            }
+            if (other == Version)
+            {
+                MessageBox.Show("Нажмите ^ рядом с часами Windows, затем правой кнопкой мыши по значку CHApoe Overlay и выберите «Открыть CHApoe Overlay».", "CHApoe Overlay");
                 return false;
             }
             var answer = MessageBox.Show(
-                $"В трее запущена другая версия ExileWorth ({other}). Она мешает запуску {Version}.\n\n" +
-                $"Закрыть {other} и запустить {Version}?", "ExileWorth", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+                $"В трее запущена другая версия CHApoe Overlay ({other}). Она мешает запуску {Version}.\n\n" +
+                $"Закрыть {other} и запустить {Version}?", "CHApoe Overlay", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
             if (answer != DialogResult.Yes) return false;
             foreach (var process in running)
             {

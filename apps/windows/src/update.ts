@@ -8,7 +8,7 @@ import {
   type UpdateStatus,
 } from '@vaaluation/updates';
 
-const USER_AGENT = 'ExileWorth-Windows (+https://github.com/wild-butterfly/ExileWorth)';
+const USER_AGENT = 'CHApoe-Overlay (+https://github.com/RacerCHA/ExileWorth-RU)';
 
 const realFetch: UpdateFetch = (url, init) =>
   fetch(url, { headers: init.headers, signal: AbortSignal.timeout(15_000) });

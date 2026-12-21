@@ -61,6 +61,7 @@ export type { RateLimitRule, RateLimitState } from './rateLimit';
 export { TradeError } from './types';
 export type {
   FetchResult,
+  FetchResultItem,
   Listing,
   ListingPrice,
   SearchResponse,

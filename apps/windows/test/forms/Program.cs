@@ -28,6 +28,7 @@ internal static class FormsCheck
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        ThemeChecks.Verify();
         Directory.CreateDirectory("dist");
         var state = DesktopPreferences.Default with { Options = new PriceOptions(Tier:3, TierSide:"suffix") };
         using var pages = new DesktopPages(state, prefs => state = prefs, () => "Standard",
@@ -37,7 +38,7 @@ internal static class FormsCheck
         pages.Settings.Dock = DockStyle.Fill;
         form.Show();
         var controls = Children(pages.Settings).ToArray();
-        foreach (string key in new[] { "Редкие", "Порог тира", "Какие свойства", "Цены экипировки", "Желаемое свойство", "Бюджет на расчёт" })
+        foreach (string key in new[] { "Редкие", "Порог тира", "Какие свойства", "Уточнение цены", "Желаемое свойство", "Бюджет на расчёт" })
             if (!controls.Any(c => c.AccessibleName == key && c.Visible && c.Width > 20))
                 throw new Exception("Unavailable setting: " + key);
         var useAll = controls.OfType<Button>().Single(c=>c.AccessibleName=="Все свойства для всех редкостей");
@@ -60,13 +61,13 @@ internal static class FormsCheck
         using var overlay = new GamePriceOverlay((_,_,_)=>{}, (_,_)=>{}, ()=>state, (_,_,_)=>{}, _=>{}, _=>{});
         overlay.ClientSize = new Size(520, 860);
         overlay.ShowGame("poe2");
-        overlay.SetLeagues([new League("Standard","Standard")],"Standard");
+        overlay.SetLeagues([new League("Conquerors of Wraeclast","Conquerors of Wraeclast")],"Conquerors of Wraeclast");
         overlay.Show();
         var listings = Enumerable.Range(1,10).Select(i=>new Listing(i,"exalted","Fixture "+i,82,"online")).ToArray();
         // Verify the actual Windows JSON contract and the bundled worker with no
         // live trade traffic, then render the same filters a user sees on a 429.
         const string copy = "Класс предмета: Кольца\nРедкость: Редкий\nГнев ветра\nКольцо с аметистом\n--------\nУровень предмета: 82\n--------\n+82 к максимуму здоровья\n+31% к сопротивлению огню\n+23% к сопротивлению молнии\n+20% к сопротивлению холоду\n+20 к максимуму маны";
-        using var archive = System.IO.Compression.ZipFile.OpenRead("dist/ExileWorth-Windows-x64.zip");
+        using var archive = System.IO.Compression.ZipFile.OpenRead("dist/CHApoe-Overlay-Windows-x64.zip");
         foreach (var name in new[] { "node.exe", "worker.cjs" })
         {
             using var input = archive.Entries.Single(e=>e.Name == name).Open();
@@ -83,6 +84,23 @@ internal static class FormsCheck
             new TypicalPrice(5,"exalted",5,"exalted"),10,null,false,true,null,Game:"poe2");
         overlay.Present(price, "");
         Render(overlay, "price");
+        if (preview.Estimate?.Score is null || !preview.WaitForSearch(null)) throw new Exception("No quick gear preview");
+        var quick = price with { Listings = [], Total = 0, Typical = null, Estimate = preview.Estimate, AwaitingSearch = true };
+        overlay.Present(quick, "«Поиск» уточнит цену по текущим предложениям.");
+        Render(overlay, "quick-gear");
+        var bow = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
+            text = "Item Class: Bows\nRarity: Rare\nDoom Arc\nCrude Bow\n--------\nItem Level: 82\n--------\n+4 to Level of all Projectile Skills\n15% increased Attack Speed\n120% increased Physical Damage" })).GetAwaiter().GetResult();
+        overlay.Present(quick with { Title = bow.ItemName, Filters = bow.Filters, Estimate = bow.Estimate }, "«Поиск» уточнит цену по текущим предложениям.");
+        Render(overlay, "quick-build");
+        var stack = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
+            text = "Класс предмета: Валюта\nРедкость: Валюта\nБожественная сфера\n--------\nРазмер стопки: 2/10" })).GetAwaiter().GetResult();
+        if (stack.Equipment || !stack.WaitForSearch(null)) throw new Exception("Exchange preview triggers unwanted trade");
+        // CI can run after the built-in hourly snapshot expires.
+        var quote = stack.Estimate?.Basis == "exchange" ? stack.Estimate :
+            new QuickEstimate("exchange", "Биржа GGG · тест", "Цена по объёму сделок", "high", 620, 620, 310, Quantity: 2, Sample: 1200);
+        if (quote.Quantity != 2 || Math.Abs((quote.Low ?? 0) - 2 * (quote.Unit ?? -1)) > 0.01) throw new Exception("Bad stack price");
+        overlay.Present(quick with { Title = stack.ItemName, Filters = [], Estimate = quote, Equipment = false }, "«Поиск» уточнит цену по текущим предложениям.");
+        Render(overlay, "quick-exchange");
         const string detailed = "Класс предмета: Кольца\nРедкость: Редкий\nГнев ветра\nКольцо с аметистом\n--------\nУровень предмета: 82\n--------\n" +
             "{ Префикс «Здоровый» (Уровень: 2) — Здоровье }\n+82 к максимуму здоровья\n" +
             "{ Суффикс «Огня» (Уровень: 3) — Огонь }\n+31% к сопротивлению огню\n" +
@@ -93,7 +111,7 @@ internal static class FormsCheck
         var tiered = Preview(tierOptions);
         var chosen = tiered.Filters.Where(f=>f.Enabled && f.Key.Contains(":explicit.")).ToArray();
         if (chosen.Length != 2 || !chosen.Any(f=>f.Label.StartsWith("T1 ")) || !chosen.Any(f=>f.Label.StartsWith("T3 ")) ||
-            tiered.WaitForSearch(tierOptions) || !tiered.WaitForSearch(tierOptions with { ManualSearch = true }))
+            !tiered.WaitForSearch(tierOptions) || tiered.WaitForSearch(tierOptions with { AutoCompare = true }))
             throw new Exception("Expected exactly the T1 and T3 suffixes.");
         var none = Preview(tierOptions with {Tier = 1, TierSide = "prefix"});
         if (!none.TierEmpty || !none.WaitForSearch(tierOptions)) throw new Exception("Empty filters should pause search.");
@@ -141,6 +159,22 @@ internal static class FormsCheck
         if (offline is not { Verdict:"unknown", Advice: CraftAdvice.Wait, Chance: > 0, Expensive:null, Steps.Length: > 0 }) throw new Exception("Offline craft");
         overlay.PresentCraft(offline);
         Render(overlay, "craft-offline");
+        CraftResult Step(string text, CraftResult? last) => Task.Run(() => worker.SendAsync<CraftResult>(new
+            { action="craftStep", game="poe2", preferred="Conquerors of Wraeclast", mode="quick", text, previous=last?.Session })).GetAwaiter().GetResult();
+        var first = Step(copy[..copy.LastIndexOf('\n')], null);
+        var second = Step(copy, first);
+        if (!second.Local || second.Completed != 1 || second.Spent != 1 || Step(copy, second).Spent != 1)
+            throw new Exception("Wrong craft progression");
+        overlay.PresentCraft(second);
+        if (!Find("Сброс").Enabled || !Find("По рынку").Enabled) throw new Exception("Market or reset disabled");
+        Render(overlay, "craft-step");
+        WindowTheme.ApplyTheme("dayBlue");
+        overlay.PresentCraft(second);
+        Render(overlay, "craft-light");
+        WindowTheme.ApplyTheme("midnight");
+        overlay.Present(price with { CooldownSeconds = 580 }, "Пауза");
+        if (Find("По рынку").Enabled || !Find("Пересчитать").Enabled) throw new Exception("Cooldown should affect only trade");
+        overlay.Present(price, "");
         overlay.ClientSize = new Size(460, 430);
         overlay.PresentCraft(null,true);
         if (Find("Расчёт…").Enabled || report.AccessibleDescription != null) throw new Exception("Loading state");

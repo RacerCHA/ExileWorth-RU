@@ -116,6 +116,69 @@ function parseListing(value: unknown): Listing | null {
   };
 }
 
+// Keep only the public item fields needed to compare equipment. Drop unknown
+// nested fields, markup and unbounded free text at the response boundary.
+function description(value: unknown): string {
+  const text = isRecord(value) ? value.description : value;
+  if (typeof text !== 'string' || text.length > 512) return '';
+  // PoE 2's trade2 uses rich text, e.g. [Resistances|Fire Resistance].
+  return text.replace(/\[(?:[^[\]|\n]*\|)?([^[\]|\n]+)\]/g, '$1').trim();
+}
+
+function comparableFields(item: Record<string, unknown>) {
+  const fields: Record<string, string[]> = {};
+  for (const name of [
+    'implicitMods',
+    'explicitMods',
+    'fracturedMods',
+    'craftedMods',
+    'runeMods',
+  ]) {
+    const lines = item[name];
+    if (Array.isArray(lines))
+      fields[name] = lines.slice(0, 24).map(description).filter(Boolean);
+  }
+  if (Array.isArray(item.properties)) {
+    fields.properties = item.properties.slice(0, 24).flatMap((p) => {
+      if (
+        !isRecord(p) ||
+        typeof p.name !== 'string' ||
+        !/^(?:Armour|Evasion Rating|Energy Shield|Physical Damage|Elemental Damage|Attacks per Second|Critical Hit Chance|Critical Strike Chance|Block Chance|Spirit|Quality)$/.test(
+          description(p.name),
+        ) ||
+        !Array.isArray(p.values)
+      )
+        return [];
+      const values = p.values
+        .slice(0, 6)
+        .flatMap((pair) =>
+          Array.isArray(pair) &&
+          typeof pair[0] === 'string' &&
+          /^[+%., 0-9-]{1,48}$/.test(pair[0])
+            ? [pair[0]]
+            : [],
+        );
+      return values.length ? [description(p.name) + ': ' + values.join(', ')] : [];
+    });
+  }
+  return {
+    ...fields,
+    ...(Array.isArray(item.sockets) && item.sockets.length <= 24
+      ? { socketCount: item.sockets.length }
+      : {}),
+    ...(typeof item.rarity === 'string'
+      ? { rarity: item.rarity }
+      : typeof item.frameType === 'number' &&
+          Number.isInteger(item.frameType) &&
+          item.frameType >= 0 &&
+          item.frameType <= 3
+        ? { rarity: ['Normal', 'Magic', 'Rare', 'Unique'][item.frameType]! }
+        : {}),
+    ...(typeof item.mirrored === 'boolean' ? { mirrored: item.mirrored } : {}),
+    ...(typeof item.sanctified === 'boolean' ? { sanctified: item.sanctified } : {}),
+  };
+}
+
 export function parseFetchResponse(body: unknown): FetchResponse {
   if (!isRecord(body) || !Array.isArray(body.result)) fail('listing response');
   const results: (FetchResult | null)[] = body.result.map((entry) => {
@@ -127,6 +190,7 @@ export function parseFetchResponse(body: unknown): FetchResponse {
       id: entry.id,
       listing,
       item: {
+        ...comparableFields(item),
         ...(typeof item.name === 'string' ? { name: item.name } : {}),
         ...(typeof item.typeLine === 'string' ? { typeLine: item.typeLine } : {}),
         ...(typeof item.baseType === 'string' ? { baseType: item.baseType } : {}),

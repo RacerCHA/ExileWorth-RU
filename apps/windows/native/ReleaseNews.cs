@@ -34,8 +34,8 @@ internal sealed class ReleaseNews : Panel
 
     public Card Preview(Action open)
     {
-        var card = new Card { AutoSize = true, Dock = DockStyle.Top, Edge = Color.FromArgb(128,52,61),
-            BackColor = Color.FromArgb(40,23,28), Visible = !File.Exists(Flag("dismissed")) };
+        var card = new Card { AutoSize = true, Dock = DockStyle.Top, Edge = WindowTheme.AccentBorder,
+            BackColor = WindowTheme.AccentFill, Visible = !File.Exists(Flag("dismissed")) };
         var row = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, Margin = Padding.Empty };
         foreach (var type in new[] { SizeType.Percent, SizeType.AutoSize, SizeType.AutoSize })
             row.ColumnStyles.Add(new ColumnStyle(type, type == SizeType.Percent ? 100 : 0));
@@ -70,17 +70,17 @@ internal sealed class ReleaseNews : Panel
         notes = JsonSerializer.Deserialize<Notes>(data, new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         notes = notes with
         {
-            Id = "exileworth-ru-0.2.2",
-            Title = "ExileWorth RU 0.2.2 для Windows",
-            Summary = "Отбор лучших тиров, копирование без Alt в PoE 2 и совет по крафту для одной вещи.",
+            Id = "chapoe-overlay-0.3.0",
+            Title = "CHApoe Overlay 0.3.0 · на базе ExileWorth",
+            Summary = "Оценка PoE 2 сразу после копирования. Торговля по кнопке «Поиск».",
             Changes = [
-                "Для лучших тиров выберите «От T1 до порога». Можно оставить только префиксы или суффиксы. При пороге T3 подходят T1, T2 и T3.",
-                "Если тир не указан, пробуем определить его по базе и диапазону значений. Оценка отмечена знаком ≈. Неизвестные тиры не отмечаются.",
-                "В PoE 2 при копировании больше не нажимаем Alt. Если сама горячая клавиша закрепляет подсказки, назначьте на оценку свободную кнопку без Alt.",
-                "Чтобы запрашивать цены реже, выберите «Цены экипировки → По кнопке „Поиск“».",
-                "Крафт показывает, что делать с одной вещью и как часто модель промахивается. Шаги со сферами раскрываются по нажатию."
+                "Для валюты видны курс биржи, объём и цена стопки. Для уникальных вещей используем индекс poe.ninja.",
+                "Спрос по свойствам показан в баллах. После поиска сохраняем цены похожих вещей из той же лиги на сутки. Расход на сферы не показывает цену продажи.",
+                "«Крафт» показывает шанс получить свойство и расходы. «По рынку» сравнит цены до и после улучшения.",
+                "После каждой сферы снова оцените предмет на вкладке «Крафт». Оверлей покажет изменение и пересчитает следующий шаг.",
+                "Для автоматического поиска включите «Уточнение цены → Сразу после оценки»."
             ],
-            Windows = "После каждого изменения предмета заново проверьте его и оставшийся бюджет."
+            Windows = "Новые синие темы, прежние настройки и горячие клавиши."
         };
         using var source = Resource("runeshapes.png");
         using var original = Image.FromStream(source);

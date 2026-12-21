@@ -7,7 +7,8 @@ namespace ExileWorth.Windows;
 internal sealed record PriceView(
     string Title, string Meta, IReadOnlyList<Listing> Listings, IReadOnlyList<Modifier> Filters,
     TypicalPrice? Typical, int Total, string? Currency, bool Busy, bool HasItem, Uri? TradeUrl, int CooldownSeconds = 0, bool Exchange = false,
-    string ExchangeUnit = "chaos", string Status = "securable", string Game = "poe1", string? Rewards = null, string? LimitExplanation = null);
+    string ExchangeUnit = "chaos", string Status = "securable", string Game = "poe1", string? Rewards = null, string? LimitExplanation = null,
+    bool Equipment = true, QuickEstimate? Estimate = null, bool AwaitingSearch = false);
 
 /// <summary>
 /// The compact in-game panel. It opens without focus; clicking a minimum input
@@ -106,10 +107,24 @@ internal sealed class GamePriceOverlay : Form
         TabStop = false, Enabled = false, Anchor = AnchorStyles.Right, AccessibleName = "Рассчитать крафт",
     };
     private readonly CraftReport craftReport = new();
+    private readonly FlatButton tradeCraft = new(ButtonKind.Chip, "По рынку")
+    {
+        TabStop = false, Anchor = AnchorStyles.Right, AccessibleName = "Уточнить по объявлениям",
+    };
+    private readonly FlatButton resetCraft = new(ButtonKind.Chip, "Сброс")
+    {
+        TabStop = false, Anchor = AnchorStyles.Right, AccessibleName = "Начать новый план с этой вещи",
+    };
     private readonly Panel craftPage = new() { Dock = DockStyle.Fill };
     private bool craftLoading, craftAvailable;
     private CraftResult? craftSummary;
     public event Action? CraftRequested;
+    public event Action? CraftOpened;
+    public event Action? CraftTradeRequested;
+    public event Action? CraftConfirmRequested;
+    public event Action? CraftResetRequested;
+    public bool CraftTabActive => craftTab.Selected && Visible;
+    public bool IsCraftSelected => CraftTabActive && craftAvailable;
     private readonly Panel pricePage = new() { Dock = DockStyle.Fill };
     private readonly Panel tradePage = new() { Dock = DockStyle.Fill };
     private readonly BufferedTable priceLayout = new() { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Margin = Padding.Empty };
@@ -346,7 +361,7 @@ internal sealed class GamePriceOverlay : Form
         this.preferences = preferences;
         launcher.OpenRequested += OpenTrades;
         DoubleBuffered = true;
-        Text = "ExileWorth — оценка";
+        Text = "CHApoe Overlay — оценка";
         AccessibleName = Text;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
@@ -428,7 +443,7 @@ internal sealed class GamePriceOverlay : Form
             SetPin(false);
             Hide();
         };
-        priceTab.Click += (_, _) => Open(game, preferences().NearCursor);
+        priceTab.Click += (_, _) => OpenPanel(game, preferences().NearCursor, priceTab);
         tradeTab.Click += async (_, _) =>
         {
             SelectTab(tradeTab);
@@ -438,6 +453,7 @@ internal sealed class GamePriceOverlay : Form
         {
             LeavePopup();
             SelectTab(craftTab);
+            CraftOpened?.Invoke();
         };
 
         // Search controls stay in place when an item adds comparison options.
@@ -622,7 +638,7 @@ internal sealed class GamePriceOverlay : Form
         leaguePicker.BringToFront();
         // Any click outside the dropdown closes it.
         foreach (var control in new Control[] { strip, tabs, gameRow, header, toolbar, comparisons, modifiers, listings,
-                     trades, status, search, tradeSite, sellers, craftItem, craftReport, calculateCraft })
+                     trades, status, search, tradeSite, sellers, craftItem, craftReport, calculateCraft, tradeCraft, resetCraft })
             control.MouseDown += (_, _) => ClosePickers();
         ClientSize = new Size(S(OverlayPlacement.DefaultWidth), S(OverlayPlacement.DefaultHeight));
         SelectTab(priceTab);
@@ -641,13 +657,17 @@ internal sealed class GamePriceOverlay : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, this.Px(24)));
         var bar = new BufferedTable
         {
-            Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 2,
+            Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 4,
             Padding = new Padding(this.Px(10), 0, this.Px(10), 0), Margin = Padding.Empty,
         };
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         bar.Controls.Add(craftItem, 0, 0);
-        bar.Controls.Add(calculateCraft, 1, 0);
+        bar.Controls.Add(resetCraft, 1, 0);
+        bar.Controls.Add(tradeCraft, 2, 0);
+        bar.Controls.Add(calculateCraft, 3, 0);
         craftReport.Margin = new Padding(this.Px(12), this.Px(4), this.Px(6), this.Px(6));
         layout.Controls.Add(bar, 0, 0);
         layout.Controls.Add(craftReport, 0, 1);
@@ -657,7 +677,20 @@ internal sealed class GamePriceOverlay : Form
         {
             if (craftLoading || !craftAvailable || busy) return;
             if (HasKeyboardFocus && game != 0) SetForegroundWindow(game);
-            CraftRequested?.Invoke();
+            if (craftSummary?.ConfirmOrb is not null) CraftConfirmRequested?.Invoke();
+            else CraftRequested?.Invoke();
+        };
+        tradeCraft.Click += (_, _) =>
+        {
+            if (craftLoading || !craftAvailable || busy || cooldownSeconds > 0) return;
+            if (HasKeyboardFocus && game != 0) SetForegroundWindow(game);
+            CraftTradeRequested?.Invoke();
+        };
+        resetCraft.Click += (_, _) =>
+        {
+            if (craftLoading || !craftAvailable || busy) return;
+            if (HasKeyboardFocus && game != 0) SetForegroundWindow(game);
+            CraftResetRequested?.Invoke();
         };
     }
 
@@ -672,14 +705,23 @@ internal sealed class GamePriceOverlay : Form
     private void RefreshCraft()
     {
         calculateCraft.Enabled = craftAvailable && !busy && !craftLoading;
-        calculateCraft.Text = craftLoading ? "Расчёт…" : craftSummary is null ? "Рассчитать" : "Пересчитать";
+        bool confirm = craftSummary?.ConfirmOrb is not null;
+        calculateCraft.Text = craftLoading ? "Расчёт…" : confirm ? "Да, это она" : craftSummary is null ? "Рассчитать" : "Пересчитать";
+        calculateCraft.AccessibleName = calculateCraft.Text;
+        resetCraft.Text = confirm ? "Новая вещь" : "Сброс";
+        resetCraft.Visible = confirm || craftSummary?.Completed > 0;
+        resetCraft.Enabled = calculateCraft.Enabled;
+        tradeCraft.Visible = !confirm;
+        tradeCraft.Enabled = calculateCraft.Enabled && cooldownSeconds == 0;
         string? hint = shownGame != "poe2" ? "Чтобы построить план, выберите Path of Exile 2."
             : busy ? "Дождитесь окончания проверки цены."
             : !craftAvailable ? "Оцените предмет экипировки в игре и вернитесь к крафту."
             : null;
         craftReport.ShowPlan(craftAvailable ? craftSummary : null, craftLoading, hint, preferences().Options ?? new PriceOptions());
         craftStatus.Text = craftLoading ? "Можно вернуться к цене. Расчёт продолжится в фоне."
-            : craftSummary?.Steps is { Length: > 0 } ? "Оценка по объявлениям. Цена продажи не гарантирована."
+            : confirm ? "Подтвердите только обычную сферу из плана."
+            : craftSummary?.Steps is { Length: > 0 } ? (craftSummary.Local ? "Модель" : "Объявления") +
+                $" · После сферы оцените предмет снова ({preferences().Hotkeys.Primary})."
             : "Программа только оценивает улучшения и не меняет предмет в игре.";
     }
 
@@ -744,6 +786,7 @@ internal sealed class GamePriceOverlay : Form
         LayoutModifierRows();
     }
 
+    private bool previewOnly;
     private void LayoutModifierRows()
     {
         // Count actual pixels, including multi-line resistance breakdowns. Short items return
@@ -751,7 +794,7 @@ internal sealed class GamePriceOverlay : Form
         int fixedHeight = this.Px(StripHeight) + UpdateBarHeight + (int)priceLayout.RowStyles[0].Height
             + this.Px(32) + (int)priceLayout.RowStyles[2].Height + this.Px(24);
         int room = Math.Max(0, ClientSize.Height - fixedHeight);
-        int limit = room * (modifiers.PropertiesOpen ? 65 : 54) / 100;
+        int limit = previewOnly ? Math.Max(0, room - this.Px(82)) : room * (modifiers.PropertiesOpen ? 65 : 54) / 100;
         int height = modifiers.ItemCount == 0 ? 0 : Math.Min(modifiers.ContentHeight + this.Px(6), limit);
         if (priceLayout.RowStyles[3].Height != height) priceLayout.RowStyles[3].Height = height;
     }
@@ -761,6 +804,24 @@ internal sealed class GamePriceOverlay : Form
         if (IsHandleCreated) WindowTheme.ApplyPopupFrame(Handle);
         WindowTheme.Repaint(this);
         WindowTheme.Repaint(launcher);
+        if (rewards.TextLength > 0) ApplyRewardColors();
+    }
+
+    // RichTextBox stores its selected lines' colours separately from ForeColor.
+    private void ApplyRewardColors()
+    {
+        int start = rewards.SelectionStart, selected = rewards.SelectionLength;
+        rewards.SelectAll();
+        rewards.SelectionColor = WindowTheme.Foreground;
+        int length = 0;
+        foreach (string line in rewards.Lines.TakeWhile(l => l.StartsWith("★ ")))
+            length += line.Length + 1;
+        if (length > 0)
+        {
+            rewards.Select(0, length - 1);
+            rewards.SelectionColor = WindowTheme.Gold;
+        }
+        rewards.Select(start, selected);
     }
 
     protected override void OnHandleCreated(EventArgs e)
@@ -862,7 +923,8 @@ internal sealed class GamePriceOverlay : Form
         FollowGame();
     }
 
-    public void Open(nint target, bool nearCursor) => OpenPanel(target, nearCursor, priceTab);
+    public void Open(nint target, bool nearCursor) =>
+        OpenPanel(target, nearCursor, craftTab.Selected && shownGame == "poe2" ? craftTab : priceTab);
 
     private void OpenPanel(nint target, bool nearCursor, FlatButton tab)
     {
@@ -923,11 +985,11 @@ internal sealed class GamePriceOverlay : Form
         else if (!gameInFront && Visible) FocusLost();
     }
 
-    /// <summary>Shows "ExileWorth X is ready" with Update now, or hides it when there is no newer version.</summary>
+    /// <summary>Shows "CHApoe Overlay X is ready" with Update now, or hides it when there is no newer version.</summary>
     public void ShowUpdate(string? version, bool installing)
     {
         updateVersion = version;
-        updateText.Text = version is null ? "" : installing ? $"Установка ExileWorth {version}…" : $"Доступен ExileWorth {version}";
+        updateText.Text = version is null ? "" : installing ? $"Установка CHApoe Overlay {version}…" : $"Доступен CHApoe Overlay {version}";
         LayoutUpdateBar();
     }
 
@@ -968,38 +1030,36 @@ internal sealed class GamePriceOverlay : Form
         busy = view.Busy;
         cooldownSeconds = view.CooldownSeconds;
         hasItem = view.HasItem;
-        header.Show(view.Title, view.Meta, view.Typical, view.Total, view.Exchange);
-        craftAvailable = view.Game == "poe2" && view.HasItem && !view.Exchange && view.Rewards is null;
+        header.Show(view.Title, view.Meta, view.Typical, view.Total, view.Exchange, view.Estimate);
+        craftAvailable = view.Game == "poe2" && view.Equipment && view.HasItem && !view.Exchange && view.Rewards is null;
+        // A new capture briefly clears the view. Keep the active craft tab
+        // through that phase, but return to Price for currencies and rewards.
+        if (craftTab.Selected && !craftAvailable && !view.Busy && (view.HasItem || view.Rewards is not null || view.Game != "poe2"))
+            SelectTab(priceTab);
         craftItem.Text = craftAvailable ? view.Title : "Крафт предмета";
         rewards.Visible = view.Rewards is not null;
         listings.Visible = view.Rewards is null;
         if (rewards.Text != (view.Rewards ?? ""))
         {
             rewards.Text = view.Rewards ?? "";
-            rewards.SelectAll();
-            rewards.SelectionColor = WindowTheme.Foreground;
-            int length = 0;
-            foreach (string line in rewards.Lines.TakeWhile(l => l.StartsWith("★ ")))
-                length += line.Length + 1;
-            if (length > 0)
-            {
-                rewards.Select(0, length - 1);
-                rewards.SelectionColor = Color.FromArgb(255, 210, 104);
-            }
+            ApplyRewardColors();
             rewards.Select(0, 0);
             rewards.ScrollToCaret();
         }
         listings.Exchange = view.Exchange;
         listings.ExchangeUnit = view.ExchangeUnit;
         int headerHeight = header.MeasuredHeight;
-        if (priceLayout.RowStyles[0].Height != headerHeight)
+        if (priceLayout.RowStyles[0].Height != headerHeight || previewOnly != view.AwaitingSearch)
         {
+            previewOnly = view.AwaitingSearch;
             priceLayout.RowStyles[0].Height = headerHeight;
             LayoutModifierRows();
         }
         league.Enabled = !view.Busy;
         if (!ReferenceEquals(listings.Listings, view.Listings)) listings.Listings = view.Listings;
-        string placeholder = view.LimitExplanation ?? (view.Busy ? "Поиск…" : message);
+        string placeholder = view.LimitExplanation ?? (view.Busy ? "Поиск…" :
+            view.AwaitingSearch && view.Estimate is { } preview ? preview.Hint : message);
+        if (!ReferenceEquals(shownFilters, view.Filters)) tip.SetToolTip(header, view.Estimate?.Describe());
         // Keep unsearched ticks until a new result replaces the modifiers.
         if (!ReferenceEquals(shownFilters, view.Filters))
         {
@@ -1206,7 +1266,7 @@ internal sealed class GamePriceOverlay : Form
     }
 }
 
-/// <summary>A compact entry to Trades before the first whisper, without activating ExileWorth.</summary>
+/// <summary>A compact entry to Trades before the first whisper, without activating CHApoe Overlay.</summary>
 internal sealed class TradeLauncher : Form
 {
     public event Action<nint>? OpenRequested;
@@ -1221,7 +1281,7 @@ internal sealed class TradeLauncher : Form
 
     public TradeLauncher()
     {
-        Text = "ExileWorth — сделки";
+        Text = "CHApoe Overlay — сделки";
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
         ShowInTaskbar = false;

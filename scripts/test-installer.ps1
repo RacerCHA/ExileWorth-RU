@@ -1,14 +1,20 @@
 # Integration test for an empty Windows profile. No game or desktop UI is needed.
+param([string]$LegacyInstaller)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $project = [xml](Get-Content "$root/apps/windows/native/Vaaluation.Windows.csproj" -Raw)
 $version = $project.Project.PropertyGroup.Version
-$setup = "$root/dist/ExileWorth-RU-$version-Setup.exe"
-$archive = "$root/dist/ExileWorth-Windows-x64.zip"
-$location = Join-Path $env:TEMP "Тест ExileWorth $([guid]::NewGuid())"
+$setup = "$root/dist/CHApoe-Overlay-$version-Setup.exe"
+$archive = "$root/dist/CHApoe-Overlay-Windows-x64.zip"
+# CI may export a short 8.3 TEMP path while the shell expands shortcut targets.
+$location = Join-Path ([IO.Path]::GetFullPath($env:TEMP)) "Тест CHApoe Overlay $([guid]::NewGuid())"
 $arp = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ExileWorthRU'
-$desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'ExileWorth RU.lnk'
-$start = Join-Path ([Environment]::GetFolderPath('Programs')) 'ExileWorth RU.lnk'
+$run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
+$desktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'CHApoe Overlay.lnk'
+$start = Join-Path ([Environment]::GetFolderPath('Programs')) 'CHApoe Overlay.lnk'
+$previousDesktop = Join-Path ([Environment]::GetFolderPath('DesktopDirectory')) 'ExileWorth RU.lnk'
+$previousStart = Join-Path ([Environment]::GetFolderPath('Programs')) 'ExileWorth RU.lnk'
+$installed = "$location\CHApoeOverlay.exe"
 $settings = "$env:LOCALAPPDATA\Vaaluation\desktop-settings.json"
 $uninstaller = "$location\Uninstall.exe"
 
@@ -19,9 +25,18 @@ function Invoke-Setup([string]$Path, [string]$Arguments, [switch]$ExpectFailure)
     }
 }
 
-foreach ($path in @($arp, $desktop, $start, $settings, $location)) {
+function Read-StartupValue([string]$Name) {
+    return [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run', $Name, $null)
+}
+
+foreach ($path in @($arp, $desktop, $start, $previousStart, $previousDesktop, $settings, $location)) {
     if (Test-Path -LiteralPath $path) {
         throw "Please use a clean Windows profile. Already exists: $path"
+    }
+}
+foreach ($name in @('CHApoe Overlay','ExileWorth')) {
+    if ($null -ne (Read-StartupValue $name)) {
+        throw "Please use a clean Windows profile. Already exists: $name"
     }
 }
 
@@ -40,15 +55,39 @@ try {
     Remove-Item -LiteralPath $extra
     Invoke-Setup $setup "/S /D=$location"
     $info = Get-ItemProperty $arp
-    if ($info.DisplayVersion -ne $version -or $info.InstallLocation -ne $location) {
+    if ($info.DisplayVersion -ne $version -or $info.InstallLocation -ne $location -or $info.DisplayName -ne 'CHApoe Overlay') {
         throw 'Unexpected installation metadata'
     }
     foreach ($path in @($start, $desktop, $uninstaller)) {
         if (!(Test-Path -LiteralPath $path)) { throw "Missing $path" }
     }
-    $installed = "$location\ExileWorth.exe"
     if ((Get-Item $installed).VersionInfo.ProductVersion.Split('+')[0] -ne $version) {
         throw 'Installed application version differs from the installer'
+    }
+    if ($LegacyInstaller) {
+        Invoke-Setup $uninstaller '/S'
+        if ((Test-Path $installed) -or (Test-Path $arp)) { throw 'New installation not removed' }
+        Invoke-Setup $LegacyInstaller "/S /D=$location"
+        foreach ($path in @($previousDesktop, $previousStart, "$location\ExileWorth.exe")) {
+            if (!(Test-Path -LiteralPath $path)) { throw "Missing legacy $path" }
+        }
+        if (!(Test-Path $run)) { New-Item $run -Force | Out-Null }
+        Set-ItemProperty $run -Name 'ExileWorth' -Value ('"' + $location + '\ExileWorth.exe" --tray')
+        Invoke-Setup $setup '/S'
+        foreach ($path in @($previousDesktop, $previousStart, "$location\ExileWorth.exe")) {
+            if (Test-Path -LiteralPath $path) { throw "Legacy file left behind: $path" }
+        }
+        if ((Get-ItemPropertyValue $arp 'DisplayName') -ne 'CHApoe Overlay') { throw 'Legacy app not upgraded' }
+        $shell = New-Object -ComObject WScript.Shell
+        foreach ($path in @($desktop, $start)) {
+            $target = [IO.Path]::GetFullPath($shell.CreateShortcut($path).TargetPath)
+            if ($target -ne $installed) { throw "Wrong shortcut target: $path -> $target" }
+        }
+        if ((Read-StartupValue 'CHApoe Overlay') -ne ('"' + $installed + '" --tray') -or
+            $null -ne (Read-StartupValue 'ExileWorth')) {
+            throw 'Legacy autostart migration failed'
+        }
+        if ((Get-Content $settings -Raw) -ne $sample) { throw 'Profile changed during migration' }
     }
 
     # Reinstall in place. Restore a missing file, preserve a custom file and
@@ -62,7 +101,7 @@ try {
     try {
         foreach ($entry in $zip.Entries) {
             if (!$entry.Name) { continue }
-            $name = $entry.FullName -replace '^ExileWorth-Windows-x64/', ''
+            $name = $entry.FullName -replace '^CHApoe-Overlay-Windows-x64/', ''
             $file = Join-Path $location $name
             $stream = $entry.Open()
             try { $expected = (Get-FileHash -InputStream $stream).Hash }
@@ -74,6 +113,9 @@ try {
     } finally { $zip.Dispose() }
 
     Invoke-Setup $uninstaller '/S'
+    if ($null -ne (Read-StartupValue 'CHApoe Overlay')) {
+        throw 'Autostart not removed'
+    }
     foreach ($path in @($arp, $desktop, $start, $uninstaller, $installed)) {
         if (Test-Path -LiteralPath $path) { throw "Uninstall left $path behind" }
     }
@@ -85,7 +127,7 @@ try {
     }
     Remove-Item -LiteralPath $extra
     [IO.Directory]::Delete($location)
-    Write-Output "ExileWorth RU $version installer passed"
+    Write-Output "CHApoe Overlay $version installer passed"
 } finally {
     if (Test-Path -LiteralPath $settings) { Remove-Item -LiteralPath $settings }
     if ($newFolder -and !(Get-ChildItem -LiteralPath $profileFolder -Force)) {

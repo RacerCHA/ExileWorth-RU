@@ -11,3 +11,4 @@ package-lock.json
 packages/item-parser/src/data/*.json
 apps/windows/src/craft-data.json
 apps/windows/src/poe2-preview.json
+apps/windows/src/quick-data.json

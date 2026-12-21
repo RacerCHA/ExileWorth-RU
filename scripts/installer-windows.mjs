@@ -21,8 +21,8 @@ const native = join(root, 'apps/windows/native');
 const project = await readFile(join(native, 'Vaaluation.Windows.csproj'), 'utf8');
 const version = project.match(/<Version>(\d+\.\d+\.\d+(?:\.\d+)?)<\/Version>/)?.[1];
 if (!version) throw new Error('Expected a numeric Windows application version.');
-const name = `ExileWorth-RU-${version}-Setup.exe`;
-const bundle = 'ExileWorth-Windows-x64';
+const name = `CHApoe-Overlay-${version}-Setup.exe`;
+const bundle = 'CHApoe-Overlay-Windows-x64';
 const zip = join(root, 'dist', bundle + '.zip');
 const windows = platform === 'win32';
 const compiler =
@@ -70,7 +70,7 @@ try {
   execFileSync('tar', ['-xf', zip], { cwd, stdio: 'inherit' });
   await collect('');
   for (const required of [
-    'ExileWorth.exe',
+    'CHApoeOverlay.exe',
     'ExileWorthSteam.exe',
     'RewardOCR.exe',
     'node.exe',
@@ -86,11 +86,11 @@ try {
   }
   // .NET writes the version and optional Git SHA to the apphost's UTF-16
   // version resource. Don't label a stale portable build with a new version.
-  const app = await readFile(join(source, 'ExileWorth.exe'));
+  const app = await readFile(join(source, 'CHApoeOverlay.exe'));
   const packaged = app.toString('utf16le').match(/ProductVersion\0+([\d.]+)/)?.[1];
   if (packaged !== version) {
     throw new Error(
-      `Expected ExileWorth ${version}, found ${packaged}. Run npm run package:windows.`,
+      `Expected CHApoe Overlay ${version}, found ${packaged}. Run npm run package:windows.`,
     );
   }
 
@@ -99,7 +99,7 @@ try {
     ...directories.reverse().map((dir) => `RMDir "$INSTDIR\\${dir}"`),
   ];
   await writeFile(join(cwd, 'uninstall.nsh'), uninstall.join('\n') + '\n');
-  await copyFile(join(native, 'ExileWorth.ico'), join(cwd, 'ExileWorth.ico'));
+  await copyFile(join(native, 'CHApoeOverlay.ico'), join(cwd, 'CHApoeOverlay.ico'));
   await copyFile(join(root, 'scripts/installer-windows.nsi'), join(cwd, 'setup.nsi'));
   const fileVersion = version.split('.').length === 3 ? version + '.0' : version;
   const args = [

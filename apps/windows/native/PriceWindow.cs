@@ -17,6 +17,7 @@ internal sealed partial class PriceWindow : Form
     private readonly ContextMenuStrip sellersMenu = WindowTheme.Menu();
     private Modifier[] currentFilters = [];
     private string? listingCurrency;
+    private readonly RowStyle heroRow = new(SizeType.Absolute);
     private readonly PriceHeader hero = new(compact: false) { Dock = DockStyle.Fill, BackColor = WindowTheme.Card };
     private readonly ListingView listings = new(compact: false) { Dock = DockStyle.Fill };
     private readonly FlatButton properties = new(ButtonKind.Icon, "⚙") { AccessibleName = "Фильтры предмета" };
@@ -29,7 +30,7 @@ internal sealed partial class PriceWindow : Form
     private readonly Label modifiersHeading = Ui.Eyebrow("Свойства");
     private readonly NotifyIcon tray;
     private readonly ContextMenuStrip menu = WindowTheme.Menu();
-    private readonly ToolStripMenuItem updateMenuItem = new("Обновить ExileWorth") { Visible = false };
+    private readonly ToolStripMenuItem updateMenuItem = new("Обновить CHApoe Overlay") { Visible = false };
     private readonly ToolStripSeparator updateMenuSeparator = new() { Visible = false };
     private Control? updateBanner;
     private string? dismissedUpdate;
@@ -107,18 +108,17 @@ internal sealed partial class PriceWindow : Form
     private readonly EventWaitHandle revealRequest;
     private RegisteredWaitHandle? revealWait;
 
-    public PriceWindow(EventWaitHandle revealRequest, bool startHidden)
+    public PriceWindow(EventWaitHandle revealRequest, bool startHidden, DesktopPreferences initialSettings)
     {
         this.revealRequest = revealRequest;
         this.startHidden = startHidden;
         knownClients = startHidden ? [] : GameHotkey.RunningClients();
-        preferences = DesktopPreferences.Load();
+        preferences = initialSettings;
         news.SetShortcut(preferences.Hotkeys.Primary);
         game = preferences.GameId;
         preferred = ReadLeague(game);
 
-        WindowTheme.ApplyTheme(preferences.Theme, notify: false);
-        Text = "ExileWorth";
+        Text = "CHApoe Overlay";
         StartPosition = FormStartPosition.CenterScreen;
         AutoScaleMode = AutoScaleMode.None;
         int S(int value) => value * DeviceDpi / 96;
@@ -157,6 +157,10 @@ internal sealed partial class PriceWindow : Form
         overlay.ShowGame(game);
         overlay.WaitingFiltersChanged += QueueFilterEdits;
         overlay.CraftRequested += () => _ = CalculateCraftAsync();
+        overlay.CraftOpened += AutoCraft;
+        overlay.CraftTradeRequested += () => _ = CalculateCraftAsync(trade: true);
+        overlay.CraftResetRequested += RestartCraft;
+        overlay.CraftConfirmRequested += () => _ = CalculateCraftAsync(confirm: true);
         overlay.RewardsScrolled += target =>
         {
             int revision = overlay.ComparisonRevision;
@@ -193,10 +197,10 @@ internal sealed partial class PriceWindow : Form
         updateMenuItem.Click += async (_, _) => { Reveal(); await InstallUpdateAsync(); };
         menu.Items.Add(updateMenuItem);
         menu.Items.Add(updateMenuSeparator);
-        menu.Items.Add("Открыть ExileWorth", null, (_, _) => Reveal());
+        menu.Items.Add("Открыть CHApoe Overlay", null, (_, _) => Reveal());
         menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Выход", null, (_, _) => { quitting = true; Close(); });
-        tray = new() { Text = "ExileWorth", Icon = Icon, Visible = true, ContextMenuStrip = menu };
+        tray = new() { Text = "CHApoe Overlay", Icon = Icon, Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => Reveal();
         tray.BalloonTipClicked += (_, _) => { if (pages.Updates.Available is not null) Reveal(); };
         pages.UpdateRequested += () => _ = InstallUpdateAsync();
@@ -271,10 +275,10 @@ internal sealed partial class PriceWindow : Form
         var mark = new BrandMark(S(30)) { Margin = new Padding(0, 0, S(10), 0) };
         brand.Controls.Add(mark, 0, 0);
         brand.SetRowSpan(mark, 2);
-        var name = Ui.Label("ExileWorth", WindowTheme.Sans(11f, FontStyle.Bold), WindowTheme.Foreground);
+        var name = Ui.Label("CHApoe Overlay", WindowTheme.Display(10.5f), WindowTheme.Foreground);
         name.Margin = new Padding(0, S(1), 0, 0);
         // The version makes a stale copy left running in the tray easy to spot.
-        var sub = Ui.Label($"ОЦЕНКА · v{Program.Version}", WindowTheme.Mono(6.5f), WindowTheme.Dim);
+        var sub = Ui.Label($"v{Program.Version} · на базе ExileWorth", WindowTheme.Sans(7.5f), WindowTheme.Dim);
         sub.Margin = Padding.Empty;
         brand.Controls.Add(name, 1, 0);
         brand.Controls.Add(sub, 1, 1);
@@ -331,7 +335,8 @@ internal sealed partial class PriceWindow : Form
         page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
         page.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58));
         page.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        page.RowStyles.Add(new RowStyle(SizeType.Absolute, S(112)));
+        heroRow.Height = S(112);
+        page.RowStyles.Add(heroRow);
         page.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
 
         // Title row: heading and the league picker.
@@ -488,10 +493,11 @@ internal sealed partial class PriceWindow : Form
 
     private void OnThemeChanged()
     {
+        if (IsHandleCreated) WindowTheme.ApplyTitleBar(Handle, WindowTheme.Background);
         WindowTheme.Repaint(this);
         // Hidden pages are not children of the window, so repaint them too.
-        WindowTheme.Repaint(pricePage);
-        foreach (var page in new[] { pages.Trades, pages.Currency, pages.Settings }) WindowTheme.Repaint(page);
+        foreach (var (_, page) in navigation)
+            if (page.Parent is null) WindowTheme.Repaint(page);
     }
 
     private void ShowPage(Control page)
@@ -547,7 +553,7 @@ internal sealed partial class PriceWindow : Form
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var text = Ui.Stack();
-        text.Add(Ui.Label("Запускать ExileWorth вместе с Windows?", WindowTheme.Sans(10f, FontStyle.Bold), WindowTheme.Foreground)).Margin = Padding.Empty;
+        text.Add(Ui.Label("Запускать CHApoe Overlay вместе с Windows?", WindowTheme.Sans(10f, FontStyle.Bold), WindowTheme.Foreground)).Margin = Padding.Empty;
         var hint = text.Add(Ui.Label(
             "Приложение останется в трее и откроет окно при запуске PoE 1 или PoE 2. " +
             "Это можно изменить в настройках.", WindowTheme.Sans(8.5f), WindowTheme.Muted, wrap: true));
@@ -640,17 +646,17 @@ internal sealed partial class PriceWindow : Form
         var release = updates.Available;
         updateMenuItem.Visible = updateMenuSeparator.Visible = release is not null;
         if (release is not null) updateMenuItem.Text = $"Обновить до {release.Version}";
-        tray.Text = release is null ? "ExileWorth" : $"ExileWorth · доступна версия {release.Version}";
+        tray.Text = release is null ? "CHApoe Overlay" : $"CHApoe Overlay · доступна версия {release.Version}";
         overlay.ShowUpdate(release?.Version, updates.Installing);
 
         updateBanner.Visible = release is not null && (updates.Installing || dismissedUpdate != release.Version);
         if (release is not null)
         {
             if (updateBanner.Controls.Find("updateTitle", true).FirstOrDefault() is Label title)
-                title.Text = updates.Installing ? $"Установка ExileWorth {release.Version}" : $"Доступен ExileWorth {release.Version}";
+                title.Text = updates.Installing ? $"Установка CHApoe Overlay {release.Version}" : $"Доступен CHApoe Overlay {release.Version}";
             if (updateBanner.Controls.Find("updateHint", true).FirstOrDefault() is Label hint)
                 hint.Text = updates.Installing ? updates.Progress ?? "Подготовка обновления…" :
-                    $"Установлена версия {Program.Version}. ExileWorth загрузит обновление с GitHub, " +
+                    $"Установлена версия {Program.Version}. CHApoe Overlay загрузит обновление с GitHub, " +
                     "проверит его и перезапустится примерно через минуту. Настройки сохранятся.";
             foreach (string name in new[] { "updateInstall", "updateNotes", "updateLater" })
                 if (updateBanner.Controls.Find(name, true).FirstOrDefault() is FlatButton button) button.Enabled = !updates.Installing;
@@ -659,8 +665,8 @@ internal sealed partial class PriceWindow : Form
         // One notification per version, even across restarts.
         if (release is not null && !updates.Installing && UpdateService.NotifiedVersion != release.Version)
         {
-            tray.ShowBalloonTip(10_000, $"Доступен ExileWorth {release.Version}",
-                "Нажмите, чтобы открыть ExileWorth и обновить его. Настройки сохранятся.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(10_000, $"Доступен CHApoe Overlay {release.Version}",
+                "Нажмите, чтобы открыть CHApoe Overlay и обновить его. Настройки сохранятся.", ToolTipIcon.Info);
             UpdateService.NotifiedVersion = release.Version;
         }
     }
@@ -678,7 +684,7 @@ internal sealed partial class PriceWindow : Form
         }
         catch (UpdateException error)
         {
-            var answer = MessageBox.Show(this, $"{error.Message}\n\nОткрыть страницу загрузки на GitHub?", "Обновление ExileWorth",
+            var answer = MessageBox.Show(this, $"{error.Message}\n\nОткрыть страницу загрузки на GitHub?", "Обновление CHApoe Overlay",
                 MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
             if (answer == DialogResult.Yes) Process.Start(new ProcessStartInfo(release.PageUrl) { UseShellExecute = true });
         }
@@ -741,7 +747,7 @@ internal sealed partial class PriceWindow : Form
         if (justUpdated)
         {
             UpdateService.CleanUpAfterUpdate();
-            tray.ShowBalloonTip(6_000, $"ExileWorth обновлён до {Program.Version}", "Настройки и сочетание клавиш сохранены.", ToolTipIcon.Info);
+            tray.ShowBalloonTip(6_000, $"CHApoe Overlay обновлён до {Program.Version}", "Настройки и сочетание клавиш сохранены.", ToolTipIcon.Info);
         }
         WindowTheme.ApplyTitleBar(Handle, WindowTheme.Background);
         hotkey = new GameHotkey(Handle, preferences.Hotkeys, HandleBinding, active =>
@@ -1000,6 +1006,7 @@ internal sealed partial class PriceWindow : Form
         if (!capturing) rewardPages.Reset();
         rewardSummary = null;
         copiedItem = itemName = null;
+        quickEstimate = null;
         awaitingSearch = previewEquipment = false;
         hasItem = false;
         meta = "";
@@ -1117,6 +1124,7 @@ internal sealed partial class PriceWindow : Form
                 ApplyChangedPreset();
                 SetControlsEnabled();
                 Render();
+                AutoCraft();
             }
         }
     }
@@ -1143,7 +1151,9 @@ internal sealed partial class PriceWindow : Form
         int seconds = CooldownSeconds;
         string message = seconds > 0 ? CooldownMessage(seconds) : statusText;
         string title = itemName ?? (busy ? "Проверка цен…" : hasItem ? "Неизвестный предмет" : "Выберите предмет");
-        hero.Show(title, rewardSummary is not null || (exchange is not null || awaitingSearch && meta.Length > 0) && seconds == 0 ? meta : message, typical, total, exchange is not null);
+        hero.Show(title, rewardSummary is not null || (exchange is not null || awaitingSearch && meta.Length > 0) && seconds == 0 ? meta : message, typical, total, exchange is not null, quickEstimate);
+        int rowHeight = Math.Max(this.Px(112), hero.MeasuredHeight + this.Px(32));
+        if (heroRow.Height != rowHeight) heroRow.Height = rowHeight;
         listings.Exchange = exchange is not null;
         listings.ExchangeUnit = exchange?.Unit ?? "chaos";
         pricesHeading.Text = exchange is null ? "ПРЕДЛОЖЕНИЯ" : "КУРСЫ ОБМЕНА";
@@ -1157,13 +1167,14 @@ internal sealed partial class PriceWindow : Form
         listingHint.Text = currentListings.Any(listing => listing.Whisper is not null)
             ? "Клик по цене копирует сообщение." : "";
         if (!ReferenceEquals(listings.Listings, currentListings)) listings.Listings = currentListings;
-        listings.Placeholder = rewardSummary ?? (seconds > 0 ? LimitExplanation : awaitingSearch ? "Нажмите «Поиск», чтобы обновить цены." : busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
+        listings.Placeholder = rewardSummary ?? (seconds > 0 ? LimitExplanation : awaitingSearch ? quickEstimate?.Hint ?? "Нажмите «Поиск», чтобы обновить цены." : busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
             : "После оценки здесь появятся предложения.");
         if (overlay.Visible)
         {
-            overlay.Present(new PriceView(itemName ?? "ExileWorth", meta.Length > 0 ? meta : message, currentListings,
+            overlay.Present(new PriceView(itemName ?? "CHApoe Overlay", meta.Length > 0 ? meta : message, currentListings,
                 currentFilters, typical, total, listingCurrency, busy, hasItem, tradeUrl, seconds, exchange is not null,
-                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary, seconds > 0 ? LimitExplanation : null), message);
+                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary, seconds > 0 ? LimitExplanation : null,
+                Equipment: game == "poe2" && previewEquipment, Estimate: quickEstimate, AwaitingSearch: awaitingSearch), message);
         }
     }
 
@@ -1180,7 +1191,7 @@ internal sealed partial class PriceWindow : Form
     {
         statusText = "Загрузка лиг…";
         Render();
-        var data = await worker.SendAsync<LeagueResult>(new { action = "leagues", preferred, game });
+        var data = await worker.SendAsync<LeagueResult>(new { action = game == "poe2" ? "localLeagues" : "leagues", preferred, game, refreshMarket = game == "poe2" });
         if (IsDisposed) return;
         SetLeagues(data.Leagues, data.Selected);
         ShowShortcutHint();
@@ -1199,6 +1210,7 @@ internal sealed partial class PriceWindow : Form
         if (text is not null)
         {
             ResetCraft();
+            quickEstimate = null;
             copiedItem = text;
             previewEquipment = false;
             hasItem = false;
@@ -1237,7 +1249,7 @@ internal sealed partial class PriceWindow : Form
             }
             // Include the copy on manual edits too. An offline preview has no
             // server-side search state to reuse, and the worker can restart.
-            result = await worker.SendAsync<PriceResult>(new { action = "check", progress = true, preferred, text = copiedItem, enabled, minimums, currency = listingCurrency, game, status = ListingStatus, options = preferences.Options },
+            result = await worker.SendAsync<PriceResult>(new { action = "check", progress = true, preferred = craftLeague ?? preferred, text = copiedItem, enabled, minimums, currency = listingCurrency, game, status = ListingStatus, options = preferences.Options },
                 progress: message => {
                     if (IsDisposed || nextCapture != null) return;
                     statusText = message.Length == 0 ? "Проверка объявлений…" : message + " · Проверка объявлений…";
@@ -1317,6 +1329,8 @@ internal sealed partial class PriceWindow : Form
 
     private void SetLeagues(League[] available, string? selected)
     {
+        if (craftLeague != selected) ResetCraft(clearHistory: true);
+        if (quickEstimate?.League is { } scope && scope != selected) quickEstimate = null;
         craftLeague = selected;
         pages.SetLeagues(available, selected);
         overlay.SetLeagues(available, selected);
@@ -1400,7 +1414,8 @@ internal sealed partial class PriceWindow : Form
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         SetLeagues(pages.Available, entry.Id);
-        if (hasItem && !awaitingSearch) await RunAsync(() => CheckAsync(null, !filters.HasFilters ? null : filters.Selected, filters.Minimums));
+        if (game == "poe2" && hasItem && copiedItem is not null) await RunAsync(() => CheckAsync(copiedItem, null));
+        else if (hasItem && !awaitingSearch) await RunAsync(() => CheckAsync(null, !filters.HasFilters ? null : filters.Selected, filters.Minimums));
     }
 
     private void Reveal()

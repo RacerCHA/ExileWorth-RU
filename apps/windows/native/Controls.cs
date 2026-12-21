@@ -211,10 +211,9 @@ internal sealed class FlatButton : Button
     {
         g.SmoothingMode = SmoothingMode.AntiAlias;
         using var shape = WindowTheme.Rounded(bounds, this.Px(8));
-        var top = pressed ? Color.FromArgb(45, 16, 22) : hovered
-            ? Color.FromArgb(79, 28, 36) : Color.FromArgb(48, 25, 32);
-        using var fill = new LinearGradientBrush(bounds, top, Color.FromArgb(14, 10, 14), 90f);
-        using var rim = new Pen(hovered ? Color.FromArgb(245, 103, 99) : Color.FromArgb(163, 61, 66),
+        var top = pressed ? WindowTheme.AccentFill : hovered ? WindowTheme.AccentFillHover : WindowTheme.Raised;
+        using var fill = new LinearGradientBrush(bounds, top, WindowTheme.Sunken, 90f);
+        using var rim = new Pen(hovered ? WindowTheme.AccentText : WindowTheme.AccentBorder,
             Math.Max(1f, DeviceDpi / 96f));
         g.FillPath(fill, shape);
         g.DrawPath(rim, shape);
@@ -223,11 +222,10 @@ internal sealed class FlatButton : Button
         int side = Height;
         int left = IconOnRight ? Width - side : 0;
         int inset = this.Px(3);
-        BrandMark.Draw(g, new Rectangle(left + inset, inset, side - 2 * inset, side - 2 * inset),
-            Color.FromArgb(24, 9, 15), bright: true);
+        BrandMark.Draw(g, new Rectangle(left + inset, inset, side - 2 * inset, side - 2 * inset));
         if (Width <= side || Text.Length == 0) return;
         var label = new Rectangle(IconOnRight ? 0 : side, 0, Width - side, Height);
-        WindowTheme.Text(g, Text, Font, label, Color.FromArgb(255, 235, 225),
+        WindowTheme.Text(g, Text, Font, label, WindowTheme.Foreground,
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding);
     }
 
@@ -237,8 +235,8 @@ internal sealed class FlatButton : Button
         int height = this.Px(15);
         int width = Math.Max(height, TextRenderer.MeasureText(badge, WindowTheme.Mono(7f, FontStyle.Bold)).Width + this.Px(4));
         var pill = new Rectangle(area.Right - width, area.Top + (area.Height - height) / 2, width, height);
-        WindowTheme.FillRounded(g, pill, height / 2, Color.FromArgb(235, 230, 228));
-        WindowTheme.Text(g, badge, WindowTheme.Mono(7f, FontStyle.Bold), pill, Color.FromArgb(120, 6, 15),
+        WindowTheme.FillRounded(g, pill, height / 2, WindowTheme.AccentText);
+        WindowTheme.Text(g, badge, WindowTheme.Mono(7f, FontStyle.Bold), pill, WindowTheme.Sunken,
             TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
     }
 }
@@ -427,55 +425,41 @@ internal sealed class TextField : Panel
     }
 }
 
-/// <summary>The ExileWorth mark: the Vaal-orb silhouette from the macOS app, drawn natively.</summary>
+/// <summary>Use the same faceted C as the tray, shortcuts and installer.</summary>
 internal sealed class BrandMark : Control
 {
-    // The mark is the brand, so it stays Vaal red whatever accent is chosen.
-    private static readonly Color MarkLight = Color.FromArgb(207, 31, 45);
-    private static readonly Color MarkMiddle = Color.FromArgb(158, 17, 34);
-    private static readonly Color MarkDark = Color.FromArgb(76, 8, 18);
+    private static readonly Bitmap Mark = LoadMark();
+
+    private static Bitmap LoadMark()
+    {
+        using var stream = typeof(BrandMark).Assembly.GetManifestResourceStream("Brand.Overlay.ico")
+            ?? throw new InvalidDataException("Brand.Overlay.ico");
+        using var icon = new Icon(stream, 96, 96);
+        return icon.ToBitmap();
+    }
 
     public BrandMark(int size)
     {
         DoubleBuffered = true;
         Size = new Size(size, size);
-        Margin = new Padding(0);
+        Margin = Padding.Empty;
         AccessibleRole = AccessibleRole.Graphic;
-        AccessibleName = "ExileWorth";
+        AccessibleName = "CHApoe Overlay";
     }
 
     protected override void OnPaint(PaintEventArgs e)
     {
         e.Graphics.Clear(Parent?.BackColor ?? WindowTheme.Background);
-        Draw(e.Graphics, ClientRectangle, Parent?.BackColor ?? WindowTheme.Background);
+        Draw(e.Graphics, ClientRectangle);
     }
 
-    public static void Draw(Graphics g, Rectangle bounds, Color on, bool bright = false)
+    public static void Draw(Graphics g, Rectangle bounds)
     {
-        g.SmoothingMode = SmoothingMode.AntiAlias;
-        float s = Math.Min(bounds.Width, bounds.Height) / 64f;
-        PointF P(float x, float y) => new(bounds.Left + x * s, bounds.Top + y * s);
-        using var body = new GraphicsPath();
-        body.AddBeziers([
-            P(32, 5), P(46, 5), P(55, 13), P(55, 26), P(55, 39), P(47, 49), P(40, 55),
-            P(36, 58.5f), P(33.5f, 61), P(32, 61), P(30.5f, 61), P(28, 58.5f), P(24, 55),
-            P(17, 49), P(9, 39), P(9, 26), P(9, 13), P(18, 5), P(32, 5),
-        ]);
-        body.CloseFigure();
-        using var gradient = new LinearGradientBrush(P(13, 5), P(51, 61), MarkLight, MarkDark);
-        gradient.InterpolationColors = new ColorBlend
-        {
-            Colors = bright
-                ? [Color.FromArgb(255, 111, 95), Color.FromArgb(238, 42, 57), Color.FromArgb(158, 11, 37)]
-                : [MarkLight, MarkMiddle, MarkDark],
-            Positions = [0f, 0.58f, 1f],
-        };
-        g.FillPath(gradient, body);
-        using var cut = new SolidBrush(on);
-        g.FillPolygon(cut, [P(15.5f, 21.5f), P(29.5f, 26), P(26, 36), P(13.5f, 30.5f)]);
-        g.FillPolygon(cut, [P(48.5f, 21.5f), P(34.5f, 26), P(38, 36), P(50.5f, 30.5f)]);
-        using var mouth = new Pen(on, 6.5f * s) { LineJoin = LineJoin.Miter };
-        g.DrawLines(mouth, [P(25, 42), P(32, 53), P(39, 42)]);
+        var state = g.Save();
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.PixelOffsetMode = PixelOffsetMode.Half;
+        g.DrawImage(Mark, bounds);
+        g.Restore(state);
     }
 }
 
@@ -1461,9 +1445,9 @@ internal static class Ui
 /// Item name on the left, the typical asking price on the right, with the
 /// crimson bloom the macOS panel uses as its one piece of glow.
 /// </summary>
-internal sealed class PriceHeader : Control
+internal sealed partial class PriceHeader : Control
 {
-    private string title = "ExileWorth";
+    private string title = "CHApoe Overlay";
     private string meta = "";
     private TypicalPrice? typical;
     private int total;
@@ -1495,6 +1479,7 @@ internal sealed class PriceHeader : Control
     {
         get
         {
+            if (quick is not null) return QuickHeight;
             int top = this.Px(compact ? 8 : 6);
             int price = top + Line(PriceFont) + this.Px(4) + Line(DetailFont);
             int text = this.Px(compact ? 8 : 4) + Line(TitleFont) + this.Px(3) + Line(MetaFont);
@@ -1502,13 +1487,15 @@ internal sealed class PriceHeader : Control
         }
     }
 
-    public void Show(string title, string meta, TypicalPrice? typical, int total, bool exchange = false)
+    public void Show(string title, string meta, TypicalPrice? typical, int total, bool exchange = false, QuickEstimate? estimate = null)
     {
         this.title = title;
         this.meta = meta;
         this.typical = typical;
         this.total = total;
         this.exchange = exchange;
+        quick = typical is null ? estimate : null;
+        AccessibleDescription = quick?.Describe();
         AccessibleName = typical is null ? title
             : $"{title}, {(exchange ? "курс за штуку" : "типичная цена")} {WindowTheme.Amount(typical.Amount)} {typical.Currency}";
         Invalidate();
@@ -1519,6 +1506,7 @@ internal sealed class PriceHeader : Control
         var g = e.Graphics;
         g.Clear(BackColor);
         g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+        if (quick is not null) { DrawQuick(g, quick); return; }
         if (typical is not null)
         {
             // Keep the whole ellipse above the bottom edge so the bloom fades out
@@ -1559,7 +1547,7 @@ internal sealed class PriceHeader : Control
                 g.DrawImage(image, new Rectangle(x, top + (amountSize.Height - icon) / 2, icon, icon));
                 x += iconSpace;
             }
-            TextRenderer.DrawText(g, amount, big, new Point(x, top), Color.White, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, amount, big, new Point(x, top), WindowTheme.Foreground, TextFormatFlags.NoPadding);
             TextRenderer.DrawText(g, unit, unitFont,
                 new Point(x + amountSize.Width + this.Px(4), top + amountSize.Height - unitSize.Height - this.Px(1)),
                 WindowTheme.Muted, TextFormatFlags.NoPadding);

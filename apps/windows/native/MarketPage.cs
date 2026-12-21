@@ -937,7 +937,7 @@ internal sealed class ItemHeader : Control
             var unitImage = Unit(unitId);
             int x = Width - size.Width - (unitImage is null ? 0 : unitSize + this.Px(8));
             int top = (Height - size.Height) / 2 - this.Px(6);
-            TextRenderer.DrawText(g, text, big, new Point(x, top), Color.White, TextFormatFlags.NoPadding);
+            TextRenderer.DrawText(g, text, big, new Point(x, top), WindowTheme.Foreground, TextFormatFlags.NoPadding);
             if (unitImage is not null)
                 g.DrawImage(unitImage, new Rectangle(Width - unitSize, top + (size.Height - unitSize) / 2, unitSize, unitSize));
             string caption = unitName;

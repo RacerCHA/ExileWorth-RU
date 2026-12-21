@@ -58,15 +58,20 @@ jobs:
         run: |
           if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
           npm run installer:windows
-      - name: Check installation, repair and removal
-        run: ./scripts/test-installer.ps1
+      - name: Check installation, migration from 0.2.2, repair and removal
+        shell: pwsh
+        run: |
+          $legacy = Join-Path $env:RUNNER_TEMP 'ExileWorth-RU-0.2.2-Setup.exe'
+          Invoke-WebRequest 'https://github.com/RacerCHA/ExileWorth-RU/releases/download/v0.2.2/ExileWorth-RU-0.2.2-Setup.exe' -OutFile $legacy
+          if ((Get-FileHash $legacy -Algorithm SHA256).Hash -ne '68558a78f75e1b8279d281deb3aac45905534be72bf5e5fa5c8e5964f1db0bed') { throw 'Unexpected legacy installer' }
+          ./scripts/test-installer.ps1 -LegacyInstaller $legacy
       - name: Desktop controls and preferences
         run: dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -c Release -- --checks-only
       - uses: actions/upload-artifact@v4
         with:
-          name: ExileWorth-RU-Windows-x64
+          name: CHApoe-Overlay-Windows-x64
           path: |
             dist/*-Setup.exe
-            dist/ExileWorth-Windows-x64.zip
+            dist/CHApoe-Overlay-Windows-x64.zip
           retention-days: 7
           compression-level: 0

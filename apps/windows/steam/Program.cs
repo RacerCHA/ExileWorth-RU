@@ -2,7 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 
 // Steam substitutes the original executable and arguments for %command%.
-// Keep the foreground launcher's lifetime tied to the game, not ExileWorth.
+// Keep the foreground launcher's lifetime tied to the game, not CHApoe Overlay.
 if (args.Length == 0 || !Path.IsPathFullyQualified(args[0]) ||
     !Path.GetExtension(args[0]).Equals(".exe", StringComparison.OrdinalIgnoreCase) ||
     !GameClients.Names.Contains(Path.GetFileNameWithoutExtension(args[0]), StringComparer.OrdinalIgnoreCase))

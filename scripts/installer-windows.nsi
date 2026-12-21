@@ -12,7 +12,8 @@ CRCCheck force
 !include "WordFunc.nsh"
 !include "x64.nsh"
 
-!define APP "ExileWorth RU"
+!define APP "CHApoe Overlay"
+; Keep the 0.2.x installation identity and setup mutex to upgrade in place.
 !define ARP "Software\Microsoft\Windows\CurrentVersion\Uninstall\ExileWorthRU"
 !define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 !define DESKTOP_LINK "$DESKTOP\${APP}.lnk"
@@ -29,14 +30,14 @@ VIAddVersionKey /LANG=1049 "ProductName" "${APP}"
 VIAddVersionKey /LANG=1049 "FileDescription" "Установка ${APP} для Windows x64"
 VIAddVersionKey /LANG=1049 "FileVersion" "${FILE_VERSION}"
 VIAddVersionKey /LANG=1049 "ProductVersion" "${VERSION}"
-VIAddVersionKey /LANG=1049 "LegalCopyright" "ExileWorth contributors (MIT)"
+VIAddVersionKey /LANG=1049 "LegalCopyright" "CHApoe Overlay / ExileWorth contributors (MIT)"
 
-!define MUI_ICON "ExileWorth.ico"
-!define MUI_UNICON "ExileWorth.ico"
+!define MUI_ICON "CHApoeOverlay.ico"
+!define MUI_UNICON "CHApoeOverlay.ico"
 !define MUI_ABORTWARNING
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW WelcomeBrand
 !define MUI_WELCOMEPAGE_TITLE "Установка ${APP}"
-!define MUI_WELCOMEPAGE_TEXT "Оценка предметов и планирование крафта в русской версии Path of Exile 2.$\r$\n$\r$\nПрограмма установится только для вашей учётной записи Windows. Все необходимые компоненты уже в комплекте.$\r$\n$\r$\nПри обновлении ваши настройки сохранятся."
+!define MUI_WELCOMEPAGE_TEXT "Оценка предметов и крафт в Path of Exile 2. Приложение на базе ExileWorth.$\r$\n$\r$\nПрограмма установится только для вашей учётной записи Windows. Все необходимые компоненты уже в комплекте.$\r$\n$\r$\nПри обновлении ваши настройки сохранятся."
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectoryOnUpgrade
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDirectory
@@ -49,7 +50,7 @@ VIAddVersionKey /LANG=1049 "LegalCopyright" "ExileWorth contributors (MIT)"
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishBrand
 !define MUI_FINISHPAGE_TITLE "${APP} установлен"
 !define MUI_FINISHPAGE_TEXT "Запустите приложение и выберите лигу. Клавиши для оценки предметов и кнопки геймпада можно изменить в настройках."
-!define MUI_FINISHPAGE_RUN "$INSTDIR\ExileWorth.exe"
+!define MUI_FINISHPAGE_RUN "$INSTDIR\CHApoeOverlay.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Запустить ${APP}"
 !insertmacro MUI_PAGE_FINISH
 
@@ -62,6 +63,7 @@ VIAddVersionKey /LANG=1049 "LegalCopyright" "ExileWorth contributors (MIT)"
 
 Var PreviousDirectory
 Var SetupMutex
+Var MigrateLegacy
 
 ; Use the app's multi-resolution icon from the installer resources in the side
 ; panel, with the size based on the user's display scaling.
@@ -70,7 +72,7 @@ Function ${callback}
   ShowWindow ${stockImage} ${SW_HIDE}
   nsDialogs::CreateControl STATIC ${WS_CHILD}|${WS_VISIBLE}|${SS_ICON}|${SS_CENTERIMAGE} 0 0u 0u 109u 190u ""
   Pop $0
-  SetCtlColors $0 "" 171015
+  SetCtlColors $0 "" 0B1528
   System::Call 'kernel32::GetModuleHandleW(p 0) p.r1'
   System::Call 'user32::GetSystemMetrics(i 11) i.r2'
   IntOp $2 $2 * 3
@@ -78,7 +80,7 @@ Function ${callback}
   SendMessage $0 ${STM_SETICON} $3 0
   ${NSD_CreateLabel} 0u 190u 109u 3u ""
   Pop $0
-  SetCtlColors $0 "" C51F32
+  SetCtlColors $0 "" 288BFF
 FunctionEnd
 !macroend
 !insertmacro BrandPanel WelcomeBrand $mui.WelcomePage.Image
@@ -91,7 +93,7 @@ FunctionEnd
   System::Call 'kernel32::OpenMutexW(i 0x00100000, i 0, w "Local\Vaaluation.Windows") p.r0'
   ${If} $0 != 0
     System::Call 'kernel32::CloseHandle(p r0)'
-    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Закройте ExileWorth через значок рядом с часами Windows и нажмите «Повторить»." /SD IDCANCEL IDRETRY retry
+    MessageBox MB_RETRYCANCEL|MB_ICONEXCLAMATION "Закройте CHApoe Overlay или ExileWorth RU через значок рядом с часами Windows и нажмите «Повторить»." /SD IDCANCEL IDRETRY retry
     SetErrorLevel 2
     Abort
   ${EndIf}
@@ -129,6 +131,30 @@ Function CheckDirectory
   ${EndIf}
 FunctionEnd
 
+; Only remove files and links owned by the previous installation. The existing
+; Steam helper keeps its original name so saved Steam launch options keep working.
+Function MigrateLegacyInstall
+  ReadRegDWORD $0 HKCU "${ARP}" "StartShortcut"
+  ${If} $0 == 1
+    Delete "$SMPROGRAMS\ExileWorth RU.lnk"
+    DeleteRegValue HKCU "${ARP}" "StartShortcut"
+  ${EndIf}
+  ReadRegDWORD $0 HKCU "${ARP}" "DesktopShortcut"
+  ${If} $0 == 1
+    Delete "$DESKTOP\ExileWorth RU.lnk"
+    DeleteRegValue HKCU "${ARP}" "DesktopShortcut"
+  ${EndIf}
+  ReadRegStr $0 HKCU "${RUN}" "ExileWorth"
+  ${If} $0 == '"$INSTDIR\ExileWorth.exe" --tray'
+    WriteRegStr HKCU "${RUN}" "${APP}" '"$INSTDIR\CHApoeOverlay.exe" --tray'
+    DeleteRegValue HKCU "${RUN}" "ExileWorth"
+  ${EndIf}
+  Delete "$INSTDIR\ExileWorth.exe"
+  Delete "$INSTDIR\ExileWorth.dll"
+  Delete "$INSTDIR\ExileWorth.deps.json"
+  Delete "$INSTDIR\ExileWorth.runtimeconfig.json"
+FunctionEnd
+
 Section "${APP} и ярлык в меню «Пуск»" Main
   SectionIn RO
   Call CheckDirectory
@@ -137,20 +163,23 @@ Section "${APP} и ярлык в меню «Пуск»" Main
   SetOutPath "$INSTDIR"
   SetOverwrite on
   DetailPrint "Установка ${APP}…"
-  File /r "ExileWorth-Windows-x64\*"
+  File /r "CHApoe-Overlay-Windows-x64\*"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
+  ${If} $MigrateLegacy == 1
+    Call MigrateLegacyInstall
+  ${EndIf}
   ${IfNot} ${FileExists} "${START_LINK}"
-    CreateShortcut "${START_LINK}" "$INSTDIR\ExileWorth.exe"
+    CreateShortcut "${START_LINK}" "$INSTDIR\CHApoeOverlay.exe"
     WriteRegDWORD HKCU "${ARP}" "StartShortcut" 1
   ${EndIf}
 
   WriteRegStr HKCU "${ARP}" "DisplayName" "${APP}"
   WriteRegStr HKCU "${ARP}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${ARP}" "Publisher" "ExileWorth RU contributors"
+  WriteRegStr HKCU "${ARP}" "Publisher" "CHApoe Overlay contributors"
   WriteRegStr HKCU "${ARP}" "URLInfoAbout" "https://github.com/RacerCHA/ExileWorth-RU"
   WriteRegStr HKCU "${ARP}" "URLUpdateInfo" "https://github.com/RacerCHA/ExileWorth-RU/releases/latest"
   WriteRegStr HKCU "${ARP}" "InstallLocation" "$INSTDIR"
-  WriteRegStr HKCU "${ARP}" "DisplayIcon" '"$INSTDIR\ExileWorth.exe",0'
+  WriteRegStr HKCU "${ARP}" "DisplayIcon" '"$INSTDIR\CHApoeOverlay.exe",0'
   WriteRegStr HKCU "${ARP}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
   WriteRegStr HKCU "${ARP}" "QuietUninstallString" '"$INSTDIR\Uninstall.exe" /S'
   WriteRegDWORD HKCU "${ARP}" "EstimatedSize" ${SIZE_KB}
@@ -160,7 +189,7 @@ SectionEnd
 
 Section "Ярлык на рабочем столе" Desktop
   ${IfNot} ${FileExists} "${DESKTOP_LINK}"
-    CreateShortcut "${DESKTOP_LINK}" "$INSTDIR\ExileWorth.exe"
+    CreateShortcut "${DESKTOP_LINK}" "$INSTDIR\CHApoeOverlay.exe"
     WriteRegDWORD HKCU "${ARP}" "DesktopShortcut" 1
   ${EndIf}
 SectionEnd
@@ -193,7 +222,15 @@ Function .onInit
       Abort
     ${EndIf}
     StrCpy $INSTDIR "$PreviousDirectory"
-    ${IfNot} ${FileExists} "${DESKTOP_LINK}"
+    ReadRegStr $0 HKCU "${ARP}" "DisplayName"
+    ${If} $0 == "ExileWorth RU"
+      StrCpy $MigrateLegacy 1
+      ReadRegDWORD $0 HKCU "${ARP}" "DesktopShortcut"
+      ${If} $0 != 1
+      ${OrIfNot} ${FileExists} "$DESKTOP\ExileWorth RU.lnk"
+        !insertmacro UnselectSection ${Desktop}
+      ${EndIf}
+    ${ElseIfNot} ${FileExists} "${DESKTOP_LINK}"
       !insertmacro UnselectSection ${Desktop}
     ${EndIf}
   ${EndIf}
@@ -211,9 +248,9 @@ FunctionEnd
 
 Section "Uninstall"
   !insertmacro RequireClosed
-  ReadRegStr $0 HKCU "${RUN}" "ExileWorth"
-  ${If} $0 == '"$INSTDIR\ExileWorth.exe" --tray'
-    DeleteRegValue HKCU "${RUN}" "ExileWorth"
+  ReadRegStr $0 HKCU "${RUN}" "${APP}"
+  ${If} $0 == '"$INSTDIR\CHApoeOverlay.exe" --tray'
+    DeleteRegValue HKCU "${RUN}" "${APP}"
   ${EndIf}
   ReadRegDWORD $0 HKCU "${ARP}" "StartShortcut"
   ${If} $0 == 1

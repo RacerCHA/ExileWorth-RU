@@ -4,13 +4,13 @@ set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 root=$(cd "$(dirname "$0")/.." && pwd)
-bin="$tmp/ExileWorth test & tools"
+bin="$tmp/CHApoe Overlay test & tools"
 dotnet build "$root/steam/SteamLauncher.csproj" -o "$bin" -v:q
-cat > "$bin/ExileWorth.exe" <<'TRAY'
+cat > "$bin/CHApoeOverlay.exe" <<'TRAY'
 #!/bin/sh
 printf '%s\n' "$@" > "$PWD/tray.txt"
 TRAY
-chmod +x "$bin/ExileWorth.exe"
+chmod +x "$bin/CHApoeOverlay.exe"
 for name in 'Path of Exile' 'Path of Exile 2'; do
   dir="$tmp/Steam Library/$name"
   mkdir -p "$dir"
@@ -30,6 +30,6 @@ GAME
   test ! -e "$bin/tray.txt"
   echo "PASS $name paths, arguments, working directories, exit code"
 done
-dotnet "$bin/ExileWorthSteam.dll" "$bin/ExileWorth.exe" || code=$?
+dotnet "$bin/ExileWorthSteam.dll" "$bin/CHApoeOverlay.exe" || code=$?
 test "$code" = 2
 test ! -e "$bin/tray.txt"

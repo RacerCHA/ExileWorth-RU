@@ -13,7 +13,7 @@ internal static class DesktopLaunch
         try
         {
             string directory = AppContext.BaseDirectory;
-            string app = Path.Combine(directory, "ExileWorth.exe");
+            string app = Path.Combine(directory, "CHApoeOverlay.exe");
             if (!File.Exists(app)) return;
 
             var windowsType = Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"), true)!;

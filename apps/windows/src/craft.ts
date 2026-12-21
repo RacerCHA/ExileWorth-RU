@@ -18,7 +18,7 @@ export const orbs = {
   regal: 'Сфера царей',
   exalted: 'Сфера возвышения',
 };
-type Orb = keyof typeof orbs;
+export type Orb = keyof typeof orbs;
 const goals = [
   ['speed', 'MovementVelocity', 'Скорость передвижения', /increased Movement Speed$/i],
   [
@@ -102,23 +102,29 @@ function baseName(item: EquipmentItem) {
   return base ?? null;
 }
 
-export interface CraftPlan {
+export interface CraftBase {
   item: EquipmentItem;
   tags: Set<string>;
   pool: Mod[];
   blocked: Set<string>;
   prefixes: number;
   suffixes: number;
+  affixes: {
+    groups: string[];
+    lines: EquipmentItem['modifiers'];
+  }[];
+}
+export interface CraftPlan extends CraftBase {
   steps: Orb[];
   target: Set<Mod>;
   text: string;
   label: string;
+  group: string;
 }
 
-export function prepareCraft(
-  item: ParsedItem,
-  options: PriceOptions = {},
-): CraftPlan | string {
+// Keep the full set of affixes even on an already completed item. The last
+// successful orb often fills the sixth slot and must still count in history.
+export function inspectCraft(item: ParsedItem): CraftBase | string {
   if (item.kind !== 'equipment' || item.rarity === 'unique')
     return 'Обычные сферы подходят для обычной, волшебной и редкой экипировки. Для этого предмета маршрут не предусмотрен.';
   if (
@@ -138,6 +144,7 @@ export function prepareCraft(
   let prefixes = 0,
     suffixes = 0;
   const blocked = new Set<string>();
+  const affixes: CraftBase['affixes'] = [];
   const possible = catalogue.mods.filter(
     (m) =>
       m.level <= item.itemLevel! &&
@@ -186,13 +193,15 @@ export function prepareCraft(
       return (
         'Не удалось однозначно определить группу «' +
         (row.displayText ?? row.text) +
-        '». Включите подробное копирование в настройках. Без точного числа занятых мест шанс не рассчитывается.'
+        '». Скопируйте вещь из инвентаря. Без точного числа занятых мест шанс не рассчитывается.'
       );
     first.groups.forEach((g) => blocked.add(g));
     first.tags.forEach((t) => tags.add(t));
     if (first.prefix) prefixes++;
     else suffixes++;
-    i += first.text.split('\n').length;
+    const end = i + first.text.split('\n').length;
+    affixes.push({ groups: first.groups, lines: explicit.slice(i, end) });
+    i = end;
   }
   const used = prefixes + suffixes;
   if (
@@ -203,14 +212,60 @@ export function prepareCraft(
     (item.rarity === 'magic' && (prefixes > 1 || suffixes > 1 || !used))
   )
     return 'Число свойств не соответствует редкости. Проверьте подробное описание предмета.';
-  if (used === 6)
-    return 'Стоп. Уже заняты три префикса и три суффикса. Чтобы добавить свойство, пришлось бы рисковать существующими. Расход 0 ex.';
   const pool = possible.filter(
     (m) =>
       !conflict(m, blocked) &&
       weight(m, tags) > 0 &&
       (m.prefix ? prefixes : suffixes) < 3,
   );
+  return {
+    item: { ...item, baseType: base },
+    tags,
+    pool,
+    blocked,
+    prefixes,
+    suffixes,
+    affixes,
+  };
+}
+
+export function prepareCraft(
+  item: ParsedItem,
+  options: PriceOptions = {},
+): CraftPlan | string {
+  const base = inspectCraft(item);
+  return typeof base === 'string' ? base : planCraft(base, options);
+}
+
+export function projectedItem(plan: CraftPlan, rarity: 'magic' | 'rare'): EquipmentItem {
+  const item = plan.item;
+  const target = [...plan.target].at(-1)!;
+  return {
+    ...item,
+    rarity,
+    modifiers: [
+      ...item.modifiers,
+      {
+        type: 'explicit',
+        text: plan.text,
+        annotation: { affix: target.prefix ? 'prefix' : 'suffix', name: '', tags: [] },
+      },
+    ],
+  };
+}
+
+/** Once a route starts, keep aiming for its original group. Never turn a
+ * miss into a success by silently selecting a new target after each orb. */
+export function planCraft(
+  base: CraftBase,
+  options: PriceOptions = {},
+  groupLock?: string,
+  score?: (item: EquipmentItem) => number,
+): CraftPlan | string {
+  const { item, pool, prefixes, suffixes } = base;
+  const used = prefixes + suffixes;
+  if (used === 6)
+    return 'Стоп. Уже заняты три префикса и три суффикса. Новое свойство добавить нельзя.';
   const steps: Orb[] = [];
   if (item.rarity === 'normal') steps.push('transmute');
   if (item.rarity !== 'rare') {
@@ -219,7 +274,10 @@ export function prepareCraft(
   }
   while (used + steps.length < 6) steps.push('exalted');
   steps.length = Math.min(steps.length, Math.max(1, options.maxSteps ?? 3));
+  let best: CraftPlan | undefined;
+  let bestScore = -Infinity;
   for (const [goal, group, name, pattern] of goals) {
+    if (groupLock && group !== groupLock) continue;
     if (options.goal && options.goal !== 'auto' && options.goal !== goal) continue;
     const available = pool
       .filter(
@@ -236,13 +294,9 @@ export function prepareCraft(
     const top = available.slice(0, Math.max(1, options.topTiers ?? 2));
     const weakest = top.at(-1);
     if (!weakest) continue;
-    return {
-      item: { ...item, baseType: base },
-      tags,
-      pool,
-      blocked,
-      prefixes,
-      suffixes,
+    const candidate: CraftPlan = {
+      ...base,
+      group,
       steps,
       target: new Set(top),
       text: minimum(weakest),
@@ -254,7 +308,19 @@ export function prepareCraft(
         ' · ' +
         (weakest.prefix ? 'префикс' : 'суффикс'),
     };
+    if (!score || groupLock) return candidate;
+    const rank = score(
+      projectedItem(
+        candidate,
+        steps.includes('regal') || steps.includes('exalted') ? 'rare' : 'magic',
+      ),
+    );
+    if (!best || rank > bestScore) {
+      best = candidate;
+      bestScore = rank;
+    }
   }
+  if (best) return best;
   return 'Стоп. Подходящая группа уже занята или недоступна на этой базе при заданных ограничениях. Смените цель в настройках.';
 }
 
@@ -271,27 +337,54 @@ export function simulateCraft(plan: CraftPlan, count = 12000) {
   const targets = [...plan.target];
   const pool = plan.pool;
   const initialWeights = pool.map((m) => weight(m, plan.tags));
-  const accumulated = new Float64Array(pool.length);
+  // Tiers of the same affix leave exactly the same choices for the next
+  // roll. Reuse cumulative weights for the first three draws, where a few
+  // hundred distinct states cover almost every run. Bound memory per plan.
+  const transitions = new Map<string, number>();
+  const stateIds = pool.map((mod) => {
+    const key = JSON.stringify([mod.prefix, mod.groups, mod.tags]);
+    if (!transitions.has(key)) transitions.set(key, transitions.size + 1);
+    return transitions.get(key)!;
+  });
+  const radix = transitions.size + 1;
+  const tables = new Map<number, Float64Array>();
+  const scratch = new Float64Array(pool.length);
   for (let run = 0; run < count; run++) {
     const blocked = new Set<string>();
+    let state = 0;
     let p = plan.prefixes,
       s = plan.suffixes,
       tags: Set<string> | undefined;
     for (const [step, orb] of plan.steps.entries()) {
       const cap = orb === 'transmute' || orb === 'aug' ? 1 : 3;
-      let total = 0;
-      for (let j = 0; j < pool.length; j++) {
-        const m = pool[j]!;
-        if ((m.prefix ? p : s) < cap && !conflict(m, blocked))
-          total += tags ? weight(m, tags) : initialWeights[j]!;
-        accumulated[j] = total;
+      let accumulated = tables.get(state);
+      if (!accumulated) {
+        accumulated = scratch;
+        if (step < 3 && tables.size < 512) {
+          accumulated = new Float64Array(pool.length);
+          tables.set(state, accumulated);
+        }
+        let sum = 0;
+        for (let j = 0; j < pool.length; j++) {
+          const m = pool[j]!;
+          if ((m.prefix ? p : s) < cap && !conflict(m, blocked))
+            sum += tags ? weight(m, tags) : initialWeights[j]!;
+          accumulated[j] = sum;
+        }
       }
+      const total = accumulated[pool.length - 1]!;
       if (!total) break;
       attempts[step]!++;
       // Stratify the initial draw so rare outcomes of that roll are represented.
       const draw = (step === 0 ? (run + random()) / count : random()) * total;
-      let index = 0;
-      while (accumulated[index]! <= draw) index++;
+      let index = 0,
+        end = pool.length;
+      while (index < end) {
+        const mid = (index + end) >>> 1;
+        if (accumulated[mid]! <= draw) index = mid + 1;
+        else end = mid;
+      }
+      state = step < 2 ? state * radix + stateIds[index]! : -1;
       const next = pool[index]!;
       if (plan.target.has(next)) {
         hits[step]!++;
@@ -311,6 +404,7 @@ export function simulateCraft(plan: CraftPlan, count = 12000) {
   return plan.steps.map((orb, i) => ({
     orb,
     attempts: attempts[i]! / count,
+    conditional: attempts[i] ? hits[i]! / attempts[i]! : 0,
     chance: (chance += hits[i]! / count),
   }));
 }

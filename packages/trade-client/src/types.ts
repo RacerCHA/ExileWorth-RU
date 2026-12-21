@@ -57,6 +57,16 @@ export interface Listing {
 }
 
 export interface FetchResultItem {
+  readonly rarity?: string;
+  readonly socketCount?: number;
+  readonly explicitMods?: readonly string[];
+  readonly implicitMods?: readonly string[];
+  readonly fracturedMods?: readonly string[];
+  readonly runeMods?: readonly string[];
+  readonly craftedMods?: readonly string[];
+  readonly mirrored?: boolean;
+  readonly sanctified?: boolean;
+  readonly properties?: readonly string[];
   readonly icon?: string;
   readonly name?: string;
   readonly typeLine?: string;
