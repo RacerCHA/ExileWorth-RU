@@ -88,7 +88,7 @@ internal sealed partial class PriceHeader
             TextRenderer.DrawText(g, value, font, new Rectangle(pad + left, y, Math.Max(0,width ?? w), h), ink,
                 flags | (right ? TextFormatFlags.Right : TextFormatFlags.Left));
         int gap = this.Px(10), h = Line(MetaFont) + this.Px(3);
-        int right = Math.Min(w * 2 / 3, Math.Max(this.Px(135), TextRenderer.MeasureText(g, q.Amount, ValueFont, Size.Empty, flags).Width + this.Px(3)));
+        int right = Math.Min(w * 2 / 3, Math.Max(this.Px(135), TextRenderer.MeasureText(g, q.Amount, ValueFont, Size.Empty, TextFormatFlags.NoPadding).Width + this.Px(3)));
         Draw("ПРЕДВАРИТЕЛЬНО", MetaFont, WindowTheme.AccentSoftText, h, 0, w - right);
         Draw(q.Label, MetaFont, WindowTheme.Secondary, h, w - right, right, true);
         y += h;

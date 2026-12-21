@@ -686,7 +686,9 @@ internal sealed class ListingView : ScrollList
                 var cell = new Rectangle(this.Px(2), y, Width - this.Px(6), row);
                 WindowTheme.FillRounded(g, cell, this.Px(6), WindowTheme.Raised);
                 var number = WindowTheme.Sans(9f, FontStyle.Bold);
-                int right = Math.Min(width * 3 / 5, TextRenderer.MeasureText(g,value,number,Size.Empty,flags).Width + gap);
+                // Measuring with EndEllipsis and Size.Empty returns the width
+                // of "…" on Windows. Reserve space independent of the value.
+                int right = width * 3 / 5;
                 TextRenderer.DrawText(g, caption, WindowTheme.Sans(9f), new Rectangle(pad, y, width - gap - right, row),
                     WindowTheme.Secondary, flags);
                 TextRenderer.DrawText(g, value, number, new Rectangle(Width - pad - right, y, right, row),
