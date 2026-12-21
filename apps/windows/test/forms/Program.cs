@@ -121,15 +121,19 @@ internal static class FormsCheck
             factors.Sum(f => f.Points) != bow.Estimate.Score)
             throw new Exception("Inconsistent build score breakdown.");
         overlay.Present(price with { Title = bow.ItemName, Filters = bow.Filters, Estimate = bow.Estimate }, "");
-        var liveHeader = Children(overlay).OfType<PriceHeader>().Single(c => c.Visible);
         var liveRows = Children(overlay).OfType<ListingView>().Single(c => c.Visible);
-        if (liveRows.Preview != null) throw new Exception("Listings hidden on first display.");
-        Render(overlay, "build-live");
-        liveHeader.ToggleDetails();
-        if (liveRows.Preview != bow.Estimate) throw new Exception("No breakdown after GGG.");
-        Render(overlay, "build-details");
-        liveHeader.ToggleDetails();
-        if (liveRows.Preview != null) throw new Exception("Cannot return to listings.");
+        AssessmentChecks.Verify(overlay, liveRows, bow.Estimate, listings, Render);
+        if (!overlay.ItemTabVisible) throw new Exception("Open price tab is not eligible for a repeat press.");
+        overlay.TogglePrice(0, false);
+        if (overlay.Visible || overlay.ItemTabVisible) throw new Exception("Repeat price action did not hide the overlay.");
+        overlay.Show();
+        const string rewards = "★ ЛУЧШЕЕ   1× Perfect Chaos Orb  ·  80 ex всего\n3× Greater Resolve Rune  ·  21 ex всего";
+        overlay.Present(price with { Title = "Комбинации рун", Rewards = rewards, Typical = null, Filters = [], Listings = [] }, "");
+        string ranking = Children(overlay).OfType<RichTextBox>().Single(c=>c.Visible).Text;
+        if (overlay.ItemTabVisible || !ranking.Contains("Совершенная сфера хаоса") ||
+            !ranking.Contains("Большая руна решительности") || !ranking.Contains("80 возв. всего"))
+            throw new Exception("Reward comparison lost its language, item tier or hotkey scope.");
+        Render(overlay, "rewards");
         var stack = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
             text = "Класс предмета: Валюта\nРедкость: Валюта\nБожественная сфера\n--------\nРазмер стопки: 2/10" })).GetAwaiter().GetResult();
         if (stack.Equipment || stack.WaitForSearch(null) || !stack.WaitForSearch(new(AutoCompare:false))) throw new Exception("Wrong default exchange search mode");
@@ -184,6 +188,7 @@ internal static class FormsCheck
         if (!report.Visible || report.AccessibleDescription != result.Describe() || report.Height < 400 || !Find("Пересчитать").Enabled)
             throw new Exception("Craft tab did not render");
         Render(overlay, "craft");
+        CraftChecks.Verify(overlay, report, result, Render);
         if (result.Advice != CraftAdvice.Risk || (result with {Market=null}).Advice != CraftAdvice.NeedData)
             throw new Exception("Uncertain payoff treated as a sure win");
         var go = result with { Verdict="go", ReasonCode="profitable", Chance=.52, Expensive=.52,

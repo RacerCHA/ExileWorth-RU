@@ -20,9 +20,12 @@ internal sealed record InputBinding(BindingAction Action, Keys Key = Keys.None,
         ? Enum.IsDefined(Pad) && Key == Keys.None && Modifiers == 0
         : Shortcut.IsAllowed(Modifiers, Key));
 
+    public bool HidesPrice(bool itemTabVisible) =>
+        itemTabVisible && Action is BindingAction.Price or BindingAction.Toggle;
+
     public static string Title(BindingAction action) => action switch
     {
-        BindingAction.Price => "Оценить предмет",
+        BindingAction.Price => "Оценить / скрыть",
         BindingAction.Pinned => "Оценить и закрепить",
         _ => "Показать / скрыть оверлей",
     };

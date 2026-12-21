@@ -6,15 +6,16 @@ namespace ExileWorth.Windows;
 /// <summary>One non-activating surface with the same wheel and thumb as the listings.</summary>
 internal sealed class CraftReport : ScrollList
 {
-    private enum Part { Notice, Progress, Settings, Chances, Target, Expensive, Costs, Slots, Budget, Limit, Steps, Step, Market, Quote, More, Note }
-    private sealed record Row(Part Part, int Height, string Text = "", int Index = 0, int ActionHeight = 0);
+    private enum Part { Notice, Compare, Progress, Settings, Chances, Target, Expensive, Costs, Slots, Budget, Limit, Steps, Step, Market, Quote, More, Note }
+    private sealed record Row(Part Part, int Height, string Text = "", int Index = 0, int ActionHeight = 0, string? Icon = null);
     private readonly List<Row> rows = [];
     private readonly System.Windows.Forms.Timer pulse = new() { Interval = 60 };
     private readonly ToolTip hintTip = new() { InitialDelay = 300, ShowAlways = true };
     private CraftResult? report;
     private PriceOptions options = new();
     private string? unavailable;
-    private bool loading, expanded;
+    private bool loading, expanded, canCompare;
+    public event Action? CompareRequested;
     private int measuredWidth;
     private double largestQuote;
 
@@ -29,7 +30,8 @@ internal sealed class CraftReport : ScrollList
     protected override int Count => rows.Count;
     protected override int RowHeight => S(24);
     protected override int HeightOf(int index) => rows[index].Height;
-    protected override bool IsClickable(int index, Point local) => rows[index].Part == Part.More;
+    protected override bool IsClickable(int index, Point local) =>
+        rows[index].Part == Part.More || rows[index].Part == Part.Compare && canCompare;
 
     public CraftReport()
     {
@@ -43,13 +45,18 @@ internal sealed class CraftReport : ScrollList
         VisibleChanged += (_, _) => pulse.Enabled = loading && Visible;
         RowClicked += (index, _) =>
         {
-            if (rows[index].Part != Part.More) return;
-            expanded = !expanded;
-            MeasureRows();
-            // Reveal the new notes rather than leaving them below the bottom edge.
-            if (expanded) Scroll(Math.Clamp(TopOf(Count) - Height, 0, Math.Max(0, TopOf(index))));
-            Invalidate();
+            if (rows[index].Part == Part.Compare && canCompare) CompareRequested?.Invoke();
+            else if (rows[index].Part == Part.More) ToggleDetails(index);
         };
+    }
+
+    private void ToggleDetails(int index)
+    {
+        expanded = !expanded;
+        MeasureRows();
+        // Keep the new notes in view on short screens.
+        if (expanded) Scroll(Math.Clamp(TopOf(Count) - Height, 0, Math.Max(0, TopOf(index))));
+        Invalidate();
     }
 
     protected override void Dispose(bool disposing)
@@ -63,8 +70,13 @@ internal sealed class CraftReport : ScrollList
         base.Dispose(disposing);
     }
 
-    public void ShowPlan(CraftResult? value, bool pending, string? hint, PriceOptions settings)
+    public void ShowPlan(CraftResult? value, bool pending, string? hint, PriceOptions settings, bool compareEnabled = true)
     {
+        if (canCompare != compareEnabled)
+        {
+            canCompare = compareEnabled;
+            Invalidate();
+        }
         if (pending) value = null;
         if (value is not null) hint = null;
         if (value == report && loading == pending && hint == unavailable && settings == options && rows.Count != 0) return;
@@ -86,14 +98,30 @@ internal sealed class CraftReport : ScrollList
         string? hint = null;
         if (HoverIndex >= 0 && HoverIndex < rows.Count)
         {
-            var part = rows[HoverIndex].Part;
+            var row = rows[HoverIndex];
+            var part = row.Part;
             if (part == Part.Target) hint = "Шанс получить свойство за все шаги плана.";
-            else if (part == Part.Expensive) hint = "Шанс получить это свойство на вещи, у которой медиана цен аналогов достигает порога. Продажа не гарантирована.";
-            else if (part == Part.Costs) hint = "Средний расход учитывает досрочную остановку, максимальный включает все шаги.";
-            else if (part == Part.Step) hint = "За шаг — шанс при условии, что вы дошли до этой сферы. Всего — шанс за все шаги до неё включительно.";
+            else if (part == Part.Expensive) hint = report!.Local
+                ? "Шанс получить свойство при нижней границе оценки от указанной цены. Продажа не гарантирована."
+                : "Шанс получить свойство при медиане цен аналогов от указанной суммы. Продажа не гарантирована.";
+            else if (part == Part.Costs)
+                hint = "Всё в сферах возвышения. Средний расход учитывает раннюю остановку. " +
+                    (report!.Estimate is not null ? "Средняя прибыль равна приросту цены за вычетом расходов на сферы."
+                        : "Для окупаемости цена при успехе должна вырасти на указанный минимум, при промахе остаться прежней.");
+            else if (part == Part.Compare && canCompare)
+                hint = "Запросить цены похожих вещей до и после улучшения на сайте торговли.";
+            else if (part == Part.Step)
+            {
+                var step = report!.Steps![row.Index];
+                hint = $"{step.Name} · {Money(step.Cost)}\nЗа шаг — шанс на этой сфере, если вы до неё дошли. Всего — шанс с начала плана по этот шаг.";
+            }
             else if (part == Part.Progress) hint = "Сравнение спроса по модели. Расход учитывает обычные сферы, указанные в плане.";
-            else if (part == Part.Quote) hint = report?.Local == true ? "Вилка по модели и ранее найденным ценам."
-                : "Для расчёта медианы нужны предложения хотя бы трёх разных продавцов.";
+            else if (part == Part.Quote)
+            {
+                var quote = report!.Market![row.Index];
+                hint = report.Local ? $"{quote.Label} · {Money(quote.Min)} – {Money(quote.Max)} по модели и истории цен."
+                    : $"{quote.Label} · медиана {Money(quote.Median)}\nНужны объявления хотя бы трёх разных продавцов.";
+            }
         }
         if (hintTip.GetToolTip(this) != (hint ?? "")) hintTip.SetToolTip(this, hint);
     }
@@ -103,6 +131,9 @@ internal sealed class CraftReport : ScrollList
         base.OnSizeChanged(e);
         if (measuredWidth != Width) MeasureRows();
     }
+
+    private static string? CurrencyIn(string text) => CurrencyText.Find(text) ??
+        (text.Contains(CurrencyText.Short("exalted")) ? "exalted" : null);
 
     private void MeasureRows()
     {
@@ -115,33 +146,32 @@ internal sealed class CraftReport : ScrollList
         string reason = report?.Explanation ?? (loading ? "Проверяю свойства, бюджет и шансы."
             : unavailable ?? "Нажмите «Рассчитать», чтобы узнать, окупаются ли улучшения в среднем.");
         if (report?.Progress is { } progress && report.Changes is { Length: > 0 } changes)
-            rows.Add(new(Part.Progress, S(62) + Measure(changes[^1].Added, Font, 24), progress));
-        int action = report is null ? 0 : Measure(report.NextAction, ActionFont, 66) + S(9);
-        rows.Add(new(Part.Notice, S(67) + action + Measure(reason, Font, 66), reason, ActionHeight: action));
+            rows.Add(new(Part.Progress, S(62) + Measure(changes[^1].Added, Font, 54), progress));
+        string? reasonIcon = CurrencyIn(reason);
+        int action = report is null ? 0 : Measure(report.NextAction, ActionFont, report.ActionOrb is null ? 66 : 98) + S(9);
+        rows.Add(new(Part.Notice, S(67) + action + Measure(reason, Font, reasonIcon is null ? 66 : 92),
+            reason, ActionHeight: action, Icon: reasonIcon));
         if (report is null)
         {
             if (unavailable is null || loading) rows.Add(new(Part.Settings, S(125)));
             return;
         }
 
-        // Keep the next orb and per-step odds visible next to the verdict.
+        if (report.OfferComparison) rows.Add(new(Part.Compare, S(45)));
+        if (report.Expected is not null && report.Maximum is not null)
+            rows.Add(new(Part.Costs, S(68)));
+        if (!string.IsNullOrWhiteSpace(report.Target))
+        {
+            if (report.Chance is not null) rows.Add(new(Part.Chances, S(30)));
+            rows.Add(new(Part.Target, Math.Max(S(45), S(23) + Measure(report.Target, Strong, 126)), report.Target));
+            if (report.Outcome is { } expensive)
+                rows.Add(new(Part.Expensive, Math.Max(S(45), S(23) + Measure(expensive, Strong, 154)), expensive, Icon: "exalted"));
+        }
         if (report.Steps is { Length: > 0 } steps)
         {
             rows.Add(new(Part.Steps, S(32)));
             for (int i = 0; i < steps.Length; i++) rows.Add(new(Part.Step, S(35), Index: i));
         }
-        if (!string.IsNullOrWhiteSpace(report.Target))
-        {
-            if (report.Chance is not null) rows.Add(new(Part.Chances, S(30)));
-            rows.Add(new(Part.Target, Math.Max(S(45), S(23) + Measure(report.Target, Strong, 126)), report.Target));
-            if (report.Expensive is not null && report.Threshold is not null)
-            {
-                string expensive = $"Та же цель и цена аналогов от {Money(report.Threshold)}";
-                rows.Add(new(Part.Expensive, Math.Max(S(45), S(23) + Measure(expensive, Strong, 126)), expensive));
-            }
-        }
-        if (report.Expected is not null && report.Maximum is not null)
-            rows.Add(new(Part.Costs, S(44)));
         if (report.Market is { Length: > 0 } market)
         {
             largestQuote = market.Max(q => q.Median ?? 0);
@@ -156,9 +186,14 @@ internal sealed class CraftReport : ScrollList
         if (report.Budget is > 0 && report.Maximum is not null)
             rows.Add(new(Part.Budget, S(44)));
         if (!string.IsNullOrWhiteSpace(report.Limit) && report.Limit != report.Reason)
-            rows.Add(new(Part.Limit, S(12) + Measure(report.Limit, Font, 20), report.Limit));
-        foreach (string note in report.Notes())
-            rows.Add(new(Part.Note, S(10) + Measure(note, Font, 20), note));
+            AddNote(Part.Limit, CurrencyText.Localize(report.Limit));
+        foreach (string note in report.Notes()) AddNote(Part.Note, note);
+
+        void AddNote(Part part, string text)
+        {
+            string? icon = CurrencyIn(text);
+            rows.Add(new(part, S(10) + Measure(text, Font, icon is null ? 20 : 48), text, Icon: icon));
+        }
     }
 
     private static void Label(Graphics g, string text, Font font, Rectangle rect, Color color,
@@ -179,6 +214,29 @@ internal sealed class CraftReport : ScrollList
             large ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Right);
     }
 
+    private void Price(Graphics g, double? value, Rectangle box, Color color, bool large = false, bool signed = false)
+    {
+        string number = Number(value, signed);
+        if (number == "—")
+        {
+            Amount(g, number, box, color, large);
+            return;
+        }
+        int size = large ? 24 : 18, inset = S(size) + S(5);
+        var font = WindowTheme.Mono(large ? 14f : 10f, FontStyle.Bold);
+        int Measure(string text) => TextRenderer.MeasureText(g, text, font, Size.Empty, TextFormatFlags.NoPadding).Width;
+        string unit = PriceArt.Unit(g, "exalted", font, box.Width - inset - Measure(number + " "));
+        string text = number + " " + unit;
+        // Narrow cells use the icon alone for units. The tooltip retains the name.
+        if (Measure(text) + inset > box.Width) text = number;
+        while (font.Size > 8f && Measure(text) + inset > box.Width) font = WindowTheme.Mono(font.Size - 1f, FontStyle.Bold);
+        int excess = Math.Max(0, box.Width - Measure(text) - inset);
+        box.X += large ? excess / 2 : excess;
+        box.Width -= excess;
+        box = PriceArt.WithIcon(this, g, "exalted", box, size);
+        Label(g, text, font, box, color, large ? TextFormatFlags.HorizontalCenter : TextFormatFlags.Right);
+    }
+
     private void Meter(Graphics g, Rectangle track, double ratio, Color color)
     {
         WindowTheme.FillRounded(g, track, track.Height / 2, WindowTheme.BorderStrong);
@@ -197,6 +255,14 @@ internal sealed class CraftReport : ScrollList
             case Part.Notice:
                 DrawNotice(g, bounds, row);
                 break;
+            case Part.Compare:
+                var button = new Rectangle(0, y + S(1), w - 1, h - S(7));
+                WindowTheme.FillRounded(g, button, S(6),
+                    canCompare ? (hovered ? WindowTheme.Hover : WindowTheme.AccentFill) : WindowTheme.Card,
+                    canCompare ? WindowTheme.AccentBorder : WindowTheme.BorderStrong);
+                Label(g, canCompare ? "Сравнить цены на GGG" : "Сравнение на GGG временно недоступно",
+                    Strong, button, canCompare ? WindowTheme.AccentSoftText : WindowTheme.Muted, TextFormatFlags.HorizontalCenter);
+                break;
             case Part.Progress:
                 var change = report!.Changes![^1];
                 var tone = change.Outcome switch
@@ -207,23 +273,26 @@ internal sealed class CraftReport : ScrollList
                 };
                 WindowTheme.FillRounded(g, bounds with { Height = h - S(6) }, S(6), WindowTheme.Raised);
                 Label(g, row.Text, Strong, new Rectangle(S(10), y + S(4), w - S(20), S(23)), tone);
-                TextRenderer.DrawText(g, change.Added, Font, new Rectangle(S(10), y + S(29), w - S(24), h - S(57)), WindowTheme.Body, Wrap);
-                Label(g, report.Balance, Caption, new Rectangle(S(10), y + h - S(29), w - S(20), S(20)), WindowTheme.Secondary);
+                var added = PriceArt.WithIcon(this, g, change.Orb, new Rectangle(S(10), y + S(28), w - S(24), h - S(56)), 23);
+                TextRenderer.DrawText(g, change.Added, Font, added, WindowTheme.Body, Wrap);
+                var balance = PriceArt.WithIcon(this, g, "exalted", new Rectangle(S(10), y + h - S(29), w - S(20), S(20)), 16);
+                Label(g, report.Balance, Caption, balance, WindowTheme.Secondary);
                 break;
             case Part.Settings:
                 DrawSettings(g, bounds);
                 break;
             case Part.Chances:
-                Label(g, "Шанс за план", Caption, body, WindowTheme.Secondary);
+                Label(g, "Шанс за план по модели", Caption, body, WindowTheme.Secondary);
                 if (report!.ScoreBefore.HasValue && report.ScoreTarget.HasValue)
-                    Label(g, $"Спрос с целью · {report.ScoreBefore:0} → {report.ScoreTarget:0} из 100",
+                    Label(g, $"Ценность · {report.ScoreBefore:0}% → {report.ScoreTarget:0}%",
                         Caption, body, Ice, TextFormatFlags.Right);
                 break;
             case Part.Target:
             case Part.Expensive:
                 double? probability = row.Part == Part.Target ? report!.Chance : report!.Expensive;
                 Color tint = row.Part == Part.Target ? Ice : Gold;
-                TextRenderer.DrawText(g, row.Text, Strong, new Rectangle(S(10), y + S(4), w - S(126), h - S(16)), WindowTheme.Foreground, Wrap);
+                var target = PriceArt.WithIcon(this, g, row.Icon, new Rectangle(S(10), y + S(4), w - S(126), h - S(16)), 22);
+                TextRenderer.DrawText(g, row.Text, Strong, target, WindowTheme.Foreground, Wrap);
                 if (probability.HasValue)
                 {
                     Label(g, Percent(probability), WindowTheme.Mono(12f, FontStyle.Bold),
@@ -232,14 +301,18 @@ internal sealed class CraftReport : ScrollList
                 }
                 break;
             case Part.Costs:
-                WindowTheme.FillRounded(g, new Rectangle(0, y + S(3), w - 1, h - S(6)), S(6), WindowTheme.Raised);
-                Label(g, "На сферы в среднем " + Money(report!.Expected), Font,
-                    new Rectangle(S(10), y, w * 3 / 5 - S(10), h), WindowTheme.Body);
-                Label(g, "Максимум " + Money(report.Maximum), Font, new Rectangle(w * 3 / 5, y, w * 2 / 5 - S(10), h),
-                    WindowTheme.Body, TextFormatFlags.Right);
+                Metric(g, bounds, 0, "Средний расход", report!.Expected, WindowTheme.Foreground);
+                Metric(g, bounds, 1, "Макс. расход", report.Maximum, report.Maximum > report.Budget ? Copper : Gold);
+                if (report.Estimate is double estimate)
+                {
+                    Color net = estimate <= 0 ? Copper : report.Advice == CraftAdvice.Craft ? WindowTheme.UpText : Gold;
+                    Metric(g, bounds, 2, "Средняя прибыль", estimate, net, signed: true);
+                }
+                else Metric(g, bounds, 2, "Нужен прирост", report.BreakEven, Ice, signed: true);
                 break;
             case Part.Note:
             case Part.Limit:
+                body = PriceArt.WithIcon(this, g, row.Icon, body, 21);
                 TextRenderer.DrawText(g, row.Text, Font, body,
                     row.Part == Part.Limit ? Gold : WindowTheme.Secondary, Wrap);
                 break;
@@ -249,8 +322,10 @@ internal sealed class CraftReport : ScrollList
                 break;
             case Part.Budget:
                 double max = report!.Maximum!.Value, budget = report.Budget!.Value;
-                Label(g, "Максимальный расход", Caption, new Rectangle(S(9), y, w / 2, S(25)), WindowTheme.Secondary);
-                Amount(g, Money(max) + " из " + Money(budget), new Rectangle(w / 2, y, w / 2 - S(9), S(25)), WindowTheme.Body);
+                Label(g, "Макс. расход", Caption, new Rectangle(S(9), y, w / 3, S(25)), WindowTheme.Secondary);
+                Price(g, max, new Rectangle(w / 3, y, w / 3 - S(17), S(25)), WindowTheme.Body);
+                Label(g, "из", Caption, new Rectangle(2 * w / 3 - S(7), y, S(23), S(25)), WindowTheme.Secondary);
+                Price(g, budget, new Rectangle(2 * w / 3 + S(16), y, w / 3 - S(26), S(25)), WindowTheme.Body);
                 Meter(g, new Rectangle(S(10), y + S(28), w - S(20), S(5)), max / budget, max >= budget ? Copper : Gold);
                 break;
             case Part.Steps:
@@ -307,10 +382,13 @@ internal sealed class CraftReport : ScrollList
         int width = bounds.Width - S(66);
         Label(g, title, WindowTheme.Display(17f), new Rectangle(S(51), y + S(7), width, S(36)), color);
         if (report is not null)
-            TextRenderer.DrawText(g, report.NextAction, ActionFont, new Rectangle(S(52), y + S(47), width, row.ActionHeight),
-                WindowTheme.Foreground, Wrap);
-        TextRenderer.DrawText(g, row.Text, Font, new Rectangle(S(52), y + S(47) + row.ActionHeight, width, bounds.Height - row.ActionHeight - S(52)),
-            WindowTheme.Body, Wrap);
+        {
+            var action = PriceArt.WithIcon(this, g, report.ActionOrb, new Rectangle(S(52), y + S(43), width, row.ActionHeight), 26);
+            action.Y += S(4);
+            TextRenderer.DrawText(g, report.NextAction, ActionFont, action, WindowTheme.Foreground, Wrap);
+        }
+        var reason = new Rectangle(S(52), y + S(47) + row.ActionHeight, width, bounds.Height - row.ActionHeight - S(58));
+        TextRenderer.DrawText(g, row.Text, Font, PriceArt.WithIcon(this, g, row.Icon, reason, 20), WindowTheme.Body, Wrap);
     }
 
     private void DrawSettings(Graphics g, Rectangle bounds)
@@ -322,9 +400,9 @@ internal sealed class CraftReport : ScrollList
             "rarity" => "Редкость предметов", "attack" => "Скорость атаки", _ => "Авто по базе",
         };
         Label(g, "Цель · " + goal, Strong, new Rectangle(S(10), bounds.Y, bounds.Width - S(20), S(33)), WindowTheme.Body);
-        Metric(g, bounds, 0, 3, "Бюджет", Money(options.Budget), Gold, S(34));
-        Metric(g, bounds, 1, 3, "Дорогая вещь от", Money(options.Threshold), WindowTheme.Foreground, S(34));
-        Metric(g, bounds, 2, 3, "Макс. шагов", options.MaxSteps.ToString(), Ice, S(34));
+        Metric(g, bounds, 0, "Бюджет", options.Budget, Gold, S(34));
+        Metric(g, bounds, 1, "Дорогая вещь от", options.Threshold, WindowTheme.Foreground, S(34));
+        Metric(g, bounds, 2, "Макс. шагов", options.MaxSteps, Ice, S(34), currency: false);
     }
 
     private void Slots(Graphics g, string name, int count, int x, int y, int width)
@@ -337,13 +415,16 @@ internal sealed class CraftReport : ScrollList
                 i >= count ? WindowTheme.BorderStrong : count == 3 ? Copper : WindowTheme.Secondary);
     }
 
-    private void Metric(Graphics g, Rectangle bounds, int index, int columns, string title, string value, Color color, int offset = 0)
+    private void Metric(Graphics g, Rectangle bounds, int index, string title, double? value, Color color,
+        int offset = 0, bool signed = false, bool currency = true)
     {
-        int unit = (bounds.Width + S(6)) / columns, w = unit - S(6);
-        int x = index % columns * unit, y = bounds.Top + offset + index / columns * S(67);
+        int unit = (bounds.Width + S(6)) / 3, w = unit - S(6);
+        int x = index * unit, y = bounds.Top + offset;
         WindowTheme.FillRounded(g, new Rectangle(x, y, w, S(61)), S(7), WindowTheme.Raised, WindowTheme.BorderStrong);
         Label(g, title, Caption, new Rectangle(x, y + S(4), w, S(19)), WindowTheme.Secondary, TextFormatFlags.HorizontalCenter);
-        Amount(g, value, new Rectangle(x + S(4), y + S(22), w - S(8), S(33)), color, large: true);
+        var box = new Rectangle(x + S(4), y + S(22), w - S(8), S(33));
+        if (currency) Price(g, value, box, color, large: true, signed: signed);
+        else Amount(g, Number(value), box, color, large: true);
     }
 
     private void DrawTableRow(Graphics g, Rectangle bounds, Row row)
@@ -359,7 +440,7 @@ internal sealed class CraftReport : ScrollList
         if (row.Part is Part.Steps or Part.Market)
         {
             bool steps = row.Part == Part.Steps;
-            string heading = !steps ? (report!.Local ? "Оценка по модели" : "Похожие вещи") : report!.Advice == CraftAdvice.Craft ? "Порядок сфер" : "Возможные шаги";
+            string heading = !steps ? (report!.Local ? "Оценка по модели" : "Похожие вещи · GGG") : report!.Advice == CraftAdvice.Craft ? "Порядок сфер" : "Возможные шаги";
             Label(g, heading, Strong, nameBox, WindowTheme.Foreground);
             Label(g, steps ? "Цена" : report!.Local ? "От" : "Продавцов", Caption, countBox, WindowTheme.Secondary, TextFormatFlags.Right);
             if (conditional) Label(g, "За шаг", Caption, chanceBox, WindowTheme.Secondary, TextFormatFlags.Right);
@@ -376,15 +457,9 @@ internal sealed class CraftReport : ScrollList
             WindowTheme.FillRounded(g, circle, S(11), first ? WindowTheme.AccentFill : WindowTheme.Border,
                 first ? WindowTheme.AccentBorder : null);
             Label(g, (report.Completed + row.Index + 1).ToString(), Caption, circle, first ? WindowTheme.AccentSoftText : WindowTheme.Body, TextFormatFlags.HorizontalCenter);
-            x += S(30);
-            if (step.Id is not null && CurrencyIcons.Get(step.Id) is { } icon)
-            {
-                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                g.DrawImage(icon, new Rectangle(x, y + (h - S(23)) / 2, S(23), S(23)));
-                x += S(30);
-            }
-            Label(g, step.Orb, Font, Rectangle.FromLTRB(x, y, col2 - S(5), y + h), WindowTheme.Body);
-            Amount(g, Money(step.Cost), countBox, WindowTheme.Secondary);
+            var orb = PriceArt.WithIcon(this, g, step.Currency, Rectangle.FromLTRB(x + S(30), y, col2 - S(5), y + h), 23);
+            Label(g, PriceArt.Unit(g, step.Orb, Font, orb.Width), Font, orb, WindowTheme.Body);
+            Price(g, step.Cost, countBox, WindowTheme.Secondary);
             if (conditional) Amount(g, Percent(step.Conditional), chanceBox, WindowTheme.Foreground);
             Amount(g, Percent(step.Chance), valueBox, Ice);
         }
@@ -394,8 +469,8 @@ internal sealed class CraftReport : ScrollList
             Label(g, quote.Label, Font, nameBox, WindowTheme.Body);
             if (report.Local)
             {
-                Amount(g, Money(quote.Min), countBox, WindowTheme.Secondary);
-                Amount(g, Money(quote.Max), valueBox, WindowTheme.Foreground);
+                Price(g, quote.Min, countBox, WindowTheme.Secondary);
+                Price(g, quote.Max, valueBox, WindowTheme.Foreground);
                 return;
             }
             if (largestQuote > 0 && quote.Median is double price && nameBox.Width > S(195))
@@ -405,7 +480,7 @@ internal sealed class CraftReport : ScrollList
                     row.Index == 0 ? WindowTheme.Muted : Gold);
             }
             Label(g, quote.Count.ToString(), WindowTheme.Mono(9.5f), countBox, WindowTheme.Secondary, TextFormatFlags.Right);
-            Amount(g, Money(quote.Median), valueBox, WindowTheme.Foreground);
+            Price(g, quote.Median, valueBox, WindowTheme.Foreground);
         }
     }
 }

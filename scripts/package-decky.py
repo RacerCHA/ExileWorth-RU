@@ -26,6 +26,7 @@ for dest, source in {
     'licenses/decky-api.txt': 'node_modules/@decky/api/LICENSE',
     'licenses/noble-hashes.txt': 'node_modules/@noble/hashes/LICENSE',
     'README.md': 'docs/DECKY.md',
+    'py_modules/currency-png.json': 'apps/windows/src/currency-png.json',
     'GEAR_VALUE.md': 'docs/GEAR_VALUE.md',
 }.items():
     files[dest] = (ROOT / source).read_bytes()

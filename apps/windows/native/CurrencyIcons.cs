@@ -26,7 +26,7 @@ internal static class CurrencyIcons
 
     public static Image? Get(string id)
     {
-        return urls is not null && urls.TryGetValue(id, out var url) ? GetUrl(url) : null;
+        return (urls is not null && urls.TryGetValue(id, out var url) ? GetUrl(url) : null) ?? CurrencyText.Icon(id);
     }
 
     /// <summary>An icon by its approved CDN URL (market items carry their own URLs).</summary>

@@ -11,19 +11,29 @@ from chapoe_hud import Hud, _Panel, _clean, _func, I, P, S
 
 SAMPLE = {
     "title": "Кольцо с аметистом",
-    "price": "12–37 ex",
-    "badge": "ПРЕДВАРИТЕЛЬНО",
-    "subtitle": "Свойства и спрос  ·  0,04–0,12 div",
+    "amount": "18",
+    "price": "18 Сфера возвышения",
+    "unit": "Сфера возвышения",
+    "priceIcon": "exalted",
+    "badge": "ТОРГОВЛЯ GGG",
+    "subtitle": "По предложениям GGG",
     "score": 72,
     "rows": [
+        {"label": "Локально", "value": "12–37 Сфера возвышения", "icon": "exalted"},
         {"label": "Подходит на 82%", "value": "Ледяной выстрел"},
         {"label": "Доля в лиге", "value": "4,64%"},
-        {"label": "Вклад билда", "value": "+12% к цене"},
-        {"label": "Сопротивление огню", "value": "+15 п."},
-        {"label": "Здоровье", "value": "+12 п."},
+        {"label": "Билд в модели", "value": "+12% к цене"},
+        {"label": "Сопротивление огню", "value": "+15 п.", "factor": True},
+        {"label": "Здоровье", "value": "+12 п.", "factor": True},
     ],
-    "message": "Уточняю цену на GGG…",
-    "footer": "R4  Скрыть   ·   Автоскрытие 10 с",
+    "offerLabel": "Объявления GGG · 7",
+    "offers": [
+        {"label": "Продавец 1", "value": "16 Сфера возвышения", "icon": "exalted"},
+        {"label": "Продавец 2", "value": "18 Сфера возвышения", "icon": "exalted"},
+        {"label": "Продавец 3", "value": "1 Божественная сфера", "icon": "divine"},
+        {"label": "Продавец 4", "value": "1 Божественная сфера", "icon": "divine"},
+    ],
+    "footer": "R4 · скрыть · 10 с",
 }
 
 
@@ -34,6 +44,12 @@ class HUD(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(sanitized["score"])
         self.assertEqual(len(sanitized["rows"]), 6)
         self.assertEqual(_clean({"score": 0})["score"], 0)
+        sample = _clean({**SAMPLE, "offers": SAMPLE["offers"] * 8, "itemIcon": "../foo"})
+        self.assertEqual(len(sample["offers"]), 3)
+        self.assertTrue(sample["more"])
+        self.assertEqual(sample["offers"][2][2], "divine")
+        self.assertEqual(sample["itemIcon"], "")
+        self.assertTrue(sample["rows"][-1][3])
 
     @unittest.skipUnless(ctypes.util.find_library("cairo"), "No system Cairo")
     def test_transparent_panel(self):
@@ -47,12 +63,17 @@ class HUD(unittest.IsolatedAsyncioTestCase):
             return C.c_uint32.from_address(ptr + (y * w + x) * 4).value >> 24
 
         try:
+            self.assertIn("divine", panel.icons)
             panel.paint(surface, w, h, _clean(SAMPLE))
             self.assertGreater(alpha(1160, 410), 245)
             self.assertEqual(alpha(640, 410), 0)
             if os.environ.get("CHAPOE_TEST_HUD_RENDER"):
                 filename = os.fsencode(os.environ["CHAPOE_TEST_HUD_RENDER"])
                 self.assertEqual(_func(lib, "cairo_surface_write_to_png", I, P, S)(surface, filename), 0)
+            with_icons = C.string_at(ptr, w * h * 4)
+            panel.icons.clear()
+            panel.paint(surface, w, h, _clean(SAMPLE))
+            self.assertNotEqual(with_icons, C.string_at(ptr, w * h * 4))
             panel.paint(surface, w, h, _clean({"left": True, "title": "Я" * 255}))
             self.assertGreater(alpha(60, 410), 245)
             self.assertEqual(alpha(1160, 410), 0)
@@ -65,7 +86,7 @@ class HUD(unittest.IsolatedAsyncioTestCase):
         try:
             self.assertTrue(await hud.show(SAMPLE))
             child = hud._child
-            self.assertTrue(await hud.show(dict(SAMPLE, price="21 ex")))
+            self.assertTrue(await hud.show(dict(SAMPLE, amount="21")))
             self.assertIs(child, hud._child)
         finally:
             await hud.hide()

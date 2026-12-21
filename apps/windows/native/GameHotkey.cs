@@ -20,13 +20,16 @@ internal sealed class GameHotkey : IDisposable
     private BindingProfile profile;
     private bool readMouse, readPads;
     private nint activeGame;
+    private readonly Func<bool>? overlayFocused;
+    private bool overlayOnly;
 
     // Keep the last failure visible when the player switches back to Settings.
     public int RegistrationError { get; private set; }
     public string? Unavailable { get; private set; }
 
-    public GameHotkey(nint window, BindingProfile profile, Action<InputBinding> pressed, Action<nint> focusChanged)
+    public GameHotkey(nint window, BindingProfile profile, Action<InputBinding> pressed, Action<nint> focusChanged, Func<bool>? overlayFocused = null)
     {
+        this.overlayFocused = overlayFocused;
         this.window = window;
         this.profile = profile;
         this.pressed = pressed;
@@ -51,19 +54,22 @@ internal sealed class GameHotkey : IDisposable
     private void Sync()
     {
         nint front = ForegroundGame();
-        if (activeGame != front)
+        bool focused = front == 0 && overlayFocused?.Invoke() == true;
+        if (activeGame != front || overlayOnly != focused)
         {
+            overlayOnly = focused;
             ReleaseKeys();
             activeGame = front;
             focusChanged(front);
         }
-        if (front == 0) return;
+        if (front == 0 && !overlayOnly) return;
         RegistrationError = 0;
         Unavailable = null;
         readMouse = readPads = false;
         for (int i = 0; i < profile.Items.Length; i++)
         {
             var item = profile.Items[i];
+            if (overlayOnly && item.Action == BindingAction.Pinned) continue;
             if (item.IsMouse) { readMouse = true; continue; }
             if (!item.IsKeyboard) { readPads = true; continue; }
             int id = i + 1;
@@ -94,13 +100,16 @@ internal sealed class GameHotkey : IDisposable
         // Ignore queued WM_HOTKEY messages from a previous assignment.
         if (!registered.TryGetValue((int)id, out var item) || item.Key != (Keys)((data >> 16) & 0xffff)
             || item.Modifiers != ((uint)data & 0xf)) return false;
-        if (activeGame != 0 && GetForegroundWindow() == activeGame) pressed(item);
+        if (CanDispatch()) pressed(item);
         return true;
     }
 
+    private bool CanDispatch() => overlayOnly ? overlayFocused?.Invoke() == true :
+        activeGame != 0 && GetForegroundWindow() == activeGame;
+
     private void CheckButtons()
     {
-        if (activeGame == 0 || GetForegroundWindow() != activeGame) { buttons.Reset(); return; }
+        if (!CanDispatch()) { buttons.Reset(); return; }
         var mouse = readMouse ? buttons.Mouse() : default;
         uint pads = readPads ? buttons.Gamepads() : 0;
         // Avoid waking the UI thread every frame when no controller is attached.

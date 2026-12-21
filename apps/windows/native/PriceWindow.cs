@@ -143,7 +143,6 @@ internal sealed partial class PriceWindow : Form
             search.Enabled = hasItem && !busy && CooldownSeconds == 0 && filters.HasValidMinimums;
             if (CooldownSeconds > 0) QueueFilterEdits(filters.HasValidMinimums, filters.Selected, filters.Minimums);
         };
-        hero.BindDetails(listings);
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
 
         pricePage = BuildPricePage();
@@ -803,7 +802,7 @@ internal sealed partial class PriceWindow : Form
             BeginInvoke(CheckForGameLaunch);
             overlay.FollowGame();
             if (GameHotkey.DetectGame(active) is { } detected) _ = SelectGame(detected);
-        });
+        }, () => overlay.AcceptsHideKey);
     }
 
     protected override void OnHandleDestroyed(EventArgs e)
@@ -928,7 +927,7 @@ internal sealed partial class PriceWindow : Form
                 meta = "Проверка строк…";
                 var rank = Runeshapes.Rank(provisional, rates?.Rows.Select(r => (r.Name, r.Chaos)) ?? [],
                     new Dictionary<string, Runeshapes.Quote?>(), false);
-                rewardSummary = rank.Priced > 0 ? rank.Text : "Распознавание наград и загрузка курсов…";
+                rewardSummary = rank.Priced > 0 ? PriceArt.RewardText(rank.Text) : "Распознавание наград и загрузка курсов…";
                 previewShown = true;
                 overlay.Open(target, false);
                 Render();
@@ -969,7 +968,7 @@ internal sealed partial class PriceWindow : Form
         {
             var rank = Runeshapes.Rank(rows, rewardMarket?.Rows.Select(r => (r.Name, r.Chaos)) ?? [], quotes, done);
             bool combined = rewardPages.Scans > 1;
-            rewardSummary = combined ? rank.Text.Replace("★ ЛУЧШЕЕ   ", "★ ЛУЧШЕЕ ИЗ ВИДИМЫХ   ") : rank.Text;
+            rewardSummary = PriceArt.RewardText(combined ? rank.Text.Replace("★ ЛУЧШЕЕ   ", "★ ЛУЧШЕЕ ИЗ ВИДИМЫХ   ") : rank.Text);
             if (emptyPage) rewardSummary = "Новых строк нет. Показаны предыдущие предложения.\n" + rewardSummary;
             meta = done
                 ? $"Оценено {rank.Priced}/{rank.Detected} · {(combined ? $"сканов {rewardPages.Scans} · " : "на экране · ")}{(rank.Partial ? "не всё видно, сверьте" : "цены и курс за сутки")} · ex"
@@ -1103,7 +1102,7 @@ internal sealed partial class PriceWindow : Form
         if (cachedPrice is not { } price) return message;
         long age = (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - price.At) / 1000;
         return age is >= 0 and < 300
-            ? $"Из кэша · {price.Amount:G5} {price.Currency} · {age} с назад · {message}"
+            ? $"Из кэша · {price.Amount:G5} {CurrencyText.Short(price.Currency)} · {age} с назад · {message}"
             : message;
     }
 
@@ -1208,14 +1207,9 @@ internal sealed partial class PriceWindow : Form
         currencyFilter.Visible = sellersFilter.Visible = exchange is null;
         open.Text = exchange is null ? "Торговля ↗" : "Биржа ↗";
         open.AccessibleName = open.Text;
-        var local = currentListings.Length == 0 && typical is null ? quickEstimate : hero.Details;
-        if (listings.Preview != local)
-        {
-            listings.Preview = local;
-            listings.Invalidate();
-        }
-        listingHint.Text = quickEstimate?.HasFactors == true && typical is not null ? "Нажмите на цену для разбора." : local is not null ? message : currentListings.Any(listing => listing.Whisper is not null)
-            ? "Клик по цене копирует сообщение." : "";
+        listings.Preview = quickEstimate;
+        listingHint.Text = currentListings.Any(listing => listing.Whisper is not null)
+            ? "Клик по цене копирует сообщение." : quickEstimate is not null ? message : "";
         if (!ReferenceEquals(listings.Listings, currentListings)) listings.Listings = currentListings;
         listings.Placeholder = rewardSummary ?? (seconds > 0 ? LimitExplanation : awaitingSearch ? quickEstimate?.Hint ?? "Нажмите «Поиск», чтобы обновить цены." : busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
             : "После оценки здесь появятся предложения.");
@@ -1322,7 +1316,7 @@ internal sealed partial class PriceWindow : Form
         hasItem = true;
         filters.SetItems(result.Filters);
         currentFilters = result.Filters;
-        itemName = result.ItemName ?? "Оценка";
+        itemName = CurrencyText.Name(result.ItemName ?? "Оценка");
         typical = result.Typical;
         exchange = result.Exchange;
         total = result.Total;
@@ -1333,7 +1327,7 @@ internal sealed partial class PriceWindow : Form
         {
             meta = exchange.PerItemChaos is null ? $"Биржа · нет предложений за {UnitName(exchange.Unit)}"
                 : exchange.Quantity > 1 && exchange.StackChaos is double stack
-                    ? $"Стопка {exchange.Quantity} шт. ≈ {WindowTheme.ExchangeAmount(stack)} {exchange.Unit}" : "Биржа · оптовые предложения";
+                    ? $"Стопка {exchange.Quantity} шт. ≈ {WindowTheme.ExchangeAmount(stack)} {CurrencyText.Short(exchange.Unit)}" : "Биржа · оптовые предложения";
             var checkedAt = DateTimeOffset.FromUnixTimeMilliseconds(exchange.UpdatedAt).ToLocalTime();
             statusText = $"Оптовых предложений на сайте: {result.Total} · {checkedAt:HH:mm} · кэш до 5 мин.";
             if (exchange.Item.Id == exchange.Unit) statusText = "Биржа · " + ReferenceText(exchange);
@@ -1418,8 +1412,8 @@ internal sealed partial class PriceWindow : Form
     private static string UnitName(string unit) => unit == "exalted" ? "сферы возвышения" : unit == "chaos" ? "сферы хаоса" : unit;
 
     private static string ReferenceText(ExchangeQuote quote) => quote.Unit == "exalted"
-        ? "Базовая валюта — сфера возвышения (1 ex)."
-        : "Базовая валюта — сфера хаоса (1 chaos).";
+        ? "Базовая валюта — сфера возвышения (1 возв.)."
+        : "Базовая валюта — сфера хаоса (1 хаос).";
 
     /// <summary>
     /// Switches price checks between Path of Exile 1 and 2. The worker keeps a

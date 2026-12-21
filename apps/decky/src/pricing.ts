@@ -1,5 +1,5 @@
 import { fetchNoCors } from '@decky/api';
-import { parseItemText } from '@vaaluation/item-parser';
+import { parseItemText, russianItemName } from '@vaaluation/item-parser';
 import {
   CurrencyHistoryClient,
   TradeClient,
@@ -17,6 +17,8 @@ import {
 } from '../../windows/src/quickMarket';
 import { BulkBook } from '../../windows/src/bulk';
 import { craftStep } from '../../windows/src/craftStep';
+import { moneyInfo, localizeMoney } from '../../windows/src/currencyArt';
+import { formatAmount, formatOffers, localRow, type Prices, type Result } from './panel';
 import { feeds } from '../../windows/src/dailyData';
 
 export type QuickEstimate = Estimate & { bulk?: { label: string; value: string }[] };
@@ -47,10 +49,6 @@ type Options = {
   body?: string;
 };
 type Transport = (url: string, options: Options) => Promise<Response>;
-const amount = (n: number) =>
-  Number(n.toPrecision(5)).toLocaleString('ru-RU', { maximumSignificantDigits: 5 });
-const currency = (name: string) =>
-  name === 'exalted' ? 'ex' : name === 'divine' ? 'div' : name;
 const pause = (ms: number) => new Error('Пауза GGG · ' + Math.ceil(ms / 1000) + ' с');
 function validate(text: string) {
   if (!text.trim() || text.length > 65536)
@@ -142,10 +140,7 @@ export function createPricing(
   };
   return {
     leagues,
-    async estimateItem(
-      text: string,
-      league: string,
-    ): Promise<{ name: string; estimate: QuickEstimate }> {
+    async estimateItem(text: string, league: string): Promise<Result> {
       const item = validate(text);
       const online = limits.remaining() <= 0;
       const estimate: QuickEstimate = quick.quote(item, league, online);
@@ -153,12 +148,17 @@ export function createPricing(
       if (online) void refresh().catch(() => {});
       if (estimate.basis === 'exchange')
         estimate.bulk = bulk.compare(league, item.name, estimate.quantity ?? 1);
-      return { name: item.displayName ?? item.name, estimate };
+      const info = moneyInfo(item.name);
+      return {
+        name: info.icon ? info.name : (item.displayName ?? russianItemName(item.name)),
+        icon: info.icon,
+        estimate,
+      };
     },
     cancelTrade() {
       current?.abort();
     },
-    async checkTrade(text: string, league: string) {
+    async checkTrade(text: string, league: string): Promise<Prices> {
       validate(text);
       if (limits.remaining() > 0) throw pause(limits.remaining());
       current?.abort();
@@ -182,11 +182,21 @@ export function createPricing(
           { signal: controller.signal },
         );
         const quote = result.typical;
-        if (!quote || result.selected !== league)
+        if ((!quote && !result.listings.length) || result.selected !== league)
           throw Error('Нет подходящих предложений GGG');
         const quantity = result.exchange?.quantity ?? 1;
         return {
-          price: amount(quote.amount * quantity) + ' ' + currency(quote.currency),
+          ...(quote
+            ? {
+                price: {
+                  amount: formatAmount(quote.amount * quantity),
+                  currency: quote.currency,
+                },
+              }
+            : {}),
+          unitPrice: !!result.exchange,
+          quantity,
+          offers: formatOffers(result.listings, !!result.exchange),
           total: result.total,
         };
       } catch (error) {
@@ -216,14 +226,23 @@ export function createPricing(
       });
       const step = report.steps?.[0];
       return {
-        reason:
-          report.reasonCode === 'missing_prices'
-            ? 'Недостаточно цен для сравнения до и после крафта. Прибыль не подтверждена.'
-            : report.reason,
+        verdict: report.verdict,
+        reason: report.reason.includes('По рынку')
+          ? 'Проверьте объявления через «Уточнить на GGG». Выгода пока не подтверждена.'
+          : localizeMoney(report.reason),
         ...(report.target ? { target: report.target } : {}),
         ...(report.chance != null ? { chance: report.chance } : {}),
         ...(step && (report.verdict === 'go' || report.verdict === 'risk')
-          ? { next: step.orb }
+          ? {
+              next: step.orb,
+              nextId: step.id,
+              firstCost: step.cost,
+              firstChance: step.conditional,
+            }
+          : {}),
+        ...(report.estimate != null ? { estimate: report.estimate } : {}),
+        ...(report.expensive != null && report.threshold != null
+          ? { expensive: report.expensive, threshold: report.threshold }
           : {}),
         ...(report.maximum != null ? { cost: report.maximum } : {}),
       };
@@ -232,22 +251,23 @@ export function createPricing(
       const response = bulk.run(league, save ? 'save' : 'preview', text);
       return {
         rejected: response.rejected,
-        rows: response.rows.map(
-          (r) =>
-            (r.side === 'WTB' ? 'Купят' : r.side === 'WTS' ? 'Продажа' : 'Биржа') +
-            ' · ' +
-            r.lot +
-            ' × ' +
-            r.name +
-            ' · ' +
-            [
-              r.side === 'FX' ? '' : r.price,
-              r.exalted && !r.price.endsWith(' ex') ? amount(r.exalted) + ' ex' : '',
-              r.divine && !r.price.endsWith(' div') ? amount(r.divine) + ' div' : '',
-            ]
-              .filter(Boolean)
-              .join(' ≈ '),
-        ),
+        rows: response.rows.map((r) => {
+          const info = moneyInfo(r.name);
+          const side =
+            r.side === 'WTB' ? 'Купят' : r.side === 'WTS' ? 'Продажа' : 'Биржа';
+          const prices = [
+            r.side === 'FX' ? '' : r.price,
+            r.exalted && !r.price.endsWith(' ex') ? formatAmount(r.exalted) + ' ex' : '',
+            r.divine && !r.price.endsWith(' div') ? formatAmount(r.divine) + ' div' : '',
+          ].filter(Boolean);
+          return {
+            label: side + ' · ' + r.lot + ' × ' + (info.icon ? info.name : r.name),
+            icon: info.icon,
+            prices: prices.map((value, i) =>
+              localRow({ label: i === 0 ? 'Лот' : '≈', value }),
+            ),
+          };
+        }),
       };
     },
   };

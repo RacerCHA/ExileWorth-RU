@@ -6,7 +6,7 @@ internal record MarketRowData(string Id, string Name, string Category, string? I
     double Volume, double?[] Series, double? Change, string? DisplayName = null)
 {
     // Keep the canonical English name for OCR and allow either language in search.
-    public string Label => string.IsNullOrWhiteSpace(DisplayName) ? Name : DisplayName;
+    public string Label => string.IsNullOrWhiteSpace(DisplayName) ? CurrencyText.Name(Name) : CurrencyText.Name(DisplayName);
 }
 internal record MarketCategory(string Id, string Label);
 /// <summary>
@@ -330,7 +330,7 @@ internal sealed class MarketPage : UserControl
     {
         if (!comparing) return;
         ranking.Text = data is { GameId: "poe2" } snapshot
-            ? Runeshapes.Compare(offers.Text, RewardNames(snapshot))
+            ? PriceArt.RewardText(Runeshapes.Compare(offers.Text, RewardNames(snapshot)))
             : "Ожидание данных биржи…";
     }
 
@@ -364,7 +364,8 @@ internal sealed class MarketPage : UserControl
 
     /// <summary>The icon of a unit, so prices read "214 [divine icon]".</summary>
     private Image? UnitIcon(string id) =>
-        id == Base ? CurrencyIcons.GetUrl(data?.BaseIcon) : CurrencyIcons.GetUrl(data?.Rows.FirstOrDefault(row => row.Id == id)?.Icon);
+        (id == Base ? CurrencyIcons.GetUrl(data?.BaseIcon) : CurrencyIcons.GetUrl(data?.Rows.FirstOrDefault(row => row.Id == id)?.Icon))
+        ?? CurrencyIcons.Get(id);
 
     private void BuildUnitMenu()
     {
@@ -372,13 +373,13 @@ internal sealed class MarketPage : UserControl
         unitMenu.ShowImageMargin = true;
         void Add(ToolStripItemCollection items, string id, string label)
         {
-            var option = new ToolStripMenuItem(label) { Tag = id, Checked = id == unit };
+            var option = new ToolStripMenuItem(label) { Tag = id, Image = CurrencyText.Icon(id), Checked = id == unit };
             option.Click += (_, _) => SetUnit(id, label);
             items.Add(option);
         }
         // Each game's everyday unit first: Chaos in PoE 1, Exalted in PoE 2.
         bool poe2 = (data?.GameId ?? game()) == "poe2";
-        Add(unitMenu.Items, "auto", poe2 ? "Авто (ex или div)" : "Авто (chaos или div)");
+        Add(unitMenu.Items, "auto", poe2 ? "Авто (возв. или бож.)" : "Авто (хаос или бож.)");
         unitMenu.Items.Add(new ToolStripSeparator());
         Add(unitMenu.Items, Base, poe2 ? "Сфера возвышения" : "Сфера хаоса");
         var favourites = poe2
@@ -653,7 +654,7 @@ internal sealed class MarketTable : ScrollList
         int iconSize = this.Px(30);
         var tile = new Rectangle(iconBox.Left, card.Top + (card.Height - iconSize) / 2, iconSize, iconSize);
         WindowTheme.FillRounded(g, tile, this.Px(6), WindowTheme.Sunken);
-        if (CurrencyIcons.GetUrl(row.Icon) is { } image)
+        if ((CurrencyIcons.GetUrl(row.Icon) ?? CurrencyIcons.Get(row.Id) ?? CurrencyIcons.Get(row.Name)) is { } image)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(image, Rectangle.Inflate(tile, -this.Px(2), -this.Px(2)));
@@ -674,7 +675,7 @@ internal sealed class MarketTable : ScrollList
             {
                 g.DrawImage(unitImage, new Rectangle(price.Right - unitSize, price.Top + (price.Height - unitSize) / 2, unitSize, unitSize));
             }
-            else text += unitId == baseId ? " " + baseShort : unitId == MarketPage.DivineId ? " div" : "";
+            else text += unitId == baseId ? " " + CurrencyText.Short(baseShort) : unitId == MarketPage.DivineId ? " бож." : "";
             WindowTheme.Text(g, text, WindowTheme.Mono(10f, FontStyle.Bold), amountBox, WindowTheme.Foreground,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         }
@@ -837,9 +838,9 @@ internal sealed class MarketDetail : UserControl
         string chart = ChartUnit();
         header.Show(row, MarketPage.InUnit(row.Chaos, chart, rates, Base), UnitName(chart));
         string divine = rates.TryGetValue(MarketPage.DivineId, out double div) && div > 0
-            ? $" · {MarketPage.Amount(row.Chaos / div)} div" : "";
+            ? $" · {MarketPage.Amount(row.Chaos / div)} бож." : "";
         string change = row.Change is { } pct ? $"{(pct >= 0 ? "+" : "")}{pct:0.#}% за период" : "динамика неизвестна";
-        string baseWord = data?.BaseSuffix ?? "c";
+        string baseWord = CurrencyText.Short(data?.BaseSuffix ?? "c");
         stats.Text = $"{MarketPage.Amount(row.Chaos)} {baseWord}{divine} · объём за сутки {row.Volume:N0} · {change}";
         plot.Unit = UnitName(chart);
     }
@@ -919,7 +920,7 @@ internal sealed class ItemHeader : Control
         int icon = this.Px(56);
         var tile = new Rectangle(0, (Height - icon) / 2, icon, icon);
         WindowTheme.FillRounded(g, tile, this.Px(10), WindowTheme.Sunken, WindowTheme.Border);
-        if (CurrencyIcons.GetUrl(row.Icon) is { } image)
+        if ((CurrencyIcons.GetUrl(row.Icon) ?? CurrencyIcons.Get(row.Id) ?? CurrencyIcons.Get(row.Name)) is { } image)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(image, Rectangle.Inflate(tile, -this.Px(6), -this.Px(6)));

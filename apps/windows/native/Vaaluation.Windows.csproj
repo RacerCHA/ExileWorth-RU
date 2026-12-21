@@ -7,7 +7,7 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
     <Product>CHApoe Overlay</Product>
     <ApplicationIcon>CHApoeOverlay.ico</ApplicationIcon>
     <AssemblyName>CHApoeOverlay</AssemblyName>
@@ -17,6 +17,8 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <InternalsVisibleTo Include="FormsCheck" />
+    <EmbeddedResource Include="../src/currency-names.json" LogicalName="Money.names" />
+    <EmbeddedResource Include="../src/currency-png.json" LogicalName="Money.png" />
     <EmbeddedResource Include="CHApoeOverlay.ico" LogicalName="Brand.Overlay.ico" />
     <EmbeddedResource Include="runeshapes.png" LogicalName="Release.runeshapes.png" />
     <EmbeddedResource Include="../../macos/src/assets/changes.json" LogicalName="Release.changes.json" />

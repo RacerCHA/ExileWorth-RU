@@ -12,6 +12,12 @@ internal static class BindingChecks
     public static void Run()
     {
         VerifyCopyInput();
+        foreach (var binding in new InputBinding[] {
+            new(BindingAction.Price, Keys.F8), new(BindingAction.Price, Keys.XButton1),
+            new(BindingAction.Price, Pad: PadButton.Y), new(BindingAction.Toggle, Pad: PadButton.Back)
+        })
+            Check(binding.HidesPrice(true) && !binding.HidesPrice(false), "Price is a toggle only while the item panel is visible.");
+        Check(!new InputBinding(BindingAction.Pinned, Keys.E, 3).HidesPrice(true), "Pinned reassessment remains available.");
         var old = DesktopPreferences.Default with { Shortcut = new(3, Keys.E) };
         var migrated = old.Hotkeys;
         Check(migrated.Error() == null && migrated.Primary == new InputBinding(BindingAction.Price, Keys.E, 3),

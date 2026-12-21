@@ -8,32 +8,23 @@ import {
   PanelSectionRow,
   ToggleField,
 } from '@decky/ui';
-import { bindings, number, panel, times, type Binding } from './panel';
+import { bindings, times, type Binding } from './panel';
+import {
+  Details,
+  Craft,
+  Icon,
+  KeyValue,
+  blue,
+  warm,
+  gray,
+  white,
+  row,
+  box,
+} from './cards';
 import { importBulk, leagues } from './pricing';
 import { Runtime } from './runtime';
 import { PluginUpdates, type UpdateResult } from './pluginUpdates';
 import { version } from '../package.json';
-
-const blue = '#79c8ff';
-const warm = '#ffd18f';
-const gray = '#b8cce1';
-const white = '#f3f9ff';
-const row: React.CSSProperties = {
-  display: 'flex',
-  alignItems: 'baseline',
-  justifyContent: 'space-between',
-  gap: 10,
-};
-const box: React.CSSProperties = {
-  color: white,
-  padding: '12px 13px',
-  borderRadius: 12,
-  border: '1px solid #305778',
-  background: 'linear-gradient(120deg,#112c46,#0a192d 85%)',
-  fontSize: 13,
-  overflowWrap: 'anywhere',
-  lineHeight: 1.45,
-};
 
 function Brand() {
   return (
@@ -61,102 +52,11 @@ function Brand() {
   );
 }
 
-function KeyValue({ label, value }: { label: string; value: string }) {
-  return (
-    <div style={{ ...row, paddingTop: 6 }}>
-      <span style={{ color: gray }}>{label}</span>
-      <strong style={{ textAlign: 'right', maxWidth: '56%' }}>{value}</strong>
-    </div>
-  );
-}
-
-function Details({ app }: { app: Runtime }) {
-  const card = panel(app.view, app.config, false);
-  const item = app.view.item;
-  if (!item)
-    return (
-      <div style={box}>
-        <div style={{ fontWeight: 600, color: app.view.warning ? warm : blue }}>
-          {app.view.status || 'Оценка в Path of Exile 2'}
-        </div>
-        <div style={{ marginTop: 5, color: gray }}>
-          {app.config.bind === 'Выкл.'
-            ? 'Откройте инвентарь и выберите вещь.'
-            : 'Наведите на вещь и ' +
-              (app.config.hold ? 'удерживайте ' : 'нажмите ') +
-              app.config.bind +
-              '.'}
-          {!app.config.hold && app.config.bind !== 'Выкл.'
-            ? ' Повторное нажатие скроет цену.'
-            : ''}
-        </div>
-        <div style={{ marginTop: 8, fontSize: 12, color: gray }}>{app.pad}</div>
-      </div>
-    );
-  const q = item.estimate;
-  return (
-    <div style={box}>
-      <div style={{ fontSize: 11, fontWeight: 700, color: blue, letterSpacing: 0.6 }}>
-        {card.badge}
-      </div>
-      <div style={{ fontWeight: 650, fontSize: 17, marginTop: 4 }}>{card.title}</div>
-      <strong style={{ fontSize: 23, color: blue }}>{card.price}</strong>
-      <div style={{ color: gray }}>{card.subtitle}</div>
-      {card.score != null && (
-        <div style={{ marginTop: 13 }}>
-          <div style={row}>
-            <strong>Ценность предмета</strong>
-            <strong style={{ color: blue, fontSize: 16 }}>{card.score}%</strong>
-          </div>
-          <div
-            style={{
-              marginTop: 5,
-              marginBottom: 5,
-              height: 6,
-              background: '#34506a',
-              borderRadius: 5,
-            }}
-          >
-            <div
-              style={{
-                height: 6,
-                width: card.score + '%',
-                background: '#47abff',
-                borderRadius: 5,
-              }}
-            />
-          </div>
-        </div>
-      )}
-      {card.rows.map((r, i) => (
-        <KeyValue key={i} {...r} />
-      ))}
-      {q.buildDate && (
-        <div style={{ fontSize: 11, color: gray, marginTop: 7 }}>
-          Данные билдов · {q.buildDate}
-        </div>
-      )}
-      {card.message && (
-        <div style={{ marginTop: 7, color: app.view.warning ? warm : blue }}>
-          {card.message}
-        </div>
-      )}
-      {q.reason && q.reason !== card.message && (
-        <div style={{ marginTop: 5, color: gray, fontSize: 12 }}>{q.reason}</div>
-      )}
-      {q.basis === 'model' && (
-        <div style={{ color: gray, fontSize: 12, marginTop: 7 }}>
-          Процент отражает полезность свойств. Цена модели приблизительна.
-        </div>
-      )}
-    </div>
-  );
-}
-
 function Paste({ app }: { app: Runtime }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState('');
   const [review, setReview] = useState('');
+  const [lots, setLots] = useState<ReturnType<typeof importBulk>['rows']>([]);
   const [msg, setMsg] = useState('');
   const bulk = (save: boolean) => {
     if (!text.trim() || (save && review !== text)) return;
@@ -166,13 +66,13 @@ function Paste({ app }: { app: Runtime }) {
         (save ? 'Обработано · ' : 'Разобрано · ') +
           data.rows.length +
           '  /  Пропущено · ' +
-          data.rejected +
-          '\n' +
-          data.rows.slice(0, 5).join('\n'),
+          data.rejected,
       );
+      setLots(data.rows.slice(0, 5));
       setReview(!save && data.rows.length ? text : '');
       if (save) setText('');
     } catch {
+      setLots([]);
       setMsg('Не удалось разобрать строки. Проверьте формат.');
     }
   };
@@ -190,11 +90,12 @@ function Paste({ app }: { app: Runtime }) {
             rows={4}
             value={text}
             placeholder={
-              'Описание вещи или строки TFT\nWTS 100 Chaos Orb = 4 div\nWTB 25 Сфера хаоса по 12 ex'
+              'Описание вещи или строки TFT\nWTS 100 Сфера хаоса = 4 Божественная сфера'
             }
             onChange={(event) => {
               setText(event.target.value);
               setMsg('');
+              setLots([]);
               setReview('');
             }}
             style={{
@@ -217,6 +118,7 @@ function Paste({ app }: { app: Runtime }) {
             setText('');
             setReview('');
             setMsg('');
+            setLots([]);
           }}
         >
           Оценить вставленное
@@ -233,7 +135,24 @@ function Paste({ app }: { app: Runtime }) {
       </PanelSectionRow>
       {msg && (
         <PanelSectionRow>
-          <div style={{ ...box, whiteSpace: 'pre-line' }}>{msg}</div>
+          <div style={box}>
+            {msg}
+            {lots.map((lot, i) => (
+              <Focusable
+                tabIndex={0}
+                key={i}
+                style={{ marginTop: 10, paddingTop: 7, borderTop: '1px solid #305778' }}
+              >
+                <strong>
+                  <Icon id={lot.icon} />
+                  {lot.label}
+                </strong>
+                {lot.prices.map((r, j) => (
+                  <KeyValue key={j} {...r} />
+                ))}
+              </Focusable>
+            ))}
+          </div>
         </PanelSectionRow>
       )}
     </PanelSection>
@@ -340,23 +259,7 @@ function Menu({ app }: { app: Runtime }) {
         )}
         {app.craft && (
           <PanelSectionRow>
-            <div style={box}>
-              <strong style={{ color: blue }}>Крафт · локально</strong>
-              <div>{app.craft.reason}</div>
-              {app.craft.next && (
-                <KeyValue label="Следующий шаг" value={app.craft.next} />
-              )}
-              {app.craft.target && <KeyValue label="Цель" value={app.craft.target} />}
-              {app.craft.chance != null && (
-                <KeyValue
-                  label="Шанс свойства"
-                  value={number(app.craft.chance * 100) + '%'}
-                />
-              )}
-              {app.craft.cost != null && (
-                <KeyValue label="Макс. расход" value={number(app.craft.cost) + ' ex'} />
-              )}
-            </div>
+            <Craft plan={app.craft} />
           </PanelSectionRow>
         )}
         <PanelSectionRow>

@@ -25,7 +25,7 @@ const json = async (path) => JSON.parse(await readFile(path, 'utf8'));
 async function download(url) {
   const res = await fetch(url, {
     headers: {
-      'User-Agent': 'CHApoe-Overlay/0.4.1 (https://github.com/RacerCHA/ExileWorth-RU)',
+      'User-Agent': 'CHApoe-Overlay/0.4.2 (https://github.com/RacerCHA/ExileWorth-RU)',
     },
     signal: AbortSignal.timeout(20000),
   });

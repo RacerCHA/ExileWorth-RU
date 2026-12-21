@@ -17,9 +17,10 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
         >= 0.0001 => value.ToString("0.####"),
         _ => "<0,0001"
     };
-    public string Amount => Low is not > 0 ? "Нет цены"
-        : (High > Low && Price(High.Value) != Price(Low.Value)
-            ? $"{Price(Low.Value)}–{Price(High.Value)}" : Price(Low.Value)) + " ex";
+    public string AmountNumber => Low is not > 0 ? "Нет цены"
+        : High > Low && Price(High.Value) != Price(Low.Value)
+            ? $"{Price(Low.Value)}–{Price(High.Value)}" : Price(Low.Value);
+    public string Amount => Low is > 0 ? $"{AmountNumber} {CurrencyText.Short("exalted")}" : AmountNumber;
     public string Label => Basis switch
     {
         "exchange" => Quantity > 1 ? $"За {Quantity} шт." : "Биржевой курс",
@@ -31,7 +32,7 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
     };
     public string Feature => Basis switch
     {
-        "exchange" when Unit > 0 => $"1 шт. ≈ {Price(Unit.Value)} ex" + (Sample > 0 ? $"   ·   объём {Sample:N0} шт." : ""),
+        "exchange" when Unit > 0 => $"1 шт. ≈ {Price(Unit.Value)} {CurrencyText.Short("exalted")}" + (Sample > 0 ? $"   ·   объём {Sample:N0} шт." : ""),
         _ when Score != null => $"Ценность   {Score:0}%" + (Build is null ? "" : "    ·    " + Build),
         "unique" => $"Объявлений в индексе   {Sample:N0}",
         _ => "Проверьте предложения в выбранной лиге"
@@ -40,34 +41,35 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
     public string Match => Build != null && BuildFit is int fit && Share is > 0
         ? $"Совпадение {fit}%   ·   в лиге ≈{Share:0.##}%" +
             (BuildBonusPct is > 0 ? $"   ·   к модели +{BuildBonusPct}%" : "")
-        : Reason;
+        : CurrencyText.Localize(Reason);
     public string Footnote
     {
         get
         {
-            if (At is not > 0 or > 253402300799999) return Source;
+            if (At is not > 0 or > 253402300799999) return CurrencyText.Localize(Source);
             var age = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(At.Value);
             string time = age.TotalHours >= 1 ? $"{(int)age.TotalHours} ч" : $"{Math.Max(0, (int)age.TotalMinutes)} мин";
-            return $"{Source}   ·   {time} назад" + (Confidence == "low" ? "   ·   низкая точность" : "");
+            return $"{CurrencyText.Localize(Source)}   ·   {time} назад" + (Confidence == "low" ? "   ·   низкая точность" : "");
         }
     }
-    public (string Caption, string Value)[] Facts()
+    public (string Caption, string Value, string? Currency)[] Facts()
     {
         if (Basis is ("exchange" or "unique" or "listings" or "model") && Low is > 0)
         {
-            string Convert(double rate, string currency)
+            string Convert(double rate)
             {
                 string low = Price(Low.Value / rate), high = Price((High ?? Low.Value) / rate);
-                return (low == high ? low : $"{low}–{high}") + " " + currency;
+                return low == high ? low : $"{low}–{high}";
             }
-            var rows = new List<(string, string)>();
-            if (Bulk is { Length: > 0 }) rows.AddRange(Bulk.Select(row => (row.Label, row.Value)));
-            if (DivineRate is > 0) rows.Add(("Божественные сферы", Convert(DivineRate.Value, "div")));
-            if (ChaosRate is > 0) rows.Add(("Сферы хаоса", Convert(ChaosRate.Value, "chaos")));
+            var rows = new List<(string, string, string?)>();
+            if (Bulk is { Length: > 0 }) rows.AddRange(Bulk.Select(row =>
+                (CurrencyText.Localize(row.Label), CurrencyText.Localize(row.Value), CurrencyText.Find(row.Value))));
+            if (DivineRate is > 0) rows.Add((CurrencyText.Name("divine"), Convert(DivineRate.Value), "divine"));
+            if (ChaosRate is > 0) rows.Add((CurrencyText.Name("chaos"), Convert(ChaosRate.Value), "chaos"));
             return rows.ToArray();
         }
         if (Build is not null && Share is > 0)
-            return [("Подходит для билда", Build), ("Доля в выборке лиги", $"≈ {Share:0.0}%")];
+            return [("Подходит для билда", Build, null), ("Доля в выборке лиги", $"≈ {Share:0.0}%", null)];
         return [];
     }
     public string Hint => Basis switch
@@ -92,22 +94,6 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
 internal sealed partial class PriceHeader
 {
     private QuickEstimate? quick;
-    private ListingView? boundList;
-    internal bool DetailsOpen { get; private set; }
-    internal void BindDetails(ListingView view) => boundList = view;
-    internal QuickEstimate? Details => DetailsOpen ? quick : null;
-    protected override void OnClick(EventArgs e)
-    {
-        base.OnClick(e);
-        ToggleDetails();
-    }
-    internal void ToggleDetails()
-    {
-        if (boundList is null || typical is null || quick?.HasFactors != true) return;
-        DetailsOpen = !DetailsOpen;
-        boundList.Preview = Details;
-        Invalidate();
-    }
     private Font ValueFont => WindowTheme.Mono(compact ? 12f : 15f, FontStyle.Bold);
     private Font FeatureFont => WindowTheme.Sans(compact ? 9f : 10f, FontStyle.Bold);
     private int TopHeight => Math.Max(Line(TitleFont), Line(ValueFont)) + this.Px(4);
@@ -122,14 +108,25 @@ internal sealed partial class PriceHeader
             TextRenderer.DrawText(g, value, font, new Rectangle(pad + left, y, Math.Max(0,width ?? w), h), ink,
                 flags | (right ? TextFormatFlags.Right : TextFormatFlags.Left));
         int gap = this.Px(10), h = Line(MetaFont) + this.Px(3);
-        string amount = typical is null ? q.Amount : $"{WindowTheme.Amount(typical.Amount)} {WindowTheme.ShortCurrency(typical.Currency)}";
-        int right = Math.Min(w * 2 / 3, Math.Max(this.Px(135), TextRenderer.MeasureText(g, amount, ValueFont, Size.Empty, TextFormatFlags.NoPadding).Width + this.Px(3)));
+        string amount = typical is null ? q.AmountNumber : WindowTheme.Amount(typical.Amount);
+        string? currency = typical?.Currency ?? (q.Low > 0 ? "exalted" : null);
+        int icon = currency is null ? 0 : this.Px(25);
+        int amountWidth = TextRenderer.MeasureText(g, amount, ValueFont, Size.Empty, TextFormatFlags.NoPadding).Width;
+        string unit = currency is null ? "" : PriceArt.Unit(g, currency, MetaFont, w / 2 - icon - amountWidth - gap);
+        int unitWidth = unit.Length > 0
+            ? TextRenderer.MeasureText(g, unit, MetaFont, Size.Empty, TextFormatFlags.NoPadding).Width + this.Px(5) : 0;
+        int priceWidth = Math.Min(w * 3 / 4, amountWidth + icon + unitWidth + this.Px(2));
+        int right = Math.Max(priceWidth, this.Px(135));
         Draw(typical is null ? "ПРЕДВАРИТЕЛЬНО" : $"GGG   ·   {total:N0} объявл.", MetaFont, WindowTheme.AccentSoftText, h, 0, w - right);
-        Draw(typical is null ? q.Label : DetailsOpen ? "К ценам GGG   ▴" : "Разбор цены   ▾", MetaFont, typical is null ? WindowTheme.Secondary : WindowTheme.AccentSoftText, h, w - right, right, true);
+        Draw(typical is null ? q.Label : "Типичная цена", MetaFont, WindowTheme.Secondary, h, w - right, right, true);
         y += h;
-        Draw(title, TitleFont, WindowTheme.Foreground, TopHeight, 0, w - right - gap);
-        Draw(amount, ValueFont, typical != null ? WindowTheme.UpText : q.Low is null ? WindowTheme.Muted : q.Basis == "materials" ? WindowTheme.Gold : WindowTheme.AccentSoftText,
-            TopHeight, w - right, right, true);
+        var titleBox = new Rectangle(pad, y, Math.Max(0, w - priceWidth - gap), TopHeight);
+        WindowTheme.Text(g, title, TitleFont, PriceArt.WithIcon(this, g, title, titleBox, 21), WindowTheme.Foreground, flags);
+        var price = PriceArt.WithIcon(this, g, currency, new Rectangle(pad + w - priceWidth, y, priceWidth, TopHeight), 20);
+        var ink = typical != null ? WindowTheme.UpText : q.Low is not > 0 ? WindowTheme.Muted
+            : q.Basis == "materials" ? WindowTheme.Gold : WindowTheme.AccentSoftText;
+        Draw(amount, ValueFont, ink, TopHeight, price.X - pad, price.Width - unitWidth, true);
+        if (unitWidth > 0) Draw(unit, MetaFont, ink, TopHeight, w - unitWidth, unitWidth, true);
         y += TopHeight + this.Px(5);
         var track = new Rectangle(pad, y, w, this.Px(3));
         WindowTheme.FillRounded(g, track, 1, WindowTheme.BorderStrong);
@@ -139,11 +136,15 @@ internal sealed partial class PriceHeader
             WindowTheme.FillRounded(g, track, 1, WindowTheme.Accent);
         }
         y += this.Px(9);
-        Draw(q.Feature, FeatureFont, WindowTheme.Body, Line(FeatureFont) + this.Px(2));
+        var feature = new Rectangle(pad, y, w, Line(FeatureFont) + this.Px(2));
+        if (q.Basis == "exchange" && q.Unit is > 0) feature = PriceArt.WithIcon(this, g, "exalted", feature, 16);
+        WindowTheme.Text(g, q.Feature, FeatureFont, feature, WindowTheme.Body, flags);
         y += Line(FeatureFont) + this.Px(4);
         Draw(q.Match, MetaFont, WindowTheme.Secondary, h);
         y += h;
         string detail = typical is not null && q.Low is > 0 ? $"{q.Label}   {q.Amount}   ·   {q.Footnote}" : q.Footnote;
-        Draw(detail, MetaFont, WindowTheme.Muted, h);
+        var foot = new Rectangle(pad, y, w, h);
+        if (typical is not null && q.Low is > 0) foot = PriceArt.WithIcon(this, g, "exalted", foot, 15);
+        WindowTheme.Text(g, detail, MetaFont, foot, WindowTheme.Muted, flags);
     }
 }

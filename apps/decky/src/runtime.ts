@@ -72,7 +72,8 @@ function activeApp() {
 export class Runtime {
   config = read();
   view: View = initial;
-  craft?: Awaited<ReturnType<typeof craftItem>> | undefined;
+  craft?:
+    (Partial<Awaited<ReturnType<typeof craftItem>>> & { reason: string }) | undefined;
   diagnostic = '';
   pad = 'Запустите Path of Exile 2';
   visible = false;
@@ -383,13 +384,14 @@ export class Runtime {
   async plan() {
     if (!this.last) return;
     const text = this.last;
-    this.craft = { reason: 'Рассчитываю улучшение…' };
+    const pending = { reason: 'Рассчитываю улучшение…' };
+    this.craft = pending;
     this.changed();
     try {
       const report = await craftItem(text, this.config.league);
-      if (this.last === text) this.craft = report;
+      if (this.craft === pending) this.craft = report;
     } catch (e) {
-      if (this.last === text) this.craft = { reason: errorMessage(e) };
+      if (this.craft === pending) this.craft = { reason: errorMessage(e) };
     }
     this.changed();
   }

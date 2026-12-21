@@ -5,6 +5,7 @@ Decky's RPC process. The child owns no keyboard or mouse input and exits on EOF.
 """
 
 import asyncio
+import base64
 import ctypes as C
 import json
 import os
@@ -19,13 +20,24 @@ def _clean(value):
 
     if not isinstance(value, dict):
         raise ValueError("Invalid HUD")
-    fields = ("title", "price", "badge", "subtitle", "footer", "message")
+    def icon(key):
+        return key if isinstance(key, str) and len(key) <= 32 and key.replace("-", "").isalnum() else ""
+
+    def rows(name, limit):
+        raw = value.get(name)
+        return [
+            [short(row.get("label")), short(row.get("value")), icon(row.get("icon")),
+             row.get("factor") is True, row.get("iconLeft") is True]
+            for row in (raw[:limit] if isinstance(raw, list) else []) if isinstance(row, dict)
+        ]
+
+    fields = ("title", "price", "badge", "subtitle", "footer", "message", "amount", "unit", "offerLabel")
     panel = {key: short(value.get(key)) for key in fields}
-    rows = value.get("rows", [])
-    panel["rows"] = [
-        [short(row.get("label")), short(row.get("value"))]
-        for row in (rows[:6] if isinstance(rows, list) else []) if isinstance(row, dict)
-    ]
+    panel["itemIcon"] = icon(value.get("itemIcon"))
+    panel["priceIcon"] = icon(value.get("priceIcon"))
+    panel["rows"] = sorted(rows("rows", 6), key=lambda row: row[3])
+    panel["offers"] = rows("offers", 3)
+    panel["more"] = isinstance(value.get("offers"), list) and len(value["offers"]) > 3
     score = value.get("score")
     panel["score"] = score if type(score) is int and 0 <= score <= 100 else None
     panel["left"] = value.get("left") is True
@@ -166,10 +178,31 @@ class _Screen:
         self.sync(self.display, 0)
 
 
+_ReadPNG = C.CFUNCTYPE(I, P, P, U)
+
+
+def _icons():
+    # The HUD accepts only identifiers. PNG bytes come from the packaged
+    # dictionary, or the same source file for local development and tests.
+    path = Path(__file__).with_name("currency-png.json")
+    if not path.is_file():
+        path = Path(__file__).resolve().parents[2] / "windows/src/currency-png.json"
+    try:
+        table = json.loads(path.read_text(encoding="utf-8"))
+        return {key: base64.b64decode(value, validate=True) for key, value in table.items()}
+    except (OSError, ValueError, TypeError, AttributeError):
+        return {}
+
+
 class _Panel:
     """Same drawing path for the real X11 surface and an offscreen smoke test."""
     def __init__(self, cairo):
         signatures = {
+            "save": (None, P), "restore": (None, P),
+            "image_surface_create_from_png_stream": (P, _ReadPNG, P),
+            "image_surface_get_width": (I, P), "image_surface_get_height": (I, P),
+            "set_source_surface": (None, P, P, D, D),
+            "surface_status": (I, P), "surface_destroy": (None, P),
             "create": (P, P), "destroy": (None, P), "surface_flush": (None, P),
             "set_operator": (None, P, I), "paint": (None, P),
             "set_source_rgba": (None, P, D, D, D, D), "fill": (None, P),
@@ -180,6 +213,39 @@ class _Panel:
             "show_text": (None, P, S), "status": (I, P),
         }
         self.c = {key: _func(cairo, "cairo_" + key, *spec) for key, spec in signatures.items()}
+
+        self.icons = _icons()
+
+    def _icon(self, ctx, key, x, y, size):
+        png = self.icons.get(key)
+        if not png:
+            return 0
+        offset = 0
+
+        @_ReadPNG
+        def read(_, target, length):
+            nonlocal offset
+            end = offset + length
+            if end > len(png):
+                return 10  # CAIRO_STATUS_READ_ERROR
+            C.memmove(target, png[offset:end], length)
+            offset = end
+            return 0
+
+        c = self.c
+        icon = c["image_surface_create_from_png_stream"](read, None)
+        try:
+            if c["surface_status"](icon):
+                return 0
+            c["save"](ctx)
+            c["translate"](ctx, x, y)
+            c["scale"](ctx, size / c["image_surface_get_width"](icon), size / c["image_surface_get_height"](icon))
+            c["set_source_surface"](ctx, icon, 0, 0)
+            c["paint"](ctx)
+            c["restore"](ctx)
+            return size + 5
+        finally:
+            c["surface_destroy"](icon)
 
     def paint(self, surface, width, height, data):
         ctx = self.c["create"](surface)
@@ -197,8 +263,13 @@ class _Panel:
         c["paint"](ctx)
         c["set_operator"](ctx, 2)
         score, rows = data["score"], data["rows"]
+        offers = data["offers"]
         card_w = 398
         card_h = 160 + 29 * len(rows) + (52 if score is not None else 0)
+        if any(row[3] for row in rows):
+            card_h += 30
+        if offers:
+            card_h += 34 + 29 * len(offers)
         if data["message"]:
             card_h += 30
         zoom = min(height / 760, width / 1080)
@@ -238,8 +309,10 @@ class _Panel:
                     else:
                         hi = mid - 1
                 value = value[:lo] + "…"
-            c["move_to"](ctx, x0 - (extent(value) if right else 0), base)
+            used = extent(value)
+            c["move_to"](ctx, x0 - (used if right else 0), base)
             c["show_text"](ctx, value.encode())
+            return used
 
         white, blue, dim, muted = 0xF5FAFF, 0x78C7FF, 0xB7C7DC, 0x90A9C6
         accent = 0xFFCA7D if data["warning"] else blue
@@ -249,8 +322,15 @@ class _Panel:
         rect(18, 16, 5, 15, 2, blue)
         text("CHApoe", 30, 29, 15, blue, 95, True)
         text(data["badge"], end, 29, 13, accent, 246, True, True)
-        text(data["title"], 18, 59, 20, white, 360, True)
-        text(data["price"], 18, 92, 26, accent, 360, True)
+        indent = self._icon(ctx, data["itemIcon"], 18, 37, 27)
+        text(data["title"], 18 + indent, 59, 20, white, 360 - indent, True)
+        if data["amount"] and data["unit"]:
+            amount = data["amount"]
+            start = 25 + text(amount, 18, 92, 24 if len(amount) <= 8 else 18, accent, 172, True)
+            start += self._icon(ctx, data["priceIcon"], start, 69, 28)
+            text(data["unit"], start, 90, 15, accent, end - start, True)
+        else:
+            text(data["price"], 18, 92, 26, accent, 360, True)
         text(data["subtitle"], 19, 114, 14, dim, 360)
         y = 124
         if score is not None:
@@ -260,11 +340,32 @@ class _Panel:
             if score:
                 rect(19, y + 30, max(6, 3.6 * score), 6, 3, 0x399CF6)
             y += 52
-        for label, amount in rows:
-            split = min(229, max(110, 367 - len(amount) * 9))
-            text(label, 19, y + 18, 14, dim, split - 12)
-            text(amount, end, y + 18, 14, white, 360 - split, True, True)
+        def line(row, y0):
+            label, amount, icon, _, left = row
+            indent = self._icon(ctx, icon, 18, y0 + 1, 21) if left else 0
+            tail = 25 if icon and not left else 0
+            used = text(amount, end, y0 + 18, 14, white, 290 - tail, True, True)
+            if tail:
+                self._icon(ctx, icon, end - used - tail, y0 + 1, 21)
+            text(label, 19 + indent, y0 + 18, 14, dim, 350 - used - tail - indent)
+
+        factors = False
+        for row in rows:
+            if row[3] and not factors:
+                text("Вклад в ценность", 19, y + 18, 14, blue, 360, True)
+                factors = True
+                y += 30
+            line(row, y)
             y += 29
+        if offers:
+            rect(17, y, 364, 2, 1, 0x293F59)
+            text(data["offerLabel"], 19, y + 23, 14, blue, 245 if data["more"] else 360, True)
+            if data["more"]:
+                text("Ещё в Decky", end, y + 23, 13, muted, 105, False, True)
+            y += 34
+            for row in offers:
+                line(row, y)
+                y += 29
         if data["message"]:
             text(data["message"], 19, y + 19, 14, accent, 360)
         text(data["footer"], 19, card_h - 13, 13, muted, 360)

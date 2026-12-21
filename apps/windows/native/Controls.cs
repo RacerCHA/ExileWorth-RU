@@ -1,4 +1,5 @@
 using System.Drawing.Drawing2D;
+using System.Text.RegularExpressions;
 
 namespace ExileWorth.Windows;
 
@@ -570,8 +571,12 @@ internal abstract class ScrollList : Control
     protected override void OnMouseWheel(MouseEventArgs e)
     {
         base.OnMouseWheel(e);
-        Scroll(-e.Delta * RowHeight * 2 / 120);
+        ScrollWheel(e.Delta);
+        // Keep the wheel over this list, even when the game retains keyboard focus.
+        if (e is HandledMouseEventArgs handled) handled.Handled = true;
     }
+
+    internal void ScrollWheel(int delta) => Scroll(-delta * RowHeight * 2 / 120);
 
     protected void Scroll(int by)
     {
@@ -605,8 +610,10 @@ internal abstract class ScrollList : Control
         }
         int index = IndexAt(e.Location);
         if (e.Button == MouseButtons.Left && index >= 0)
-            RowClicked?.Invoke(index, new Point(e.X, e.Y - TopOf(index)));
+            ClickRow(index, new Point(e.X, e.Y - TopOf(index)));
     }
+
+    protected virtual void ClickRow(int index, Point local) => RowClicked?.Invoke(index, local);
 
     protected override void OnMouseMove(MouseEventArgs e)
     {
@@ -630,9 +637,9 @@ internal abstract class ScrollList : Control
         if (hover != -1) { hover = -1; Invalidate(); }
     }
 
-    private int IndexAt(Point point)
+    protected int IndexAt(Point point)
     {
-        if (point.Y < HeaderHeight || point.X >= Width - this.Px(8)) return -1;
+        if (!ClientRectangle.Contains(point) || point.Y < HeaderHeight || point.X >= Width - this.Px(8)) return -1;
         int top = HeaderHeight - offset;
         for (int index = 0; index < Count; index++)
         {
@@ -644,7 +651,45 @@ internal abstract class ScrollList : Control
     }
 }
 
-/// <summary>Trade listings: price with its currency icon, presence, account and age.</summary>
+internal static class PriceArt
+{
+    // Match the complete reward name before translating the price suffix.
+    // "Perfect Chaos Orb" must not be reduced to the ordinary orb.
+    private static readonly Regex Reward = new(
+        @"^(?<prefix>(?:★ ЛУЧШЕЕ(?: ИЗ ВИДИМЫХ)? +|Возможно, +)?(?:\d+× +)?)(?<item>[^·\r\n]+?)(?<price> +·[^\r\n]*)",
+        RegexOptions.Multiline | RegexOptions.CultureInvariant);
+
+    public static string RewardText(string text) => Reward.Replace(text, match =>
+        match.Groups["prefix"].Value + CurrencyText.Name(match.Groups["item"].Value) +
+        CurrencyText.Localize(match.Groups["price"].Value));
+
+    public static IEnumerable<(int Index, string Item)> RewardIcons(string text)
+    {
+        foreach (Match match in Reward.Matches(text))
+            yield return (match.Index, match.Groups["item"].Value);
+    }
+
+    // Use the Russian name whenever the measured line allows it without
+    // shrinking or clipping the actual amount.
+    public static string Unit(Graphics g, string id, Font font, int width)
+    {
+        string name = CurrencyText.Name(id);
+        return TextRenderer.MeasureText(g, name, font, Size.Empty, TextFormatFlags.NoPadding).Width <= width
+            ? name : CurrencyText.Short(id);
+    }
+
+    public static Rectangle WithIcon(Control control, Graphics g, string? id, Rectangle box, int size = 18)
+    {
+        int side = Math.Min(control.Px(size), box.Height);
+        int space = side + control.Px(5);
+        if (side <= 0 || box.Width <= space || id is null || CurrencyIcons.Get(id) is not { } image) return box;
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.DrawImage(image, new Rectangle(box.Left, box.Top + (box.Height - side) / 2, side, side));
+        return Rectangle.FromLTRB(box.Left + space, box.Top, box.Right, box.Bottom);
+    }
+}
+
+/// <summary>Local assessment, exchange rates and live offers share one scroll position.</summary>
 internal sealed class ListingView : ScrollList
 {
     private IReadOnlyList<Listing> listings = [];
@@ -658,6 +703,13 @@ internal sealed class ListingView : ScrollList
         CurrencyIcons.Changed += Invalidate;
     }
 
+    // A single set of rows drives painting, scrolling and hit testing. Only
+    // Offer rows can emit RowClicked, with their index in the original result.
+    private enum Kind { Factors, Factor, Market, Offer, Facts, Fact, Hint }
+    private readonly List<(Kind Kind, int Index)> rows = [];
+    private GearFactor[] factors = [];
+    private (string Caption, string Value, string? Currency)[] facts = [];
+    private int maxPoints = 1, pressedRow = -1;
     private QuickEstimate? previewValue;
     public QuickEstimate? Preview
     {
@@ -667,79 +719,12 @@ internal sealed class ListingView : ScrollList
             if (ReferenceEquals(value, previewValue)) return;
             previewValue = value;
             AccessibleDescription = value?.Describe();
-            Reset();
+            factors = value?.Factors?.OrderByDescending(f => f.Kind == "build")
+                .ThenByDescending(f => f.Points).ToArray() ?? [];
+            maxPoints = Math.Max(1, factors.Select(f => Math.Abs(f.Points)).DefaultIfEmpty().Max());
+            facts = value?.Facts() ?? [];
+            Rebuild();
         }
-    }
-    protected override void OnPaint(PaintEventArgs e)
-    {
-        if (Preview is not { } preview || Count != 0)
-        {
-            base.OnPaint(e);
-            return;
-        }
-        var g = e.Graphics;
-        g.Clear(BackColor);
-        g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-        int pad = this.Px(10), width = Width - 2 * pad, y = this.Px(7);
-        if (width <= 0) return;
-        int row = this.Px(30), gap = this.Px(6);
-        var facts = preview.Facts();
-        var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
-            TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-        if (preview.Factors is { Length: > 0 } factors && Height >= row * 3)
-        {
-            int line = this.Px(23), bar = width / 4;
-            int capacity = Math.Clamp((Height - y - 3 * row) / line, 1, factors.Length);
-            var heading = "ВКЛАД В ЦЕННОСТЬ" + (preview.BuildDate == null ? "" : "    ·    БИЛДЫ " + preview.BuildDate);
-            TextRenderer.DrawText(g, heading, WindowTheme.Sans(8, FontStyle.Bold), new Rectangle(pad,y,width,row),
-                WindowTheme.AccentSoftText, flags);
-            y += row;
-            int maximum = Math.Max(1, factors.Max(f=>Math.Abs(f.Points)));
-            var ordered = factors.OrderByDescending(f=>f.Kind == "build").ThenByDescending(f=>f.Points).ToArray();
-            for (int i = 0; i < capacity; i++)
-            {
-                var f = ordered[i];
-                if (i == capacity - 1 && capacity < ordered.Length)
-                    f = new GearFactor("Остальные факторы", ordered.Skip(i).Sum(v=>v.Points), "rest");
-                int right = this.Px(43), bx = Width - pad - right - bar;
-                var fill = f.Kind == "build" ? WindowTheme.UpText : f.Kind == "combo" ? WindowTheme.Gold : WindowTheme.Accent;
-                TextRenderer.DrawText(g, f.Label, WindowTheme.Sans(9f), new Rectangle(pad,y,width - bar - right - gap,line),
-                    WindowTheme.Body, flags);
-                var meter = new Rectangle(bx,y + line / 2 - this.Px(2),bar,this.Px(4));
-                WindowTheme.FillRounded(g,meter,this.Px(2),WindowTheme.BorderStrong);
-                meter.Width = Math.Clamp(bar * Math.Abs(f.Points) / maximum, 1, bar);
-                WindowTheme.FillRounded(g,meter,this.Px(2),fill);
-                TextRenderer.DrawText(g,f.Points.ToString("+0;-0;0"),WindowTheme.Mono(9f,FontStyle.Bold),
-                    new Rectangle(Width - pad - right,y,right,line),WindowTheme.Foreground,flags | TextFormatFlags.Right);
-                y += line;
-            }
-            y += gap;
-        }
-        if (facts.Length > 0 && Height - y >= 3 * row)
-        {
-            var head = preview.Bulk is { Length: > 0 } ? "ПАРТИИ И КУРС БИРЖИ" : preview.DivineRate is not null || preview.ChaosRate is not null ? "ПО КУРСУ БИРЖИ" : "ПОПУЛЯРНОСТЬ БИЛДА";
-            TextRenderer.DrawText(g, head, WindowTheme.Sans(8, FontStyle.Bold), new Rectangle(pad,y,width,row),
-                WindowTheme.AccentSoftText, flags);
-            y += row;
-            foreach (var (caption, value) in facts.Take(Math.Max(1, (Height - y - row * 3) / (row + gap))))
-            {
-                var cell = new Rectangle(this.Px(2), y, Width - this.Px(6), row);
-                WindowTheme.FillRounded(g, cell, this.Px(6), WindowTheme.Raised);
-                var number = WindowTheme.Sans(9f, FontStyle.Bold);
-                // Measuring with EndEllipsis and Size.Empty returns the width
-                // of "…" on Windows. Reserve space independent of the value.
-                int right = width * 3 / 5;
-                TextRenderer.DrawText(g, caption, WindowTheme.Sans(9f), new Rectangle(pad, y, width - gap - right, row),
-                    WindowTheme.Secondary, flags);
-                TextRenderer.DrawText(g, value, number, new Rectangle(Width - pad - right, y, right, row),
-                    WindowTheme.Foreground, flags | TextFormatFlags.Right);
-                y += row + gap;
-            }
-            y += gap;
-        }
-        TextRenderer.DrawText(g, preview.Hint, WindowTheme.Sans(9.5f),
-            new Rectangle(pad, y, width, Math.Max(0, Height - y)), WindowTheme.Secondary,
-            TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 
     public bool ShowLevel { get; init; } = true;
@@ -750,18 +735,122 @@ internal sealed class ListingView : ScrollList
     public IReadOnlyList<Listing> Listings
     {
         get => listings;
-        set { listings = value; Reset(); }
+        set
+        {
+            if (ReferenceEquals(value, listings)) return;
+            listings = value;
+            Rebuild();
+        }
     }
 
-    // A click on a contribution must never copy the offer hidden underneath it.
-    protected override int Count => Preview is not null ? 0 : listings.Count;
+    private void Rebuild()
+    {
+        rows.Clear();
+        pressedRow = -1;
+        if (factors.Length > 0) rows.Add((Kind.Factors, 0));
+        for (int i = 0; i < factors.Length; i++) rows.Add((Kind.Factor, i));
+        // For equipment put GGG prices directly after the breakdown. For
+        // currencies the stack conversions and bulk quotes come first.
+        if (factors.Length == 0) AddFacts();
+        if (Preview is not null && listings.Count > 0) rows.Add((Kind.Market, 0));
+        for (int i = 0; i < listings.Count; i++) rows.Add((Kind.Offer, i));
+        if (factors.Length > 0) AddFacts();
+        if (Preview is not null && listings.Count == 0) rows.Add((Kind.Hint, 0));
+        Reset();
+    }
+
+    private void AddFacts()
+    {
+        if (facts.Length > 0) rows.Add((Kind.Facts, 0));
+        for (int i = 0; i < facts.Length; i++) rows.Add((Kind.Fact, i));
+    }
+
+    protected override int Count => rows.Count;
     protected override int RowHeight => this.Px(compact ? 24 : 30);
-    protected override int HeaderHeight => this.Px(compact ? 22 : 26);
+    protected override int HeaderHeight => Preview is null ? this.Px(compact ? 24 : 28) : 0;
+    protected override int HeightOf(int index) => rows[index].Kind switch
+    {
+        Kind.Factor => this.Px(23),
+        Kind.Offer => RowHeight,
+        Kind.Fact => this.Px(34),
+        Kind.Hint => this.Px(72),
+        _ => this.Px(30)
+    };
+
+    protected override void DrawRow(Graphics g, int index, Rectangle bounds, bool hovered)
+    {
+        var (kind, position) = rows[index];
+        int pad = this.Px(8);
+        var text = Rectangle.Inflate(bounds, -pad, 0);
+        if (text.Width <= 0) return;
+        switch (kind)
+        {
+            case Kind.Market:
+                DrawHeader(g, bounds);
+                break;
+            case Kind.Offer:
+                DrawOffer(g, position, bounds, hovered);
+                break;
+            case Kind.Factors:
+                string date = Preview?.BuildDate is { } d ? "    ·    БИЛДЫ " + d : "";
+                WindowTheme.Text(g, "ВКЛАД В ЦЕННОСТЬ" + date, WindowTheme.Sans(8, FontStyle.Bold), text, WindowTheme.AccentSoftText);
+                break;
+            case Kind.Factor:
+                DrawFactor(g, factors[position], text);
+                break;
+            case Kind.Facts:
+                string heading = Preview?.Bulk is { Length: > 0 } ? "ПАРТИИ И КУРС БИРЖИ"
+                    : Preview?.DivineRate is > 0 || Preview?.ChaosRate is > 0
+                        ? listings.Count > 0 ? "ОРИЕНТИР ПО КУРСУ БИРЖИ" : "ПО КУРСУ БИРЖИ"
+                        : "ПОПУЛЯРНОСТЬ БИЛДА";
+                WindowTheme.Text(g, heading, WindowTheme.Sans(8, FontStyle.Bold), text, WindowTheme.AccentSoftText);
+                break;
+            case Kind.Fact:
+                WindowTheme.FillRounded(g, Rectangle.Inflate(bounds, 0, -this.Px(2)), this.Px(6), WindowTheme.Raised);
+                var (caption, value, currency) = facts[position];
+                var number = WindowTheme.Sans(9f, FontStyle.Bold);
+                text = PriceArt.WithIcon(this, g, currency, text);
+                int right = Math.Min(text.Width * 3 / 5,
+                    TextRenderer.MeasureText(g, value, number, Size.Empty, TextFormatFlags.NoPadding).Width + pad);
+                WindowTheme.Text(g, caption, WindowTheme.Sans(9f),
+                    Rectangle.FromLTRB(text.Left, text.Top, text.Right - right - pad, text.Bottom), WindowTheme.Secondary);
+                WindowTheme.Text(g, value, number, Rectangle.FromLTRB(text.Right - right, text.Top, text.Right, text.Bottom),
+                    WindowTheme.Foreground, TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+                break;
+            case Kind.Hint:
+                string hint = string.IsNullOrEmpty(Placeholder) ? Preview!.Hint : Placeholder;
+                TextRenderer.DrawText(g, CurrencyText.Localize(hint), WindowTheme.Sans(9.5f),
+                    Rectangle.Inflate(text, 0, -pad), WindowTheme.Secondary,
+                    TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                break;
+        }
+    }
+
+    private void DrawFactor(Graphics g, GearFactor factor, Rectangle text)
+    {
+        int bar = text.Width / 4, right = this.Px(43), bx = text.Right - right - bar;
+        var fill = factor.Kind == "build" ? WindowTheme.UpText : factor.Kind == "combo" ? WindowTheme.Gold : WindowTheme.Accent;
+        WindowTheme.Text(g, factor.Label, WindowTheme.Sans(9f),
+            Rectangle.FromLTRB(text.Left, text.Top, bx - this.Px(6), text.Bottom), WindowTheme.Body, TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter);
+        if (bar > 0)
+        {
+            var meter = new Rectangle(bx, text.Top + text.Height / 2 - this.Px(2), bar, this.Px(4));
+            WindowTheme.FillRounded(g, meter, this.Px(2), WindowTheme.BorderStrong);
+            if (factor.Points != 0)
+            {
+                meter.Width = Math.Clamp(bar * Math.Abs(factor.Points) / maxPoints, 1, bar);
+                WindowTheme.FillRounded(g, meter, this.Px(2), fill);
+            }
+        }
+        WindowTheme.Text(g, factor.Points.ToString("+0;-0;0"), WindowTheme.Mono(9f, FontStyle.Bold),
+            new Rectangle(text.Right - right, text.Y, right, text.Height), WindowTheme.Foreground,
+            TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+    }
 
     private (Rectangle price, Rectangle level, Rectangle account, Rectangle age) Columns(Rectangle row)
     {
         int pad = this.Px(compact ? 4 : 10);
-        int priceWidth = this.Px(compact ? 92 : 112);
+        int priceWidth = Math.Clamp(row.Width * 39 / 100, this.Px(106), this.Px(184));
         int levelWidth = ShowLevel && !Exchange ? this.Px(42) : 0;
         int ageWidth = this.Px(58);
         var price = new Rectangle(row.Left + pad, row.Top, priceWidth, row.Height);
@@ -773,10 +862,12 @@ internal sealed class ListingView : ScrollList
 
     protected override void DrawHeader(Graphics g, Rectangle bounds)
     {
-        var (price, level, account, age) = Columns(new Rectangle(0, 0, Width - this.Px(8), bounds.Height));
+        var (price, level, account, age) = Columns(new Rectangle(0, bounds.Top, Width - this.Px(8), bounds.Height));
         var font = WindowTheme.Mono(7f);
         var flags = TextFormatFlags.VerticalCenter;
-        WindowTheme.Text(g, Exchange ? $"{WindowTheme.ShortCurrency(ExchangeUnit).ToUpperInvariant()} / ШТ." : "ЦЕНА", font, price, WindowTheme.Faint, flags);
+        if (Exchange) price = PriceArt.WithIcon(this, g, ExchangeUnit, price, 16);
+        string label = Exchange ? $"GGG · {CurrencyText.Short(ExchangeUnit).ToUpperInvariant()} / ШТ." : "ЦЕНЫ GGG";
+        WindowTheme.Text(g, label, WindowTheme.Sans(8, FontStyle.Bold), price, WindowTheme.AccentSoftText, flags);
         if (ShowLevel && !Exchange) WindowTheme.Text(g, "УР.", font, level, WindowTheme.Faint, flags | TextFormatFlags.Right);
         WindowTheme.Text(g, "АККАУНТ", font, Rectangle.FromLTRB(account.Left + this.Px(11), account.Top, account.Right, account.Bottom), WindowTheme.Faint, flags);
         WindowTheme.Text(g, Exchange ? "ЗАПАС" : "ДАВНОСТЬ", font, age, WindowTheme.Faint, flags | TextFormatFlags.Right);
@@ -784,30 +875,23 @@ internal sealed class ListingView : ScrollList
         g.DrawLine(line, 0, bounds.Bottom - 1, Width - this.Px(8), bounds.Bottom - 1);
     }
 
-    protected override void DrawRow(Graphics g, int index, Rectangle bounds, bool hovered)
+    private void DrawOffer(Graphics g, int index, Rectangle bounds, bool hovered)
     {
         var listing = listings[index];
         if (hovered && listing.Whisper is not null)
             WindowTheme.FillRounded(g, Rectangle.Inflate(bounds, 0, -1), this.Px(5), WindowTheme.Hover);
         var (price, level, account, age) = Columns(bounds);
 
-        int icon = this.Px(compact ? 16 : 18);
-        int x = price.Left;
-        if (CurrencyIcons.Get(listing.Currency) is { } image)
-        {
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(image, new Rectangle(x, bounds.Top + (bounds.Height - icon) / 2, icon, icon));
-            x += icon + this.Px(5);
-        }
+        price = PriceArt.WithIcon(this, g, listing.Currency, price, compact ? 17 : 19);
         string amount = Exchange ? WindowTheme.ExchangeAmount(listing.Amount) : WindowTheme.Amount(listing.Amount);
         var amountFont = WindowTheme.Mono(compact ? 9f : 9.5f, FontStyle.Bold);
+        var unitFont = WindowTheme.Sans(compact ? 8f : 8.5f);
         int amountWidth = TextRenderer.MeasureText(g, amount, amountFont, Size.Empty, TextFormatFlags.NoPadding).Width;
-        // Drawn at its natural width: a clipped box turned some prices into "…".
-        int amountHeight = TextRenderer.MeasureText(g, amount, amountFont, Size.Empty, TextFormatFlags.NoPadding).Height;
-        TextRenderer.DrawText(g, amount, amountFont, new Point(x, bounds.Top + (bounds.Height - amountHeight) / 2),
-            WindowTheme.Foreground, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);
-        WindowTheme.Text(g, WindowTheme.ShortCurrency(listing.Currency), WindowTheme.Sans(compact ? 7.5f : 8f),
-            Rectangle.FromLTRB(x + amountWidth + this.Px(3), bounds.Top, price.Right, bounds.Bottom), WindowTheme.Dim);
+        const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping;
+        WindowTheme.Text(g, amount, amountFont, price, WindowTheme.Foreground, flags);
+        var unit = Rectangle.FromLTRB(price.Left + amountWidth + this.Px(4), bounds.Top, price.Right, bounds.Bottom);
+        if (unit.Width > 0) WindowTheme.Text(g, PriceArt.Unit(g, listing.Currency, unitFont, unit.Width),
+            unitFont, unit, WindowTheme.Secondary, flags);
 
         if (ShowLevel && !Exchange)
             WindowTheme.Text(g, listing.Ilvl?.ToString() ?? "—", WindowTheme.Mono(8.5f), level, WindowTheme.Secondary,
@@ -832,7 +916,23 @@ internal sealed class ListingView : ScrollList
         }
     }
 
-    protected override bool IsClickable(int index, Point local) => listings[index].Whisper is not null;
+    protected override bool IsClickable(int index, Point local) =>
+        rows[index].Kind == Kind.Offer && listings[rows[index].Index].Whisper is not null;
+
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        pressedRow = e.Button == MouseButtons.Left ? IndexAt(e.Location) : -1;
+        base.OnMouseDown(e);
+    }
+
+    protected override void ClickRow(int index, Point local)
+    {
+        // A live result may arrive between pressing a factor and releasing
+        // the mouse over an offer. Rebuild invalidates the pressed row.
+        if (index == pressedRow && IsClickable(index, local))
+            base.ClickRow(rows[index].Index, local);
+        pressedRow = -1;
+    }
 
     public static string Age(string? indexed)
     {
@@ -1176,6 +1276,13 @@ internal sealed class TradeView : ScrollList
         AccessibleName = "Запросы на обмен";
         AccessibleRole = AccessibleRole.List;
         RowClicked += (index, local) => Activate(trades[index], local);
+        CurrencyIcons.Changed += Invalidate;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) CurrencyIcons.Changed -= Invalidate;
+        base.Dispose(disposing);
     }
 
     /// <summary>Raised with the whisper, the chat command, and a description of it.</summary>
@@ -1305,7 +1412,9 @@ internal sealed class TradeView : ScrollList
         WindowTheme.Text(g, (finished ? "ГОТОВО · " : incoming ? "КУПЛЮ · " : "ОТПР. · ") + age, WindowTheme.Mono(7f), head,
             incoming && !finished ? WindowTheme.UpText : WindowTheme.Faint, TextFormatFlags.VerticalCenter | TextFormatFlags.Right);
         var summary = new Rectangle(head.Left, head.Bottom, head.Width, this.Px(17));
-        WindowTheme.Text(g, trade.Summary, WindowTheme.Sans(8.5f), summary, finished ? WindowTheme.Faint : WindowTheme.AccentText);
+        summary = PriceArt.WithIcon(this, g, CurrencyText.Find(trade.Summary), summary, 16);
+        WindowTheme.Text(g, CurrencyText.Localize(trade.Summary), WindowTheme.Sans(8.5f), summary,
+            finished ? WindowTheme.Faint : WindowTheme.AccentText);
 
         var local = PointToClient(Cursor.Position);
         local.Offset(-bounds.Left, -bounds.Top);
@@ -1378,7 +1487,7 @@ internal sealed class CurrencyPicker : Control
         if (Visible) { Visible = false; return; }
         selected = current;
         int pad = this.Px(4);
-        Bounds = new Rectangle(at, new Size(this.Px(176), GamePriceOverlay.CurrencyFilters.Length * RowHeight + pad * 2));
+        Bounds = new Rectangle(at, new Size(this.Px(204), GamePriceOverlay.CurrencyFilters.Length * RowHeight + pad * 2));
         Visible = true;
         BringToFront();
     }
@@ -1574,17 +1683,15 @@ internal sealed partial class PriceHeader : Control
 
     public void Show(string title, string meta, TypicalPrice? typical, int total, bool exchange = false, QuickEstimate? estimate = null)
     {
-        this.title = title;
-        this.meta = meta;
+        this.title = CurrencyText.Name(title);
+        this.meta = CurrencyText.Localize(meta);
         this.typical = typical;
         this.total = total;
         this.exchange = exchange;
-        if (!ReferenceEquals(quick, estimate) || typical is null) DetailsOpen = false;
         quick = typical is null || estimate?.HasFactors == true ? estimate : null;
-        Cursor = typical is not null && quick?.HasFactors == true ? Cursors.Hand : Cursors.Default;
         AccessibleDescription = quick?.Describe();
-        AccessibleName = typical is null ? title
-            : $"{title}, {(exchange ? "курс за штуку" : "типичная цена")} {WindowTheme.Amount(typical.Amount)} {typical.Currency}";
+        AccessibleName = typical is null ? this.title
+            : $"{this.title}, {(exchange ? "курс за штуку" : "типичная цена")} {WindowTheme.Amount(typical.Amount)} {CurrencyText.Name(typical.Currency)}";
         Invalidate();
     }
 
@@ -1617,12 +1724,13 @@ internal sealed partial class PriceHeader : Control
             string amount = exchange ? WindowTheme.ExchangeAmount(typical.Amount) : WindowTheme.Amount(typical.Amount);
             var big = PriceFont;
             var unitFont = WindowTheme.Sans(compact ? 9f : 10.5f);
-            string unit = WindowTheme.ShortCurrency(typical.Currency);
             Size amountSize = TextRenderer.MeasureText(g, amount, big, Size.Empty, TextFormatFlags.NoPadding);
-            Size unitSize = TextRenderer.MeasureText(g, unit, unitFont, Size.Empty, TextFormatFlags.NoPadding);
             int icon = this.Px(compact ? 20 : 26);
             var image = CurrencyIcons.Get(typical.Currency);
             int iconSpace = image is null ? 0 : icon + this.Px(6);
+            int room = (Width - 2 * pad) / 2 - iconSpace - amountSize.Width - this.Px(4);
+            string unit = PriceArt.Unit(g, typical.Currency, unitFont, room);
+            Size unitSize = TextRenderer.MeasureText(g, unit, unitFont, Size.Empty, TextFormatFlags.NoPadding);
             priceWidth = iconSpace + amountSize.Width + this.Px(4) + unitSize.Width;
             int right = Width - pad;
             int top = this.Px(compact ? 8 : 6);
@@ -1639,18 +1747,24 @@ internal sealed partial class PriceHeader : Control
                 new Point(x + amountSize.Width + this.Px(4), top + amountSize.Height - unitSize.Height - this.Px(1)),
                 WindowTheme.Muted, TextFormatFlags.NoPadding);
             string detail = exchange ? "Оптовый обмен" : $"Объявлений · {total:N0}";
-            if (typical.Chaos is { } chaos) detail = $"{WindowTheme.Amount(chaos)} {WindowTheme.ShortCurrency(typical.Base ?? "chaos")} · " + detail;
-            var detailFont = DetailFont;
-            Size detailSize = TextRenderer.MeasureText(g, detail, detailFont, Size.Empty, TextFormatFlags.NoPadding);
-            TextRenderer.DrawText(g, detail, detailFont, new Point(right - detailSize.Width, top + amountHeight + this.Px(4)),
-                WindowTheme.UpText, TextFormatFlags.NoPadding);
-            priceWidth = Math.Max(priceWidth, detailSize.Width) + this.Px(16);
+            string? detailCurrency = null;
+            if (typical.Chaos is { } chaos && (chaos != typical.Amount || CurrencyText.Name(typical.Base ?? "chaos") != CurrencyText.Name(typical.Currency)))
+            {
+                detailCurrency = typical.Base ?? "chaos";
+                detail = $"{WindowTheme.Amount(chaos)} {CurrencyText.Short(detailCurrency)} · " + detail;
+            }
+            Size detailSize = TextRenderer.MeasureText(g, detail, DetailFont, Size.Empty, TextFormatFlags.NoPadding);
+            int detailWidth = detailSize.Width + (detailCurrency is null ? 0 : this.Px(18));
+            var detailBox = new Rectangle(right - detailWidth, top + amountHeight + this.Px(4), detailWidth, detailSize.Height);
+            detailBox = PriceArt.WithIcon(this, g, detailCurrency, detailBox, 13);
+            WindowTheme.Text(g, detail, DetailFont, detailBox, WindowTheme.UpText, TextFormatFlags.NoPadding | TextFormatFlags.Right);
+            priceWidth = Math.Max(priceWidth, detailWidth) + this.Px(16);
         }
 
         var titleFont = TitleFont;
         int titleTop = this.Px(compact ? 8 : 4);
         var titleBox = new Rectangle(pad, titleTop, Math.Max(0, Width - pad * 2 - priceWidth), Line(titleFont) + this.Px(2));
-        WindowTheme.Text(g, title, titleFont, titleBox, WindowTheme.Foreground, TextFormatFlags.Top | TextFormatFlags.NoPadding);
+        WindowTheme.Text(g, title, titleFont, PriceArt.WithIcon(this, g, title, titleBox, compact ? 20 : 26), WindowTheme.Foreground, TextFormatFlags.Top | TextFormatFlags.NoPadding);
         var metaBox = new Rectangle(pad, titleBox.Bottom + this.Px(1), titleBox.Width, Math.Max(0, Height - titleBox.Bottom - this.Px(1)));
         // The compact panel has room for one line; the desktop card may wrap to two.
         TextRenderer.DrawText(g, meta, MetaFont, metaBox, WindowTheme.Secondary,

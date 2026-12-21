@@ -4,7 +4,7 @@
 
 ## Установка
 
-1. Сохраните [CHApoe-Overlay-0.4.1-Decky.zip](https://github.com/RacerCHA/ExileWorth-RU/releases/download/v0.4.1/CHApoe-Overlay-0.4.1-Decky.zip) в папке Downloads на Deck. Оставьте архив запакованным.
+1. Сохраните [CHApoe-Overlay-0.4.2-Decky.zip](https://github.com/RacerCHA/ExileWorth-RU/releases/download/v0.4.2/CHApoe-Overlay-0.4.2-Decky.zip) в папке Downloads на Deck. Оставьте архив запакованным.
 2. Откройте **… → Decky → шестерёнка**. В общих настройках включите режим разработчика Decky. В разделе **Developer** выберите **Install Plugin from ZIP File** и укажите архив.
 3. Откройте **… → Decky → CHApoe Overlay** и проверьте лигу. В раскладке Steam Input для PoE 2 освободите R4 от действий игры или выберите свободную заднюю кнопку в плагине.
 4. Запустите PoE 2, откройте инвентарь и выделите предмет так, чтобы было видно описание. Закройте меню Steam и нажмите R4. Новую версию плагина можно поставить из ZIP тем же способом.
@@ -39,3 +39,5 @@
 В корне репозитория выполните `npm ci`, затем `npm run package:decky` с Node.js 22 и Python 3. Архив появится в dist. Для проверки интерфейса и ввода на Linux используйте изолированный экран `CHAPOE_TEST_X11=1 xvfb-run -a /usr/bin/python3 -B -m unittest discover -s apps/decky/tests -p 'test_*.py'`. Зависимости указаны в .github/workflows/ci.yml. Тесты с Xvfb предназначены только для отдельного виртуального дисплея.
 
 Сборка включает [@decky/api](https://github.com/SteamDeckHomebrew/loader-api) 1.2.0, @noble/hashes и данные RePoE. Лицензии находятся в каталоге licenses архива. Исходники и конфигурация сборки доступны в [репозитории CHApoe Overlay](https://github.com/RacerCHA/ExileWorth-RU).
+
+В версии 0.4.2 под вкладом свойств в игровом окне видно до трёх объявлений GGG. Меню плагина показывает до десяти. Для валют и материалов доступны русские названия и встроенные значки. В карточке крафта показаны рекомендация, следующий шаг и условия остановки.

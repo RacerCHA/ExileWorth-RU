@@ -6,6 +6,7 @@ internal sealed class WatchAlert : Form
     private readonly System.Windows.Forms.Timer expiry = new() { Interval = 15_000 };
     private readonly PictureBox art = new() { SizeMode = PictureBoxSizeMode.Zoom };
     private readonly string? icon;
+    private readonly string itemName;
 
     protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams
@@ -42,12 +43,15 @@ internal sealed class WatchAlert : Form
         Line("Цена найдена", 15, 10, 112, WindowTheme.UpText, 10, true);
         Line(league, 134, 10, 192, WindowTheme.Secondary);
         icon = item.Icon;
+        itemName = CurrencyText.Name(item.Name);
         art.SetBounds(15, 41, 48, 48);
         art.BackColor = WindowTheme.Sunken;
         Controls.Add(art);
-        Line(item.Name, 75, 41, 288, WindowTheme.Foreground, 11, true);
+        Line(itemName, 75, 41, 288, WindowTheme.Foreground, 11, true);
         Line(string.IsNullOrWhiteSpace(item.Seller) ? "Продавец неизвестен" : item.Seller, 75, 65, 288, WindowTheme.Secondary);
-        Line($"{item.Price} {WindowTheme.ShortCurrency(item.Currency)}", 15, 95, 206, WindowTheme.Foreground, 11, true);
+        Controls.Add(new PictureBox { Location = new Point(15, 96), Size = new Size(20, 20),
+            SizeMode = PictureBoxSizeMode.Zoom, Image = CurrencyIcons.Get(item.Currency), AccessibleName = CurrencyText.Name(item.Currency) });
+        Line($"{item.Price} {WindowTheme.ShortCurrency(item.Currency)}", 40, 95, 181, WindowTheme.Foreground, 11, true);
         Line($"Цель {item.Target} {WindowTheme.ShortCurrency(item.Currency)}", 15, 116, 206, WindowTheme.Secondary);
         var dismiss = new FlatButton(ButtonKind.Chip, "×") { Location = new Point(336, 9), AccessibleName = "Закрыть уведомление" };
         dismiss.Click += (_, _) => Close();
@@ -68,7 +72,7 @@ internal sealed class WatchAlert : Form
         Location = new Point(area.Right - Width - this.Px(18), area.Top + this.Px(18));
     }
 
-    private void LoadArt() => art.Image = CurrencyIcons.GetUrl(icon);
+    private void LoadArt() => art.Image = CurrencyIcons.GetUrl(icon) ?? CurrencyIcons.Get(itemName);
 
     protected override void Dispose(bool disposing)
     {

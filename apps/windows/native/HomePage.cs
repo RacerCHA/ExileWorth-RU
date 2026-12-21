@@ -354,7 +354,11 @@ internal sealed class HomePage : Panel
     private readonly List<PictureBox> pictures = [];
     private void ImagesChanged()
     {
-        foreach (var picture in pictures) picture.Image = CurrencyIcons.GetUrl(picture.Tag as string);
+        foreach (var picture in pictures)
+            if (picture.Tag is WatchItem item)
+                picture.Image = CurrencyIcons.GetUrl(item.Icon) ?? CurrencyIcons.Get(item.Name);
+            else if (picture.Tag is string id)
+                picture.Image = CurrencyIcons.Get(id);
     }
     private static string Age(WatchItem item) =>
         WatchTiming.AutoLabel(item.Checked, item.AutoChecked) ??
@@ -418,9 +422,9 @@ internal sealed class HomePage : Panel
             "Нажмите «+ Добавить» и вставьте ссылку на поиск или выберите «Следить» после оценки в приложении."));
         foreach (var item in items)
         {
-            var picture = new PictureBox { Width = this.Px(42), Height = this.Px(48), Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, this.Px(10), 0), SizeMode = PictureBoxSizeMode.Zoom, Tag = item.Icon };
+            var picture = new PictureBox { Width = this.Px(42), Height = this.Px(48), Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, this.Px(10), 0), SizeMode = PictureBoxSizeMode.Zoom, Tag = item };
             pictures.Add(picture);
-            var name = Ui.Label(item.Name, WindowTheme.Sans(11, FontStyle.Bold), WindowTheme.Foreground);
+            var name = Ui.Label(CurrencyText.Name(item.Name), WindowTheme.Sans(11, FontStyle.Bold), WindowTheme.Foreground);
             name.AutoSize = false;
             name.AutoEllipsis = true;
             name.Dock = DockStyle.Top;
@@ -449,7 +453,10 @@ internal sealed class HomePage : Panel
             var price = Ui.Label(item.Price == null ? "—" : $"{item.Price} {WindowTheme.ShortCurrency(item.Currency)}", WindowTheme.Sans(11, FontStyle.Bold),
                 item.Hit ? WindowTheme.UpText : WindowTheme.Gold);
             var quote = Ui.Stack();
-            quote.Add(price).Anchor = AnchorStyles.Right;
+            var coin = new PictureBox { Size = new Size(this.Px(20), this.Px(20)), Margin = Padding.Empty,
+                SizeMode = PictureBoxSizeMode.Zoom, Tag = item.Currency, Visible = item.Price != null };
+            pictures.Add(coin);
+            quote.Add(Ui.Row(coin, price)).Anchor = AnchorStyles.Right;
             var target = item.Target == null ? (item.Price == null ? "Нет объявлений" : "Минимальная цена")
                 : $"{(item.Hit ? "✓ Достигнута цель" : "Цель")} {item.Target} {WindowTheme.ShortCurrency(item.TargetCurrency ?? item.Currency)}";
             quote.Add(Ui.Label(target, WindowTheme.Sans(9), item.Hit ? WindowTheme.UpText : WindowTheme.Secondary))
@@ -478,9 +485,10 @@ internal sealed class HomePage : Panel
             var trade = new FlatButton(ButtonKind.Primary, "Торговля ↗");
             trade.Click += (_, _) => OpenSearch(false);
             var tips = new ToolTip();
+            tips.SetToolTip(coin, CurrencyText.Name(item.Currency));
             tips.SetToolTip(trade, "Для мгновенного выкупа перейдите в убежище продавца с сайта торговли.");
             tips.SetToolTip(live, "Включите поиск в реальном времени на сайте торговли и оставьте вкладку открытой для уведомлений.");
-            tips.SetToolTip(name, item.Name);
+            tips.SetToolTip(name, CurrencyText.Name(item.Name));
             line.Disposed += (_, _) => tips.Dispose();
             line.Add(WatchActions(36, 12, trade, live));
             line.Add(WatchActions(30, 8, sellers, refresh, edit));
@@ -643,7 +651,11 @@ internal sealed class HomePage : Panel
             using var form = Dialog("Наблюдение · " + League.LabelFor(league), body);
             var address = body.Add(Ui.Stack());
             var link = Field(address, "Полная ссылка на поиск · Ctrl+V", draft?.Url ?? "");
-            var price = body.Add(Ui.Label("", WindowTheme.Sans(11, FontStyle.Bold), WindowTheme.Foreground));
+            var price = Ui.Label("", WindowTheme.Sans(11, FontStyle.Bold), WindowTheme.Foreground);
+            PictureBox CurrencyImage() => new() { Size = new Size(this.Px(20), this.Px(20)), SizeMode = PictureBoxSizeMode.Zoom };
+            var priceImage = CurrencyImage();
+            var targetImage = CurrencyImage();
+            var quoteRow = body.Add(Ui.Row(priceImage, price));
             var details = body.Add(Ui.Stack());
             var sellers = details.Add(new FlatButton(ButtonKind.Chip));
             var name = Field(details, "Название поиска", "");
@@ -653,7 +665,7 @@ internal sealed class HomePage : Panel
             var target = Field(targetRow, "Целевая цена", "", false);
             target.Width = this.Px(230);
             targetRow.ColumnCount = 2;
-            targetRow.Controls.Add(currencyLabel, 1, 0);
+            targetRow.Controls.Add(Ui.Row(targetImage, currencyLabel), 1, 0);
             var error = body.Add(Detail(""));
             var save = new FlatButton(ButtonKind.Primary, "Проверить цену");
             var remove = new FlatButton(ButtonKind.Ghost, "Удалить");
@@ -679,13 +691,17 @@ internal sealed class HomePage : Panel
                 var quote = value.Price == null ? "Нет объявлений" : $"Минимальная цена · {value.Price} {WindowTheme.ShortCurrency(value.Currency)}";
                 var currency = items.Find(i => i.Url == value.Url)?.TargetCurrency ?? value.Currency;
                 price.Text = quote;
-                currencyLabel.Text = WindowTheme.ShortCurrency(currency);
+                priceImage.Image = CurrencyIcons.Get(value.Currency);
+                priceImage.Visible = value.Price != null && priceImage.Image != null;
+                targetImage.Image = CurrencyIcons.Get(currency);
+                targetImage.Visible = targetImage.Image != null;
+                currencyLabel.Text = CurrencyText.Name(currency);
             }
             void Display(WatchItem? value)
             {
                 current = value;
                 address.Visible = value == null;
-                details.Visible = price.Visible = value != null;
+                details.Visible = quoteRow.Visible = value != null;
                 remove.Visible = false;
                 if (value == null) return;
                 var old = items.Find(i => i.Url == value.Url);

@@ -1,4 +1,5 @@
 import type { QuickEstimate } from './pricing';
+import { findMoney, localizeMoney, moneyInfo } from '../../windows/src/currencyArt';
 
 export const bindings = ['R4', 'L4', 'R5', 'L5', 'L4 + R4', 'Выкл.'] as const;
 export type Binding = (typeof bindings)[number];
@@ -80,19 +81,63 @@ export class Trigger {
       this.held = false;
       if (visible) return 'hide';
     }
+    if (pressed && visible) return 'hide';
     if (!canOpen) return;
     if (config.closeB && back && visible) return 'hide';
     if (pressed) {
-      if (visible) return 'hide';
       this.held = config.hold;
       return 'capture';
     }
   }
 }
 
-export type Row = { label: string; value: string };
-export type Result = { name: string; estimate: QuickEstimate };
-export type Prices = { price: string; total: number };
+export type Row = {
+  label: string;
+  value: string;
+  icon?: string;
+  iconLeft?: boolean;
+  factor?: boolean;
+};
+export type Result = { name: string; icon?: string; estimate: QuickEstimate };
+export type Prices = {
+  price?: { amount: string; currency: string };
+  total: number;
+  unitPrice: boolean;
+  quantity?: number;
+  offers: Row[];
+};
+export type TradeListing = {
+  amount: number;
+  currency: string;
+  accountName: string;
+  minimum?: number;
+};
+export function formatOffers(
+  listings: readonly TradeListing[],
+  unitPrice: boolean,
+): Row[] {
+  return listings.slice(0, 10).map((listing, i) => {
+    const info = moneyInfo(listing.currency);
+    const label =
+      unitPrice && listing.minimum
+        ? 'От ' + number(listing.minimum) + ' шт.'
+        : listing.accountName || 'Лот ' + (i + 1);
+    return {
+      label,
+      value: formatAmount(listing.amount) + ' ' + info.name,
+      icon: info.icon,
+    };
+  });
+}
+export function localRow(row: Row): Row {
+  const match = /^(≈ )?([+–0-9.,-]+(?:\s[0-9.,–-]+)*)\s+(.+)$/.exec(row.value);
+  const info = moneyInfo(match?.[3] ?? findMoney(row.value) ?? '');
+  const value =
+    match && info.icon
+      ? (match[1] ?? '') + match[2]!.replace('.', ',') + ' ' + info.name
+      : localizeMoney(row.value);
+  return { ...row, label: localizeMoney(row.label), value, icon: info.icon };
+}
 export interface View {
   item?: Result;
   trade?: Prices;
@@ -102,6 +147,12 @@ export interface View {
 export type Panel = {
   title: string;
   price: string;
+  amount: string;
+  unit: string;
+  itemIcon: string;
+  priceIcon: string;
+  offers: Row[];
+  offerLabel: string;
   badge: string;
   subtitle: string;
   footer: string;
@@ -111,7 +162,11 @@ export type Panel = {
   warning: boolean;
   rows: Row[];
 };
+export function formatAmount(n: number) {
+  return n.toLocaleString('ru-RU', { maximumSignificantDigits: 5 });
+}
 export function number(n: number) {
+  if (n !== 0 && Math.abs(n) < 0.001) return formatAmount(n);
   return n.toLocaleString('ru-RU', {
     maximumFractionDigits: n >= 100 ? 1 : n >= 0.1 ? 2 : 4,
   });
@@ -142,6 +197,12 @@ export function panel(view: View, config: Settings, fromPad: boolean): Panel {
     return {
       title: 'Path of Exile 2',
       price: warning ? 'Нет оценки' : 'Проверяю…',
+      amount: '',
+      unit: '',
+      itemIcon: '',
+      priceIcon: '',
+      offers: [],
+      offerLabel: '',
       subtitle: status,
       message: '',
       footer,
@@ -150,27 +211,42 @@ export function panel(view: View, config: Settings, fromPad: boolean): Panel {
       left: config.left,
       rows,
     };
-  const local = q.low ? range(q) + ' ex' : '';
+  const local = range(q);
   const isMaterial = q.basis === 'materials';
-  const stack =
-    q.basis === 'exchange' && q.quantity && q.quantity > 1
-      ? ' за ' + q.quantity + ' шт.'
-      : '';
-  let subtitle = trade
-    ? trade.total.toLocaleString('ru-RU') + ' предложений' + stack
-    : q.source;
-  if (!trade && q.basis === 'exchange' && q.unit)
-    subtitle =
-      '1 шт. ≈ ' +
-      number(q.unit) +
-      ' ex' +
-      (q.sample ? '  ·  объём ' + number(q.sample) : '');
-  if (q.at && !trade) {
+  const unitPrice = trade?.unitPrice ?? false;
+  const quantity = trade?.quantity ?? (q.basis === 'exchange' ? q.quantity : undefined);
+  const stack = quantity && quantity > 1 ? ' · ' + number(quantity) + ' шт.' : '';
+  const shown = trade?.price;
+  const amount = shown?.amount || local;
+  const unit = moneyInfo(shown?.currency ?? 'exalted');
+  const offers = trade?.offers ?? [];
+  const offerLabel = trade
+    ? (unitPrice ? 'GGG · цены за 1 шт.' : 'Объявления GGG') + ' · ' + number(trade.total)
+    : '';
+  let subtitle = shown ? 'По предложениям GGG' + stack : localizeMoney(q.source) + stack;
+  if (q.at && !shown) {
     const age = Math.max(0, Math.floor((Date.now() - q.at) / 60000));
     subtitle += ' · ' + (age < 60 ? age + ' мин' : Math.floor(age / 60) + ' ч');
   }
-  if (trade && local)
-    rows.push({ label: isMaterial ? 'Расход на сферы' : 'Локально', value: local });
+  if (shown && local)
+    rows.push(
+      localRow({
+        label: isMaterial ? 'Расход на сферы' : 'Локально',
+        value: local + ' ex',
+      }),
+    );
+  if (q.basis === 'exchange' && q.unit) {
+    if (stack)
+      rows.push(
+        localRow({
+          label: shown ? 'Локально · 1 шт.' : 'За 1 шт.',
+          value: number(q.unit) + ' ex',
+        }),
+      );
+    if (q.sample) rows.push({ label: 'Объём за час', value: number(q.sample) + ' шт.' });
+  }
+  if (q.basis === 'unique' && q.sample)
+    rows.push({ label: 'Объявлений poe.ninja', value: number(q.sample) });
   if (q.build) {
     rows.push({
       label: q.buildFit !== undefined ? 'Подходит на ' + q.buildFit + '%' : 'Билд',
@@ -184,40 +260,60 @@ export function panel(view: View, config: Settings, fromPad: boolean): Panel {
       value: (q.buildBonusPct > 0 ? '+' : '') + number(q.buildBonusPct) + '% к цене',
     });
   for (const f of q.factors ?? []) {
-    if (f.kind === 'build' || f.points === 0) continue;
+    if (f.points === 0) continue;
     rows.push({
       label: f.label,
       value: (f.points > 0 ? '+' : '') + number(f.points) + ' п.',
+      factor: true,
     });
   }
-  if (q.basis === 'exchange' && q.bulk) rows.push(...q.bulk);
+  if (q.basis === 'exchange' && q.bulk)
+    rows.push(
+      ...q.bulk.flatMap(({ label, value }) =>
+        value
+          .split(' ≈ ')
+          .map((part, i) => localRow({ label: i === 0 ? label : '≈', value: part })),
+      ),
+    );
   if (q.low && !isMaterial) {
-    if (q.divineRate)
+    for (const [id, rate] of [
+      ['divine', q.divineRate],
+      ['chaos', q.chaosRate],
+    ] as const) {
+      if (!rate) continue;
+      const info = moneyInfo(id);
       rows.push({
-        label: trade ? 'По курсу биржи' : 'Божественные',
-        value: range(q, q.divineRate) + ' div',
+        label: (shown ? 'Локально · ' : '') + info.name,
+        value: range(q, rate),
+        icon: info.icon,
+        iconLeft: true,
       });
-    if (q.chaosRate)
-      rows.push({ label: 'Сферы хаоса', value: range(q, q.chaosRate) + ' chaos' });
+    }
   }
   const score =
     q.score != null ? Math.min(100, Math.max(0, Math.round(q.score))) : undefined;
-  const badge = trade
+  const badge = shown
     ? 'ТОРГОВЛЯ GGG'
     : isMaterial
       ? 'РАСХОД НА СФЕРЫ'
       : q.basis === 'exchange'
         ? 'БИРЖА GGG'
         : q.basis === 'model'
-          ? 'МОДЕЛЬ · ГРУБО'
+          ? 'ПРИМЕРНАЯ ЦЕНА'
           : 'ПРЕДВАРИТЕЛЬНО';
   return {
     title: item.name,
-    price: (trade?.price || local || 'Нет цены') + (trade ? '' : stack),
+    price: amount ? amount + ' ' + unit.name : 'Нет цены',
+    amount,
+    unit: amount ? unit.name : '',
+    itemIcon: item.icon ?? '',
+    priceIcon: amount ? unit.icon : '',
+    offers,
+    offerLabel,
     badge,
     subtitle,
     footer,
-    message: status || (!trade && q.confidence === 'low' ? q.reason : ''),
+    message: status || (!trade && q.confidence === 'low' ? localizeMoney(q.reason) : ''),
     rows,
     ...(score != null ? { score } : {}),
     left: config.left,

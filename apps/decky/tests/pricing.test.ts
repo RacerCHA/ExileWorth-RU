@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+import { TradeClient } from '@vaaluation/trade-client';
+import { panel, settings } from '../src/panel';
 import data from '../../windows/src/quick-data.json';
 import { createPricing, defaultLeague as league } from '../src/pricing';
 
@@ -71,15 +73,86 @@ describe('Decky pricing', () => {
   });
   it('values the stack and checks imported bulk prices without live trade', async () => {
     const { request, prices } = fixture();
-    const { estimate: q } = await prices.estimateItem(currency, league);
+    const item = await prices.estimateItem(currency, league);
+    expect(item).toMatchObject({ name: 'Божественная сфера', icon: 'divine' });
+    const q = item.estimate;
     expect(q).toMatchObject({ basis: 'exchange', quantity: 2 });
     const result = prices.importBulk('WTB 2 Divine Orb = 600 ex', league, true);
     expect(result.rejected).toBe(0);
     expect(result.rows).toHaveLength(1);
+    expect(result.rows[0]?.icon).toBe('divine');
+    expect(result.rows[0]?.prices[0]).toMatchObject({
+      icon: 'exalted',
+      value: '600 Сфера возвышения',
+    });
+    const preview = prices.importBulk(
+      'WTS 100 Сфера хаоса = 4 Божественная сфера',
+      league,
+      false,
+    );
+    expect(preview.rows[0]?.prices[0]).toMatchObject({
+      icon: 'divine',
+      value: '4 Божественная сфера',
+    });
     expect(
       (await prices.estimateItem(currency, league)).estimate.bulk?.length,
     ).toBeGreaterThan(0);
     expect(request).not.toHaveBeenCalled();
+  });
+  it('separates the GGG stack value from per-unit listings and cached local prices', async () => {
+    const { prices, request } = fixture();
+    const online = vi
+      .spyOn(TradeClient.prototype, 'getLeagues')
+      .mockResolvedValue([{ id: league, text: league, realm: 'poe2' }]);
+    const exchange = vi
+      .spyOn(TradeClient.prototype, 'quoteExchangeItem')
+      .mockResolvedValue({
+        item: { id: 'divine', name: 'Divine Orb' },
+        unit: 'exalted',
+        source: 'bulk-exchange',
+        perItemChaos: 248,
+        stackChaos: 496,
+        quantity: 2,
+        url: 'https://example.test',
+        updatedAt: data.exchange.at,
+        rate: null,
+        offers: [
+          {
+            giveCurrency: 'divine',
+            giveAmount: 3,
+            wantAmount: 744,
+            wantCurrency: 'exalted',
+            online: true,
+            stock: 3,
+            accountName: 'Test',
+          },
+        ],
+      });
+    try {
+      const item = await prices.estimateItem(currency, league);
+      const trade = await prices.checkTrade(currency, league);
+      const view = panel(
+        { item, trade, status: '', warning: false },
+        settings(null, [league], league),
+        true,
+      );
+      expect(view).toMatchObject({
+        title: 'Божественная сфера',
+        itemIcon: 'divine',
+        price: '496 Сфера возвышения',
+        priceIcon: 'exalted',
+      });
+      expect(view.subtitle).toContain('2 шт.');
+      expect(view.offers).toEqual([
+        { label: 'От 3 шт.', value: '248 Сфера возвышения', icon: 'exalted' },
+      ]);
+      expect(view.rows.some((r) => r.label === 'Локально · 1 шт.')).toBe(true);
+      expect(exchange).toHaveBeenCalledTimes(1);
+      expect(request).not.toHaveBeenCalled();
+    } finally {
+      online.mockRestore();
+      exchange.mockRestore();
+    }
   });
   it('uses the local craft model and gives context for the chance', async () => {
     const { request, prices } = fixture();

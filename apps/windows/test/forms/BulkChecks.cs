@@ -51,7 +51,7 @@ internal static class BulkChecks
             await WaitForReply("import");
             if (!save.Enabled || form.Changed || clear.Enabled || table.Height < 210)
                 throw new Exception("Incomplete or prematurely saved bulk preview.");
-            Expect("Продажа · TFT", "Покупка · TFT", "100 ×", "25 ×", "4 div", "300 ex", "0,04 div / шт.", "12 ex / шт.");
+            Expect("Продажа · TFT", "Покупка · TFT", "100 ×", "25 ×", "4 бож.", "300 возв.", "0,04 бож. / шт.", "12 возв. / шт.");
             render(form, "bulk");
             WindowTheme.ApplyTheme("dayBlue");
             if (input.Text != sample || input.BackColor != WindowTheme.Sunken || table.BackColor != WindowTheme.Card)
@@ -65,7 +65,7 @@ internal static class BulkChecks
                 new("Сфера хаоса", "TFT", "WTB", 25, "300 ex", 12, 300, 1, 30, 20, 1),
                 new("Сфера хаоса", "GGG", "FX", 100, "Биржа", 10, 1000, 1000d / 300, 100, null, 0)
             ], "");
-            Expect("12 ex / шт.", "120 chaos", "+20 %", "Дороже", "7 мин", "3,33 div", "Расчёт по бирже");
+            Expect("12 возв. / шт.", "120 хаос", "+20 %", "Дороже", "7 мин", "3,33 бож.", "Расчёт по бирже");
             render(form, "bulk-conversion");
             input.Text = "100 chaos";
             if (save.Enabled) throw new Exception("Edited text can bypass bulk preview.");
@@ -80,7 +80,7 @@ internal static class BulkChecks
             if (!form.Changed || save.Enabled || !clear.Enabled) throw new Exception("Bulk save did not complete.");
             list.PerformClick();
             await WaitForReply("saved prices");
-            Expect("4 div", "300 ex");
+            Expect("4 бож.", "300 возв.");
             if (table.AccessibleDescription!.Split('\n').Length != 2) throw new Exception("Wrong saved offer count.");
 
             Console.WriteLine("PASS: bulk preview, calculator, saving, price comparison and both themes");

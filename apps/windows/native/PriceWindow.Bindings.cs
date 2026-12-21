@@ -7,6 +7,14 @@ internal sealed partial class PriceWindow
     {
         if (IsDisposed || Disposing || quitting) return;
         nint target = GameHotkey.ForegroundGame();
+        if (target == 0 && !overlay.AcceptsHideKey) return;
+        // Never take a second copy, move the panel or run another search to close it.
+        if (binding.HidesPrice(overlay.ItemTabVisible))
+        {
+            nextCapture = null;
+            overlay.TogglePrice(target, preferences.NearCursor);
+            return;
+        }
         if (target == 0) return;
         if (GameHotkey.DetectGame(target) is { } detected && detected != game)
         {

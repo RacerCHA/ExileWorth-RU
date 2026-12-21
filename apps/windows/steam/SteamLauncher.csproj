@@ -7,7 +7,7 @@
     <AssemblyName>ExileWorthSteam</AssemblyName>
     <Product>CHApoe Overlay</Product>
     <Title>CHApoe Overlay · Steam</Title>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
     <ApplicationIcon>../native/CHApoeOverlay.ico</ApplicationIcon>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>

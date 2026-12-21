@@ -201,12 +201,7 @@ internal static class WindowTheme
         _ => Disabled,
     };
 
-    public static string ShortCurrency(string currency) => currency switch
-    {
-        "divine" => "div",
-        "exalted" => "ex",
-        _ => currency,
-    };
+    public static string ShortCurrency(string currency) => CurrencyText.Short(currency);
 
     public static string Amount(double value) =>
         value >= 100 ? value.ToString("#,0")

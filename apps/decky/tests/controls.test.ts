@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fromSteam, panel, settings, Trigger, type Pad, type Result } from '../src/panel';
+import {
+  formatOffers,
+  type Prices,
+  fromSteam,
+  panel,
+  settings,
+  Trigger,
+  type Pad,
+  type Result,
+} from '../src/panel';
 import { Runtime } from '../src/runtime';
 
 const config = settings(null, ['Test'], 'Test');
@@ -54,19 +63,61 @@ describe('Deck controls', () => {
   });
   it('separates build fit, popularity, price premium and score from actual listings', () => {
     const card = panel(
-      { item, trade: { price: '12 ex', total: 7 }, status: '', warning: false },
+      {
+        item,
+        trade: {
+          price: { amount: '12', currency: 'exalted' },
+          total: 7,
+          offers: formatOffers(
+            [{ currency: 'divine', accountName: 'Test', amount: 3 }],
+            false,
+          ),
+          unitPrice: false,
+        },
+        status: '',
+        warning: false,
+      },
       config,
       true,
     );
-    expect(card).toMatchObject({ score: 72, price: '12 ex', badge: 'ТОРГОВЛЯ GGG' });
+    expect(card).toMatchObject({
+      score: 72,
+      price: '12 Сфера возвышения',
+      priceIcon: 'exalted',
+      badge: 'ТОРГОВЛЯ GGG',
+    });
     expect(card.rows.map((r) => r.value)).toEqual([
-      '3–30 ex',
+      '3–30 Сфера возвышения',
       'Ледяной выстрел',
       '4,64%',
       '+12% к цене',
       '+12 п.',
     ]);
     expect(card.rows[1]?.label).toContain('82%');
+    expect(card.rows[0]?.icon).toBe('exalted');
+    expect(card.rows.at(-1)?.factor).toBe(true);
+    expect(card.offers).toEqual([
+      { label: 'Test', value: '3 Божественная сфера', icon: 'divine' },
+    ]);
+    expect(card.offerLabel).toBe('Объявления GGG · 7');
+  });
+  it('displays prices per unit, preserving minimum lots', () => {
+    const offers = formatOffers(
+      Array(15).fill({ amount: 1.75, currency: 'chaos', minimum: 12 }),
+      true,
+    );
+    expect(offers).toHaveLength(10);
+    expect(offers[0]).toEqual({
+      label: 'От 12 шт.',
+      value: '1,75 Сфера хаоса',
+      icon: 'chaos',
+    });
+  });
+  it('can dismiss the HUD from a menu without reopening it there', () => {
+    const trigger = new Trigger();
+    expect(trigger.press(down, config, true, false)).toBe('hide');
+    trigger.press(up, config, false, false);
+    expect(trigger.press(down, config, false, false)).toBeUndefined();
   });
 });
 
@@ -76,7 +127,7 @@ const mock = vi.hoisted(() => ({
   capture_item: vi.fn(async () => ({ ok: true, text: 'item' })),
   show_hud: vi.fn(async () => true),
   hide_hud: vi.fn(async () => {}),
-  checkTrade: vi.fn(async () => {
+  checkTrade: vi.fn(async (): Promise<Prices> => {
     throw Error('Лимит GGG');
   }),
   add: vi.fn((_name: string, cb: (p: Pad) => void) => cb),
@@ -139,7 +190,7 @@ describe('Deck runtime', () => {
     pad(down);
     await vi.advanceTimersByTimeAsync(0);
     expect(mock.show_hud).toHaveBeenLastCalledWith(
-      expect.objectContaining({ message: 'Лимит GGG', price: '3–30 ex' }),
+      expect.objectContaining({ message: 'Лимит GGG', price: '3–30 Сфера возвышения' }),
     );
     await vi.advanceTimersByTimeAsync(10000);
     expect(app.visible).toBe(false);
@@ -156,6 +207,34 @@ describe('Deck runtime', () => {
     expect(app.visible).toBe(false);
     expect(mock.show_hud).not.toHaveBeenCalled();
     expect(mock.checkTrade).not.toHaveBeenCalled();
+  });
+  it('hides during GGG lookup and ignores the late reply', async () => {
+    let done!: (prices: Prices) => void;
+    mock.checkTrade.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          done = resolve;
+        }),
+    );
+    app.mount();
+    await vi.advanceTimersByTimeAsync(0);
+    pad(down);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(mock.show_hud).toHaveBeenCalledTimes(1);
+    pad(up);
+    pad(down);
+    expect(app.visible).toBe(false);
+    expect(mock.hide_hud).toHaveBeenCalled();
+    done({
+      price: { amount: '1', currency: 'chaos' },
+      total: 1,
+      offers: [],
+      unitPrice: false,
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.visible).toBe(false);
+    expect(mock.capture_item).toHaveBeenCalledTimes(1);
+    expect(mock.show_hud).toHaveBeenCalledTimes(1);
   });
   it('never sends a copy shortcut in another game', async () => {
     store.MainRunningAppID = 1;

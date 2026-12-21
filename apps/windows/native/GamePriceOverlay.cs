@@ -18,13 +18,15 @@ internal sealed class GamePriceOverlay : Form
 {
     public static readonly (string Label, string? Id, string Short)[] CurrencyFilters =
     [
-        ("Все валюты", null, "Все"), ("Сфера алхимии", "alch", "Алхимия"), ("Сфера хаоса", "chaos", "Хаос"),
-        ("Сфера возвышения", "exalted", "ex"), ("Божественная сфера", "divine", "div"),
+        ("Все валюты", null, "Все"), ("Сфера алхимии", "alch", "Алх."), ("Сфера хаоса", "chaos", "Хаос"),
+        ("Сфера возвышения", "exalted", "Возв."), ("Божественная сфера", "divine", "Бож."),
     ];
 
     private const int StripHeight = 66;
     private const int LeaguePickerWidth = 250;
     private bool bulkOpen;
+    public bool ItemTabVisible => Visible && !bulkOpen && (priceTab.Selected || craftTab.Selected) && !rewards.Visible;
+    public bool AcceptsHideKey => ItemTabVisible && HasKeyboardFocus && !modifiers.Editing;
     public bool HasKeyboardFocus => bulkOpen || (IsHandleCreated && GetForegroundWindow() == Handle);
 
     internal void ShowBulkDialog(BulkWindow dialog)
@@ -56,6 +58,7 @@ internal sealed class GamePriceOverlay : Form
 
     private readonly PriceHeader header = new(compact: true) { Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay };
     private readonly ModifierView modifiers = new(compact: true) { Dock = DockStyle.Fill, BackColor = WindowTheme.Overlay };
+    private readonly Panel rewardIcons = new() { Dock = DockStyle.Left, Visible = false, BackColor = WindowTheme.Overlay };
     private readonly RichTextBox rewards = new() {
         Visible = false, ReadOnly = true, Multiline = true, ScrollBars = RichTextBoxScrollBars.Vertical, DetectUrls = false,
         Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = WindowTheme.Overlay,
@@ -561,7 +564,22 @@ internal sealed class GamePriceOverlay : Form
         var listHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(S(8), S(4), S(4), 0), Margin = Padding.Empty };
         listHost.Controls.Add(listings);
         listHost.Controls.Add(rewards);
-        header.BindDetails(listings);
+        // Keep the text selectable. Icons follow the original character offset
+        // of each reward even when long names wrap to more than one line.
+        rewardIcons.Width = S(21);
+        listHost.Controls.Add(rewardIcons);
+        rewards.VScroll += (_, _) => rewardIcons.Invalidate();
+        rewards.Resize += (_, _) => rewardIcons.Invalidate();
+        rewardIcons.Paint += (_, e) =>
+        {
+            int side = Math.Min(S(17), rewards.Font.Height);
+            foreach (var (index, item) in PriceArt.RewardIcons(rewards.Text))
+            {
+                int y = rewards.GetPositionFromCharIndex(index).Y;
+                if (y + side > 0 && y < rewardIcons.Height && CurrencyIcons.Get(item) is { } icon)
+                    e.Graphics.DrawImage(icon, new Rectangle(0, y, side, side));
+            }
+        };
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
 
         priceLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
@@ -695,6 +713,7 @@ internal sealed class GamePriceOverlay : Form
             if (craftSummary?.ConfirmOrb is not null) CraftConfirmRequested?.Invoke();
             else CraftRequested?.Invoke();
         };
+        craftReport.CompareRequested += () => tradeCraft.PerformClick();
         tradeCraft.Click += (_, _) =>
         {
             if (craftLoading || !craftAvailable || busy || cooldownSeconds > 0) return;
@@ -732,11 +751,11 @@ internal sealed class GamePriceOverlay : Form
             : busy ? "Дождитесь окончания проверки цены."
             : !craftAvailable ? "Оцените предмет экипировки в игре и вернитесь к крафту."
             : null;
-        craftReport.ShowPlan(craftAvailable ? craftSummary : null, craftLoading, hint, preferences().Options ?? new PriceOptions());
+        craftReport.ShowPlan(craftAvailable ? craftSummary : null, craftLoading, hint, preferences().Options ?? new PriceOptions(), tradeCraft.Enabled);
         craftStatus.Text = craftLoading ? "Можно вернуться к цене. Расчёт продолжится в фоне."
             : confirm ? "Подтвердите только обычную сферу из плана."
-            : craftSummary?.Steps is { Length: > 0 } ? (craftSummary.Local ? "Модель" : "Объявления") +
-                $" · После сферы оцените предмет снова ({preferences().Hotkeys.Primary})."
+            : craftSummary?.Steps is { Length: > 0 } ? (craftSummary.Local ? "Локально" : "Объявления") +
+                $" · После сферы снова вызовите оценку ({preferences().Hotkeys.Primary})."
             : "Программа только оценивает улучшения и не меняет предмет в игре.";
     }
 
@@ -779,8 +798,11 @@ internal sealed class GamePriceOverlay : Form
     /// <summary>The dropdown chip shows the chosen currency's icon and short name.</summary>
     private void ShowCurrency()
     {
+        if (rewardIcons.Visible) rewardIcons.Invalidate();
         var entry = CurrencyFilters.First(option => option.Id == selectedCurrency);
         currency.Icon = entry.Id is null ? null : CurrencyIcons.Get(entry.Id);
+        currency.AccessibleName = $"Валюта цены · {entry.Label}";
+        tip.SetToolTip(currency, entry.Label);
         currency.Text = $"{entry.Short}  ▾";
         currency.Selected = entry.Id is not null;
     }
@@ -801,7 +823,6 @@ internal sealed class GamePriceOverlay : Form
         LayoutModifierRows();
     }
 
-    private bool previewOnly;
     private void LayoutModifierRows()
     {
         // Count actual pixels, including multi-line resistance breakdowns. Short items return
@@ -809,7 +830,7 @@ internal sealed class GamePriceOverlay : Form
         int fixedHeight = this.Px(StripHeight) + UpdateBarHeight + (int)priceLayout.RowStyles[0].Height
             + this.Px(32) + (int)priceLayout.RowStyles[2].Height + this.Px(24);
         int room = Math.Max(0, ClientSize.Height - fixedHeight);
-        int limit = previewOnly ? Math.Max(0, room - this.Px(82)) : room * (modifiers.PropertiesOpen ? 65 : 54) / 100;
+        int limit = room * (modifiers.PropertiesOpen ? 60 : 48) / 100;
         int height = modifiers.ItemCount == 0 ? 0 : Math.Min(modifiers.ContentHeight + this.Px(6), limit);
         if (priceLayout.RowStyles[3].Height != height) priceLayout.RowStyles[3].Height = height;
     }
@@ -1057,22 +1078,23 @@ internal sealed class GamePriceOverlay : Form
         if (craftTab.Selected && !craftAvailable && !view.Busy && (view.HasItem || view.Rewards is not null || view.Game != "poe2"))
             SelectTab(priceTab);
         craftItem.Text = craftAvailable ? view.Title : "Крафт предмета";
-        rewards.Visible = view.Rewards is not null;
+        rewardIcons.Visible = rewards.Visible = view.Rewards is not null;
         listings.Visible = view.Rewards is null;
-        if (rewards.Text != (view.Rewards ?? ""))
+        string rewardText = view.Rewards is null ? "" : PriceArt.RewardText(view.Rewards);
+        if (rewards.Text != rewardText)
         {
-            rewards.Text = view.Rewards ?? "";
+            rewards.Text = rewardText;
+            rewardIcons.Invalidate();
             ApplyRewardColors();
             rewards.Select(0, 0);
             rewards.ScrollToCaret();
         }
-        listings.Preview = view.Listings.Count == 0 && view.Typical is null ? view.Estimate : header.Details;
+        listings.Preview = view.Estimate;
         listings.Exchange = view.Exchange;
         listings.ExchangeUnit = view.ExchangeUnit;
         int headerHeight = header.MeasuredHeight;
-        if (priceLayout.RowStyles[0].Height != headerHeight || previewOnly != view.AwaitingSearch)
+        if (priceLayout.RowStyles[0].Height != headerHeight)
         {
-            previewOnly = view.AwaitingSearch;
             priceLayout.RowStyles[0].Height = headerHeight;
             LayoutModifierRows();
         }
@@ -1170,6 +1192,19 @@ internal sealed class GamePriceOverlay : Form
 
     protected override void WndProc(ref Message message)
     {
+        // An inactive overlay may receive WM_MOUSEWHEEL at its top-level HWND.
+        // List controls mark their own wheel events handled to avoid scrolling twice.
+        if (message.Msg == 0x020A && listings.Visible && !bulkOpen)
+        {
+            var point = new Point(unchecked((int)message.LParam.ToInt64()));
+            if (listings.RectangleToScreen(listings.ClientRectangle).Contains(point)
+                || header.RectangleToScreen(header.ClientRectangle).Contains(point))
+            {
+                listings.ScrollWheel((short)(message.WParam.ToInt64() >> 16));
+                message.Result = 0;
+                return;
+            }
+        }
         if (message.Msg == 0x0021) // WM_MOUSEACTIVATE
         {
             message.Result = modifiers.InputAtCursor ? 1 : 3; // MA_ACTIVATE only for text inputs.

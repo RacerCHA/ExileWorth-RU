@@ -58,7 +58,7 @@ internal sealed class BulkWindow : Form
         editor.Controls.Add(input);
         var samples = Ui.Stack();
         samples.Add(Ui.Eyebrow("Примеры"));
-        samples.Add(Ui.Label("WTS 100 Chaos Orb = 4 div\r\nWTB 25 Сфера хаоса по 12 ex\r\n100 chaos",
+        samples.Add(Ui.Label("WTS 100 хаос = 4 див\r\nWTB 25 Сфера хаоса по 12 экз\r\n100 хаос",
             WindowTheme.Mono(9), WindowTheme.Body));
         layout.Add(Split(editor, samples), SizeType.Absolute, S(94));
         layout.Add(Split(Ui.Row(preview, save), Ui.Row(list, clear))).Margin = new Padding(0, S(10), 0, S(10));
@@ -204,7 +204,7 @@ internal sealed class BulkTable : ScrollList
 {
     private static readonly CultureInfo Ru = CultureInfo.GetCultureInfo("ru-RU");
     private static readonly string[] Titles = ["ПРЕДМЕТ", "ЦЕНА ПАРТИИ", "ЭКВИВАЛЕНТЫ ПАРТИИ", "К БИРЖЕ GGG"];
-    private record Cell(string Main, string Detail);
+    private record Cell(string Main, string Detail, string? MainId = null, string? DetailId = null);
     private Cell[][] rows = [];
     protected override int Count => rows.Length;
     protected override int HeaderHeight => this.Px(28);
@@ -251,10 +251,12 @@ internal sealed class BulkTable : ScrollList
             : item.Delta is double delta ? new(delta.ToString("+0.#;-0.#;0", Ru) + " %",
                 Math.Abs(delta) < .05 ? "По курсу" : delta > 0 ? "Дороже" : "Дешевле")
             : new("—", "Нет курса");
+        static Cell Quote(string main, string detail) =>
+            new(CurrencyText.Localize(main), CurrencyText.Localize(detail), CurrencyText.Find(main), CurrencyText.Find(detail));
         return [
-            new($"{item.Lot} × {item.Name}", source),
-            new(item.Price, unit),
-            new(equivalents.FirstOrDefault() ?? "—", string.Join("  ·  ", equivalents.Skip(1))),
+            new($"{item.Lot} × {CurrencyText.Name(item.Name)}", source, item.Name),
+            Quote(item.Price, unit),
+            Quote(equivalents.FirstOrDefault() ?? "—", string.Join("  ·  ", equivalents.Skip(1))),
             comparison
         ];
     }
@@ -289,9 +291,23 @@ internal sealed class BulkTable : ScrollList
             box.Y += this.Px(8);
             box.Height = this.Px(23);
             var color = i == 1 ? WindowTheme.AccentText : i == 3 && cell.Main != "—" ? WindowTheme.Gold : WindowTheme.Foreground;
-            WindowTheme.Text(g, cell.Main, WindowTheme.Sans(10f, FontStyle.Bold), box, color, Align(i));
+            void Line(string value, string? id, Font font, Color ink, int pixels)
+            {
+                Rectangle area = box;
+                if (id != null && CurrencyIcons.Get(id) is { } icon)
+                {
+                    int size = this.Px(pixels), gap = size + this.Px(4);
+                    int width = TextRenderer.MeasureText(g, value, font, Size.Empty, TextFormatFlags.NoPadding).Width;
+                    int x = i == 0 ? area.Left : Math.Max(area.Left, area.Right - width - gap);
+                    g.DrawImage(icon, x, area.Top + (area.Height - size) / 2, size, size);
+                    area.X += gap;
+                    area.Width = Math.Max(0, area.Width - gap);
+                }
+                WindowTheme.Text(g, value, font, area, ink, Align(i));
+            }
+            Line(cell.Main, cell.MainId, WindowTheme.Sans(10f, FontStyle.Bold), color, 19);
             box.Y += this.Px(20);
-            WindowTheme.Text(g, cell.Detail, WindowTheme.Sans(8.5f), box, WindowTheme.Secondary, Align(i));
+            Line(cell.Detail, cell.DetailId, WindowTheme.Sans(8.5f), WindowTheme.Secondary, 15);
         }
     }
 }

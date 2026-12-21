@@ -22,7 +22,7 @@ import type { GearExplanation } from './gearDemand';
 
 export const startLeague = data.league;
 export const userAgent =
-  'CHApoe-Overlay/0.4.1 (https://github.com/RacerCHA/ExileWorth-RU)';
+  'CHApoe-Overlay/0.4.2 (https://github.com/RacerCHA/ExileWorth-RU)';
 const catalog: Record<string, string[]> = data.items;
 const byName = new Map<string, string[]>(),
   byTradeId = new Map<string, string>();
