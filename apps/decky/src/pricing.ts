@@ -17,6 +17,7 @@ import {
 } from '../../windows/src/quickMarket';
 import { BulkBook } from '../../windows/src/bulk';
 import { craftStep } from '../../windows/src/craftStep';
+import { feeds } from '../../windows/src/dailyData';
 
 export type QuickEstimate = Estimate & { bulk?: { label: string; value: string }[] };
 const storagePrefix = 'chapoe.price.v1.';
@@ -68,9 +69,26 @@ const transport: Transport = async (address, options) => {
       u.pathname.startsWith('/api/trade2/')) ||
     (u.origin === 'https://web.poecdn.com' &&
       u.pathname.startsWith('/api/currency-exchange/poe2/')) ||
+    u.href === feeds.builds ||
+    u.href === feeds.market ||
     (u.origin === 'https://poe.ninja' && u.pathname.startsWith('/poe2/api/economy/'))
   ))
     throw Error('Недоступный источник цен');
+  const excludedHeaders = [
+    'cookie',
+    'Cookie',
+    'authorization',
+    'Authorization',
+    'origin',
+    'Origin',
+    'referer',
+    'Referer',
+    'X-Auth-Token',
+    'x-auth-token',
+  ];
+  // DailyData streams these responses with per-file byte limits and a total timeout.
+  if (u.href === feeds.builds || u.href === feeds.market)
+    return fetchNoCors(address, { ...options, excludedHeaders });
   const controller = new AbortController();
   const onAbort = () => controller.abort();
   const timer = setTimeout(onAbort, 15000);
@@ -80,18 +98,7 @@ const transport: Transport = async (address, options) => {
     const response = await fetchNoCors(address, {
       ...options,
       signal: controller.signal,
-      excludedHeaders: [
-        'cookie',
-        'Cookie',
-        'authorization',
-        'Authorization',
-        'origin',
-        'Origin',
-        'referer',
-        'Referer',
-        'X-Auth-Token',
-        'x-auth-token',
-      ],
+      excludedHeaders,
     });
     // Keep timeout active through the entire body, not just the HTTP headers.
     const bytes = await response.arrayBuffer();
@@ -109,6 +116,7 @@ export function createPricing(
   store: LocalStore,
   request: Transport,
   clock: () => number = Date.now,
+  daily = false,
 ) {
   const limits = new TradeLimits(clock);
   const savedLimit = store.read('pause');
@@ -116,6 +124,7 @@ export function createPricing(
     limits.pauseUntil(savedLimit);
   const rates = new QuickMarket(store, clock, request);
   const quick = new QuickPrice(rates, store, clock);
+  if (daily) void rates.refreshDaily().catch(() => {});
   const bulk = new BulkBook(store, rates, clock);
   const options = {
     game: 'poe2' as const,
@@ -140,6 +149,7 @@ export function createPricing(
       const item = validate(text);
       const online = limits.remaining() <= 0;
       const estimate: QuickEstimate = quick.quote(item, league, online);
+      if (daily) void rates.refreshDaily().catch(() => {});
       if (online) void refresh().catch(() => {});
       if (estimate.basis === 'exchange')
         estimate.bulk = bulk.compare(league, item.name, estimate.quantity ?? 1);
@@ -243,4 +253,4 @@ export function createPricing(
   };
 }
 export const { leagues, estimateItem, checkTrade, cancelTrade, craftItem, importBulk } =
-  createPricing(storage, transport);
+  createPricing(storage, transport, Date.now, true);

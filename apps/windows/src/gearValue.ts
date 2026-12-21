@@ -1,15 +1,10 @@
 import { fingerprint } from './fingerprint';
 import type { EquipmentItem, Modifier } from '@vaaluation/shared-types';
 import catalog from './craft-data.json';
-import {
-  buildDate,
-  gearDemand,
-  itemSlot,
-  leagueId,
-  type GearExplanation,
-} from './gearDemand';
+import { gearDemand, itemSlot, leagueId, type GearExplanation } from './gearDemand';
 import { inspectCraft } from './craft';
 import { gearModel } from './gearModel';
+import type { BuildData } from './dailyData';
 
 export interface GearValue extends GearExplanation {
   /** Exalted orbs. Only 'listings' is an asking-price interval. */
@@ -35,6 +30,7 @@ export interface Comparable {
   indexed?: number;
 }
 export interface GearContext {
+  builds?: BuildData;
   rate: (orb: string) => number | undefined;
   comparables: readonly Comparable[];
   /** Offline fallback for the model only. Never used to reprice actual asks. */
@@ -588,8 +584,13 @@ function materials(item: EquipmentItem, rate: GearContext['rate'], profile: Gear
   return { low: Math.min(...totals), high: Math.max(...totals) };
 }
 
-export function gearScore(item: EquipmentItem, league: string, now = Date.now()): number {
-  return gearDemand(item, league, now).score;
+export function gearScore(
+  item: EquipmentItem,
+  league: string,
+  now = Date.now(),
+  builds?: BuildData,
+): number {
+  return gearDemand(item, league, now, builds).score;
 }
 
 export function gearValue(
@@ -598,7 +599,7 @@ export function gearValue(
   context: GearContext,
 ): GearValue {
   const now = context.now ?? Date.now();
-  const demand = gearDemand(item, league, now);
+  const demand = gearDemand(item, league, now, context.builds);
   const profile = gearProfile(item);
   const asks =
     profile &&
@@ -664,7 +665,9 @@ export function gearValue(
           : {}),
       };
   }
-  const source = demand.build ? 'Билд по 9SKY · ' + buildDate : 'Эвристика свойств';
+  const source = demand.build
+    ? 'Билд по 9SKY · ' + demand.buildDate
+    : 'Эвристика свойств';
   const cost = profile && materials(item, context.rate, profile);
   if (cost)
     return {

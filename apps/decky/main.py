@@ -11,6 +11,7 @@ from chapoe_pad import Pad
 
 
 _CAPTURE = Path(__file__).resolve().parent / "py_modules" / "chapoe_capture.py"
+_UPDATE = _CAPTURE.with_name("chapoe_update.py")
 _PYTHON = "/usr/bin/python3"
 
 
@@ -28,23 +29,31 @@ async def _request(mode):
         return _failure("platform", "Нужны SteamOS и Python 3. Вставьте описание вручную.")
     if os.geteuid() == 0:
         return _failure("user", "Запустите плагин от пользователя Steam без флага root.")
+    result = await _child(_CAPTURE, mode, 3.0)
+    if result and isinstance(result.get("ok"), bool):
+        return result
+    return _failure("unavailable", "Не удалось связаться с XWayland. Вставьте описание вручную.")
+
+
+async def _child(helper, mode, timeout):
     env = {k: os.environ[k] for k in ("HOME", "DISPLAY", "XAUTHORITY", "WAYLAND_DISPLAY",
                                      "XDG_RUNTIME_DIR") if k in os.environ}
     env["LANG"] = "C.UTF-8"
     proc = None
     try:
         proc = await asyncio.create_subprocess_exec(
-            _PYTHON, "-I", "-S", "-B", str(_CAPTURE), mode,
+            _PYTHON, "-I", "-S", "-B", str(helper), mode,
             stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, env=env,
         )
-        output, _ = await asyncio.wait_for(proc.communicate(), timeout=3.0)
+        output, _ = await asyncio.wait_for(proc.communicate(), timeout=timeout)
         if proc.returncode == 0 and len(output) <= 65536:
             result = json.loads(output)
-            if isinstance(result, dict) and isinstance(result.get("ok"), bool):
+            if isinstance(result, dict):
                 return result
     except asyncio.TimeoutError:
-        return _failure("timeout", "Время ожидания истекло. Попробуйте ручной импорт.")
+        if helper == _CAPTURE:
+            return _failure("timeout", "Время ожидания истекло. Попробуйте ручной импорт.")
     except (OSError, ValueError):
         pass
     finally:
@@ -54,7 +63,7 @@ async def _request(mode):
             except ProcessLookupError:
                 pass
             await proc.wait()
-    return _failure("unavailable", "Не удалось связаться с XWayland. Вставьте описание вручную.")
+    return None
 
 
 class Plugin:
@@ -63,6 +72,21 @@ class Plugin:
         self._pad = Pad()
         self._lock = asyncio.Lock()
         self._busy = False
+        self._updating = False
+
+    async def plugin_update(self, download: bool):
+        if self._updating:
+            return {"status": "error", "message": "Дождитесь завершения проверки."}
+        if type(download) is not bool or os.geteuid() == 0:
+            return {"status": "error", "message": "Проверка обновлений недоступна."}
+        self._updating = True
+        try:
+            result = await _child(_UPDATE, "download" if download else "check", 35 if download else 15)
+            if result and result.get("status") in ("error", "current", "available", "ready"):
+                return result
+            return {"status": "error", "message": "Не удалось проверить версию. Повторите позже."}
+        finally:
+            self._updating = False
 
     async def _main(self):
         pass

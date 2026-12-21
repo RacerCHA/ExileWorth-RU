@@ -17,11 +17,12 @@ import {
   type UniquePage,
 } from './marketSheet';
 import data from './quick-data.json';
+import { DailyData, type DailyRequest } from './dailyData';
 import type { GearExplanation } from './gearDemand';
 
 export const startLeague = data.league;
 export const userAgent =
-  'CHApoe-Overlay/0.4.0 (https://github.com/RacerCHA/ExileWorth-RU)';
+  'CHApoe-Overlay/0.4.1 (https://github.com/RacerCHA/ExileWorth-RU)';
 const catalog: Record<string, string[]> = data.items;
 const byName = new Map<string, string[]>(),
   byTradeId = new Map<string, string>();
@@ -90,6 +91,10 @@ function uniqueCategory(item: EquipmentItem): Category | undefined {
 }
 
 export class QuickMarket {
+  readonly daily: DailyData;
+  get modelSheet() {
+    return this.sheet;
+  }
   private sheet = data.exchange as unknown as ExchangeSheet;
   private history: ExchangeSheet[] = [];
   private refreshAfter = 0;
@@ -99,12 +104,9 @@ export class QuickMarket {
   constructor(
     private readonly store: LocalStore,
     private readonly clock: () => number = Date.now,
-    private readonly request: (
-      url: string,
-      init: { headers: Record<string, string>; signal: AbortSignal },
-    ) => Promise<Pick<Response, 'ok' | 'status' | 'headers' | 'json'>> = (url, init) =>
-      fetch(url, init),
+    private readonly request: DailyRequest = (url, init) => fetch(url, init),
   ) {
+    this.daily = new DailyData(store, clock);
     const cached = store.read('hourly-v1') as ExchangeSheet | undefined;
     if (
       cached?.at &&
@@ -124,9 +126,31 @@ export class QuickMarket {
       ...(seed.history ?? []),
       ...(Array.isArray(recent) ? recent.slice(0, 5) : []),
     ]);
+    this.applyMarket();
     const cooldown = store.read('exchange-retry-v1');
     if (typeof cooldown === 'number' && Number.isFinite(cooldown))
       this.refreshAfter = cooldown;
+  }
+  private applyMarket() {
+    const snapshot = this.daily.market;
+    if (!snapshot) return;
+    const previous = this.sheet;
+    if (snapshot.exchange.at > previous.at) this.sheet = snapshot.exchange;
+    this.roll([snapshot.exchange, ...snapshot.history, previous, ...this.history]);
+    for (const category of uniqueCategories) {
+      const page = snapshot.uniques[category],
+        k = category + '@' + page.league;
+      const current = this.pages.get(k);
+      if (current && page.at > current.at) this.pages.set(k, page);
+    }
+  }
+  async refreshDaily() {
+    await Promise.all([
+      this.daily.refresh('builds', this.request, userAgent),
+      this.daily.refresh('market', this.request, userAgent).then((updated) => {
+        if (updated) this.applyMarket();
+      }),
+    ]);
   }
   private roll(hours: ExchangeSheet[]) {
     const byHour = new Map<number, ExchangeSheet>();
@@ -157,6 +181,7 @@ export class QuickMarket {
         return;
       }
       const previous = this.sheet;
+      if (next.at < previous.at) return;
       this.sheet = next;
       this.roll([previous, ...this.history]);
       this.store.write('recent-hours-v1', this.history);
@@ -310,6 +335,8 @@ export class QuickMarket {
       )
         page = saved;
       else if (league === bundled.league) page = bundled;
+      const daily = this.daily.market?.uniques[category];
+      if (daily?.league === league && (!page || daily.at > page.at)) page = daily;
       if (page) this.pages.set(pageKey, page);
     }
     const now = this.clock();

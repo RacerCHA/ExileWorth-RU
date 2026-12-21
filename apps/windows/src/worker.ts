@@ -483,8 +483,10 @@ async function run() {
       }
       const target = engineFor(request.game);
       active = new AbortController();
-      if (request.game === 'poe2' && request.refreshMarket === true)
+      if (request.game === 'poe2' && request.refreshMarket === true) {
+        void rates.refreshDaily().catch(() => {});
         void rates.refresh(histories.poe2);
+      }
       if (request.action === 'bulk') {
         if (request.game !== 'poe2') throw Error('Для опта нужна PoE 2.');
         const result = bulk.run(

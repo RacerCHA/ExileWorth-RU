@@ -1,7 +1,8 @@
 import type { EquipmentItem, Modifier } from '@vaaluation/shared-types';
 import { affixTiers } from './affixTiers';
 import catalog from './craft-data.json';
-import meta from './poe2-build-meta.json';
+import seed from './poe2-build-meta.json';
+import type { BuildData } from './dailyData';
 
 // The published sample measures ascendancies and skills. Role affinities and
 // strength weights below are estimates, never percentages of actual buyers.
@@ -358,6 +359,36 @@ const archetypes: Archetype[] = [
     secondary: ['armour', 'attribute', 'life'],
     skills: /warcry|fire/i,
   },
+  {
+    ascendancy: 'Tactician',
+    title: 'Тактик',
+    skill: 'Engage',
+    name: 'Наступление',
+    weapons: ['sword'],
+    focuses: ['melee', 'physical', 'crit'],
+    secondary: ['attack', 'accuracy', 'armour'],
+    skills: /melee|physical/i,
+  },
+  {
+    ascendancy: 'Shaman',
+    title: 'Шаман',
+    skill: 'Sunder',
+    name: 'Раскол',
+    weapons: ['mace'],
+    focuses: ['slam', 'physical', 'elemental'],
+    secondary: ['melee', 'armour', 'spirit'],
+    skills: /melee|physical/i,
+  },
+  {
+    ascendancy: 'Ritualist',
+    title: 'Ритуалист',
+    skill: 'Radiance',
+    name: 'Сияние',
+    weapons: ['wand', 'sceptre', 'shield'],
+    focuses: ['spell', 'cast', 'elemental'],
+    secondary: ['spirit', 'block', 'mana'],
+    skills: /all (?:fire |elemental )?spell/i,
+  },
 ];
 
 const generalSlots = new Set([
@@ -381,16 +412,25 @@ export function leagueId(league: string) {
 
 // Weight each defining skill by the fraction of that ascendancy using it.
 // Match both keys so a new league cannot silently reuse the previous skill.
-const weighted = archetypes.flatMap((archetype) => {
-  const row = meta.builds.find(
-    (r) => r.class === archetype.ascendancy && r.skill === archetype.skill,
-  );
-  return row
-    ? [{ archetype, share: Number(((row.classPct * row.skillPct) / 100).toFixed(3)) }]
-    : [];
-});
-const daysOld = (now: number) => (now - Date.parse(meta.capturedAt)) / 86400000;
-export const buildDate = meta.capturedAt.slice(0, 10).split('-').reverse().join('.');
+function weigh(meta: BuildData) {
+  return archetypes.flatMap((archetype) => {
+    const row = meta.builds.find(
+      (r) => r.class === archetype.ascendancy && r.skill === archetype.skill,
+    );
+    return row
+      ? [{ archetype, share: Number(((row.classPct * row.skillPct) / 100).toFixed(3)) }]
+      : [];
+  });
+}
+const distributions = new WeakMap<BuildData, ReturnType<typeof weigh>>();
+function distribution(meta: BuildData) {
+  let rows = distributions.get(meta);
+  if (!rows) {
+    rows = weigh(meta);
+    distributions.set(meta, rows);
+  }
+  return rows;
+}
 
 // The same trait and the same hybrid group can each contribute only
 // once to a build. Share is a tie-breaker, not part of the fit percentage.
@@ -400,8 +440,9 @@ function preferredBuild(
   slot: string,
   features: Signal[],
   now: number,
+  meta: BuildData,
 ) {
-  const age = daysOld(now);
+  const age = (now - Date.parse(meta.capturedAt)) / 86400000;
   if (
     leagueId(league) !== leagueId(meta.league) ||
     !(age >= 0 && age <= 35) ||
@@ -411,7 +452,7 @@ function preferredBuild(
   const open = generalSlots.has(slot);
   const skills = item.modifiers.filter((m) => /to level of .+ skills/i.test(m.text));
   let candidate: { archetype: Archetype; share: number; fit: number } | undefined;
-  for (const { archetype: a, share } of weighted) {
+  for (const { archetype: a, share } of distribution(meta)) {
     if (!share || (!open && !a.weapons.includes(slot))) continue;
     const skillMatch = skills.some((s) => a.skills?.test(s.text));
     if (!skillMatch && skills.some((m) => /all .+ skills/i.test(m.text))) continue;
@@ -589,7 +630,12 @@ function intrinsicValue(item: EquipmentItem, slot: string, rolls: Signal[]) {
   return normalize(raw);
 }
 
-export function gearDemand(item: EquipmentItem, league: string, now = Date.now()) {
+export function gearDemand(
+  item: EquipmentItem,
+  league: string,
+  now = Date.now(),
+  meta: BuildData = seed,
+) {
   const slot = itemSlot(item);
   const features = signals(item);
   const groups = new Map<number, Signal>();
@@ -603,7 +649,9 @@ export function gearDemand(item: EquipmentItem, league: string, now = Date.now()
   const { score: baseScore, factors } = eligible
     ? intrinsicValue(item, slot, rolls)
     : { score: 0, factors: [] };
-  const build = baseScore ? preferredBuild(item, league, slot, rolls, now) : undefined;
+  const build = baseScore
+    ? preferredBuild(item, league, slot, rolls, now, meta)
+    : undefined;
   // Convert fit and popularity to one bounded contribution. Pricing reads
   // this delta once and never multiplies an observed listing by popularity.
   const gain = build
@@ -625,7 +673,7 @@ export function gearDemand(item: EquipmentItem, league: string, now = Date.now()
           build: build.archetype.name + ' · ' + build.archetype.title,
           share: build.share,
           buildFit: build.fit,
-          buildDate,
+          buildDate: meta.capturedAt.split('-').reverse().join('.'),
         }
       : {}),
     reasons: reasons.slice(0, 3).join(', ') || factors[0]?.label || '',

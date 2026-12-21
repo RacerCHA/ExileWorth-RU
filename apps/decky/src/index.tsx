@@ -1,5 +1,5 @@
-import React, { useRef, useState, useSyncExternalStore } from 'react';
-import { definePlugin } from '@decky/api';
+import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { callable, definePlugin, useQuickAccessVisible } from '@decky/api';
 import {
   ButtonItem,
   DropdownItem,
@@ -11,6 +11,8 @@ import {
 import { bindings, number, panel, times, type Binding } from './panel';
 import { importBulk, leagues } from './pricing';
 import { Runtime } from './runtime';
+import { PluginUpdates, type UpdateResult } from './pluginUpdates';
+import { version } from '../package.json';
 
 const blue = '#79c8ff';
 const warm = '#ffd18f';
@@ -238,6 +240,64 @@ function Paste({ app }: { app: Runtime }) {
   );
 }
 
+const updates = new PluginUpdates(
+  version,
+  callable<[boolean], UpdateResult>('plugin_update'),
+);
+const useVisible = useQuickAccessVisible ?? (() => true);
+
+function UpdateSection() {
+  const { auto, busy, result } = useSyncExternalStore(
+    updates.subscribe,
+    updates.snapshot,
+  );
+  const visible = useVisible();
+  useEffect(() => {
+    if (visible && auto) void updates.run(false);
+  }, [auto, visible]);
+  return (
+    <PanelSection title={'Плагин Decky · ' + version}>
+      <PanelSectionRow>
+        <ToggleField
+          label="Проверять обновления"
+          description="Проверять версию раз в сутки. ZIP скачивается по кнопке. Цены и билды обновляются отдельно."
+          checked={auto}
+          onChange={(v) => updates.automatic(v)}
+        />
+      </PanelSectionRow>
+      <PanelSectionRow>
+        <ButtonItem
+          disabled={!!busy}
+          layout="below"
+          onClick={() => void updates.run(true)}
+        >
+          {busy === 'download'
+            ? 'Проверяю и скачиваю…'
+            : busy
+              ? 'Проверяю версию…'
+              : 'Обновить из GitHub'}
+        </ButtonItem>
+      </PanelSectionRow>
+      {result && !busy && (
+        <PanelSectionRow>
+          <div style={{ ...box, color: result.status === 'error' ? warm : blue }}>
+            {result.message}
+            {result.status === 'ready' && (
+              <>
+                <div style={{ color: white }}>Downloads/{result.file}</div>
+                <div style={{ marginTop: 6 }}>
+                  Для установки откройте Decky → Настройки → Developer → Install Plugin
+                  from ZIP File и выберите этот архив.
+                </div>
+              </>
+            )}
+          </div>
+        </PanelSectionRow>
+      )}
+    </PanelSection>
+  );
+}
+
 function Menu({ app }: { app: Runtime }) {
   useSyncExternalStore(app.subscribe, app.snapshot);
   const prefs = app.config;
@@ -389,6 +449,7 @@ function Menu({ app }: { app: Runtime }) {
         </PanelSectionRow>
       </PanelSection>
       {more && <Paste key={prefs.league} app={app} />}
+      <UpdateSection />
       <div style={{ fontSize: 12, textAlign: 'center', color: gray, padding: 10 }}>
         CHApoe Overlay · на базе ExileWorth
       </div>

@@ -4,10 +4,16 @@
 
 ## Установка
 
-1. Сохраните [CHApoe-Overlay-0.4.0-Decky.zip](https://github.com/RacerCHA/ExileWorth-RU/releases/download/v0.4.0/CHApoe-Overlay-0.4.0-Decky.zip) в папке Downloads на Deck. Оставьте архив запакованным.
+1. Сохраните [CHApoe-Overlay-0.4.1-Decky.zip](https://github.com/RacerCHA/ExileWorth-RU/releases/download/v0.4.1/CHApoe-Overlay-0.4.1-Decky.zip) в папке Downloads на Deck. Оставьте архив запакованным.
 2. Откройте **… → Decky → шестерёнка**. В общих настройках включите режим разработчика Decky. В разделе **Developer** выберите **Install Plugin from ZIP File** и укажите архив.
 3. Откройте **… → Decky → CHApoe Overlay** и проверьте лигу. В раскладке Steam Input для PoE 2 освободите R4 от действий игры или выберите свободную заднюю кнопку в плагине.
 4. Запустите PoE 2, откройте инвентарь и выделите предмет так, чтобы было видно описание. Закройте меню Steam и нажмите R4. Новую версию плагина можно поставить из ZIP тем же способом.
+
+## Обновление
+
+Для перехода с 0.4.0 установите новый ZIP вручную. Начиная с 0.4.1 меню проверяет версии плагина раз в сутки при открытии. Кнопка **Обновить из GitHub** ищет последнюю стабильную версию для Decky, проверяет размер, SHA-256 и содержимое ZIP и сохраняет его в Downloads. Подтвердите установку этого архива через **Developer → Install Plugin from ZIP File**. Плагин не меняет каталог Decky и не запрашивает пароль.
+
+[Штатная проверка Decky](https://github.com/SteamDeckHomebrew/decky-loader/blob/main/frontend/src/store.tsx) сверяется с выбранным магазином. Сборка CHApoe распространяется напрямую через GitHub. Выключатель «Проверять обновления» относится к версиям плагина. [Сводки цен и популярности](https://github.com/RacerCHA/ExileWorth-RU/tree/pricing-data) обновляются автоматически, без установки ZIP.
 
 ## Управление
 

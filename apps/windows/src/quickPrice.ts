@@ -22,7 +22,7 @@ import data from './quick-data.json';
 const historyKey = 'gear-asks-v1';
 const maxRows = 1200;
 const bundled = data.exchange as unknown as ExchangeSheet;
-function modelSnapshot(league: string, now: number) {
+function modelSnapshot(league: string, now: number, bundled: ExchangeSheet) {
   const age = now - bundled.at;
   if (age < -120000 || age > 35 * 24 * HOUR) return;
   const name = Object.keys(bundled.leagues).find((key) => leagueId(key) === league);
@@ -186,7 +186,11 @@ export class QuickPrice {
   context(league: string, exactOnly = false) {
     const rate = (orb: string) => this.market.rate(league, orb);
     const leagueKey = leagueId(league);
-    const snapshot = modelSnapshot(leagueKey, this.now());
+    const now = this.now();
+    const snapshot =
+      modelSnapshot(leagueKey, now, this.market.modelSheet) ??
+      modelSnapshot(leagueKey, now, bundled);
+    const builds = this.market.daily.builds;
     const rates = new Map<string, number | undefined>();
     const comparables: Comparable[] = [];
     for (const row of this.recent) {
@@ -201,11 +205,12 @@ export class QuickPrice {
     }
     return {
       rate,
-      score: (item: EquipmentItem) => gearScore(item, league, this.now()),
+      score: (item: EquipmentItem) => gearScore(item, league, this.now(), builds),
       value: (item: EquipmentItem) =>
         gearValue(item, league, {
           rate,
           comparables,
+          builds,
           exactOnly,
           now: this.now(),
           ...(snapshot ? { snapshot } : {}),
