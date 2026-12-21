@@ -30,7 +30,12 @@ internal sealed partial class PriceWindow
 
     private async Task ShowPreviewAsync(string text)
     {
-        var preview = await worker.SendAsync<ItemPreview>(new { action = "preview", game, text, preferred = craftLeague ?? preferred, refreshMarket = game == "poe2", options = preferences.Options });
+        bool cooling = game == "poe2" && CooldownSeconds > 0;
+        var preview = await worker.SendAsync<ItemPreview>(new
+        {
+            action = "preview", game, text, preferred = craftLeague ?? preferred,
+            refreshMarket = game == "poe2" && !cooling, options = preferences.Options
+        });
         if (IsDisposed || quitting || nextCapture != null) return;
         quickEstimate = preview.Estimate;
         itemName = preview.ItemName;
@@ -39,7 +44,7 @@ internal sealed partial class PriceWindow
         currentFilters = preview.Filters;
         filters.SetItems(currentFilters);
         meta = TierWarning(preview.TierFallback, preview.MissingTiers, preview.TierEmpty, preview.TierInferred);
-        awaitingSearch = preview.WaitForSearch(preferences.Options) || (preview.Equipment && overlay.CraftTabActive);
+        awaitingSearch = cooling || preview.WaitForSearch(preferences.Options, game) || (preview.Equipment && overlay.CraftTabActive);
         if (awaitingSearch)
         {
             statusText = preview.TierFallback || preview.TierEmpty
@@ -47,6 +52,7 @@ internal sealed partial class PriceWindow
                 : meta.Length > 0 ? meta + " · «Поиск» уточнит цену."
                 : "«Поиск» уточнит цену по текущим предложениям.";
         }
+        else if (quickEstimate is not null) statusText = "Проверяем предложения на GGG…";
         filters.Placeholder = "Нет свойств для сравнения.";
         Render();
     }
@@ -64,7 +70,7 @@ internal sealed partial class PriceWindow
 
     private void QueueFilterEdits(bool valid, string[] selected, Dictionary<string,double> minimums)
     {
-        if (busy || !hasItem || awaitingSearch || CooldownSeconds == 0) return;
+        if (game == "poe2" || busy || !hasItem || awaitingSearch || CooldownSeconds == 0) return;
         // Never replay the original filters after the user edits them.
         pendingPrice = valid ? () => CheckAsync(null, selected, minimums, retry: true) : null;
         cachedPrice = null;

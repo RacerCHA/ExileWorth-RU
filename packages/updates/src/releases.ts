@@ -51,6 +51,8 @@ export interface AvailableRelease {
   publishedAt: string | null;
   notes: string;
   download: ReleaseDownload;
+  /** A feed which ships an installer alongside the ZIP can provide both. */
+  setup?: ReleaseDownload;
 }
 
 const TAGS: Record<UpdatePlatform, RegExp> = {

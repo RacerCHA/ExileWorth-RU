@@ -1,5 +1,5 @@
 # Integration test for an empty Windows profile. No game or desktop UI is needed.
-param([string]$LegacyInstaller)
+param([string]$LegacyInstaller, [string]$PreviousInstaller)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $project = [xml](Get-Content "$root/apps/windows/native/Vaaluation.Windows.csproj" -Raw)
@@ -27,6 +27,42 @@ function Invoke-Setup([string]$Path, [string]$Arguments, [switch]$ExpectFailure)
 
 function Read-StartupValue([string]$Name) {
     return [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Run', $Name, $null)
+}
+
+function Test-InstallerText {
+    # Read the LZMA headers in both real EXEs (not strings from the .nsi).
+    $json = & python "$PSScriptRoot/test-installer-text.py" $setup $uninstaller
+    if ($LASTEXITCODE -ne 0) { throw 'Broken NSIS localization' }
+    $pages = $json | ConvertFrom-Json
+    # Measure on a bitmap. The welcome/finish panels in Modern UI 2 allow
+    # 195 dialog units of width. Use a conservative 245 px at 96 dpi.
+    Add-Type -AssemblyName System.Drawing
+    foreach ($dpi in 96, 144, 192) {
+        $bitmap = [System.Drawing.Bitmap]::new(1, 1)
+        $bitmap.SetResolution($dpi, $dpi)
+        $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+        $title = [System.Drawing.Font]::new('Tahoma', 12, [System.Drawing.FontStyle]::Bold)
+        $body = [System.Drawing.Font]::new('Tahoma', 8)
+        try {
+            $scale = $dpi / 96
+            foreach ($key in 'welcomeTitle', 'welcomeBody', 'finishTitle', 'finishBody') {
+                $font = if ($key.EndsWith('Title')) { $title } else { $body }
+                $height = switch ($key) {
+                    'welcomeBody' { 195 }
+                    'finishBody' { 90 }
+                    default { 57 }
+                }
+                $size = $graphics.MeasureString($pages.$key, $font, [int](245 * $scale))
+                if ($size.Height -gt ($height * $scale)) { throw "Clipped $key at $dpi dpi" }
+            }
+        } finally {
+            $body.Dispose()
+            $title.Dispose()
+            $graphics.Dispose()
+            $bitmap.Dispose()
+        }
+    }
+    Write-Output 'Russian installer and uninstaller strings and page dimensions passed'
 }
 
 foreach ($path in @($arp, $desktop, $start, $previousStart, $previousDesktop, $settings, $location)) {
@@ -64,6 +100,7 @@ try {
     if ((Get-Item $installed).VersionInfo.ProductVersion.Split('+')[0] -ne $version) {
         throw 'Installed application version differs from the installer'
     }
+    Test-InstallerText
     if ($LegacyInstaller) {
         Invoke-Setup $uninstaller '/S'
         if ((Test-Path $installed) -or (Test-Path $arp)) { throw 'New installation not removed' }
@@ -114,6 +151,30 @@ public static class UnicodeShortcut {
             throw 'Legacy autostart migration failed'
         }
         if ((Get-Content $settings -Raw) -ne $sample) { throw 'Profile changed during migration' }
+    }
+    if ($PreviousInstaller) {
+        Invoke-Setup $uninstaller '/S'
+        if ((Test-Path $installed) -or (Test-Path $arp)) { throw 'Previous test install not removed' }
+        # An update after uninstall may not silently turn into a fresh install.
+        Invoke-Setup $setup '/S /UPGRADE=1' -ExpectFailure
+        Invoke-Setup $PreviousInstaller "/S /D=$location"
+        if ((Get-ItemPropertyValue $arp 'DisplayVersion') -ne '0.3.0') { throw 'Missing 0.3.0 install' }
+        if (!(Test-Path $run)) { New-Item $run -Force | Out-Null }
+        Set-ItemProperty $run -Name 'CHApoe Overlay' -Value ('"' + $installed + '" --tray')
+        # Simulate the short delay while the app exits after spawning Setup.
+        $exiting = Start-Process -FilePath "$PSHOME/pwsh.exe" -ArgumentList '-NoProfile -NonInteractive -Command "Start-Sleep -Seconds 3"' -NoNewWindow -PassThru
+        Invoke-Setup $setup "/S /UPGRADE=$($exiting.Id)"
+        if (!$exiting.HasExited) { throw 'Automatic update did not wait for app exit' }
+        $info = Get-ItemProperty $arp
+        if ($info.DisplayVersion -ne $version -or $info.InstallLocation -ne $location -or
+            (Get-Item $installed).VersionInfo.ProductVersion.Split('+')[0] -ne $version) {
+            throw 'In-place upgrade from 0.3.0 failed'
+        }
+        if ((Read-StartupValue 'CHApoe Overlay') -ne ('"' + $installed + '" --tray') -or
+            (Get-Content $settings -Raw) -ne $sample) { throw 'Upgrade changed user preferences' }
+        foreach ($path in @($desktop, $start)) {
+            if (!(Test-Path -LiteralPath $path)) { throw "Missing upgraded shortcut: $path" }
+        }
     }
 
     # Reinstall in place. Restore a missing file, preserve a custom file and

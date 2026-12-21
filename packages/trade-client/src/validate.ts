@@ -125,18 +125,69 @@ function description(value: unknown): string {
   return text.replace(/\[(?:[^[\]|\n]*\|)?([^[\]|\n]+)\]/g, '$1').trim();
 }
 
+// A hybrid can appear once per stat line. A merged stat can expose several
+// underlying affixes. A raw line count is therefore not a free-slot count.
+function occupiedGroups(item: Record<string, unknown>): [number, number] | undefined {
+  const sides = [new Set<string>(), new Set<string>()] as const;
+  for (const key of ['explicitMods', 'fracturedMods', 'desecratedMods', 'craftedMods']) {
+    const lines = item[key];
+    if (!Array.isArray(lines)) continue;
+    if (lines.length > 24) return;
+    for (const line of lines) {
+      if (
+        !isRecord(line) ||
+        !Array.isArray(line.mods) ||
+        !line.mods.length ||
+        line.mods.length > 6
+      )
+        return;
+      for (const mod of line.mods) {
+        if (
+          !isRecord(mod) ||
+          typeof mod.name !== 'string' ||
+          !mod.name ||
+          mod.name.length > 120 ||
+          typeof mod.tier !== 'string' ||
+          !/^[PS]\d{1,2}$/.test(mod.tier)
+        )
+          return;
+        const side = sides[mod.tier[0] === 'P' ? 0 : 1];
+        side.add(mod.name + '|' + mod.tier);
+        if (side.size > 3) return;
+      }
+    }
+  }
+  if (sides[0].size + sides[1].size > 0) return [sides[0].size, sides[1].size];
+}
+
 function comparableFields(item: Record<string, unknown>) {
   const fields: Record<string, string[]> = {};
+  const occupied = occupiedGroups(item);
+  let incomplete = !!(
+    item.veiled ||
+    item.twiceCorrupted ||
+    item.duplicated ||
+    item.synthesised ||
+    (item.desecrated &&
+      !(Array.isArray(item.desecratedMods) && item.desecratedMods.length)) ||
+    (item.fractured &&
+      !(Array.isArray(item.fracturedMods) && item.fracturedMods.length)) ||
+    (Array.isArray(item.scourgeMods) && item.scourgeMods.length)
+  );
   for (const name of [
     'implicitMods',
     'explicitMods',
+    'enchantMods',
+    'desecratedMods',
     'fracturedMods',
     'craftedMods',
     'runeMods',
   ]) {
     const lines = item[name];
-    if (Array.isArray(lines))
+    if (Array.isArray(lines)) {
       fields[name] = lines.slice(0, 24).map(description).filter(Boolean);
+      if (fields[name].length !== lines.length) incomplete = true;
+    } else if (lines != null) incomplete = true;
   }
   if (Array.isArray(item.properties)) {
     fields.properties = item.properties.slice(0, 24).flatMap((p) => {
@@ -163,6 +214,8 @@ function comparableFields(item: Record<string, unknown>) {
   }
   return {
     ...fields,
+    ...(occupied ? { occupied } : {}),
+    ...(incomplete ? { incompleteMods: true } : {}),
     ...(Array.isArray(item.sockets) && item.sockets.length <= 24
       ? { socketCount: item.sockets.length }
       : {}),

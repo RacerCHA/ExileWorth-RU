@@ -9,10 +9,16 @@ import {
   type CraftBase,
   type Orb,
 } from './craft';
-import { craftReport, type CraftPricing, type CraftView } from './craftMarket';
+import {
+  craftReport,
+  type CraftPricing,
+  type CraftView,
+  type ObserveOffers,
+} from './craftMarket';
 import type { PriceOptions } from './preferences';
 
 type Route = CraftPricing & {
+  observe?: ObserveOffers;
   previous?: unknown;
   mode?: 'quick' | 'trade' | undefined;
   confirm?: boolean | undefined;
@@ -326,7 +332,9 @@ export async function craftStep(
     remaining,
     check,
     false,
-    local ? { plan, local: route } : { plan, cachedRate: route.rate },
+    local
+      ? { plan, local: route }
+      : { plan, cachedRate: route.rate, observe: route.observe },
   );
   const first = report.steps?.[0];
   if (first) session.next = { orb: plan.steps[0]!, cost: first.cost };

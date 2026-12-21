@@ -22,7 +22,7 @@ import data from './quick-data.json';
 
 export const startLeague = data.league;
 export const userAgent =
-  'CHApoe-Overlay/0.3.0 (https://github.com/RacerCHA/ExileWorth-RU)';
+  'CHApoe-Overlay/0.3.1 (https://github.com/RacerCHA/ExileWorth-RU)';
 const catalog: Record<string, string[]> = data.items;
 const byName = new Map<string, string[]>(),
   byTradeId = new Map<string, string>();
@@ -72,7 +72,8 @@ function fresh(at: number, now: number, age: number) {
   return Number.isSafeInteger(at) && at <= now + 120000 && now - at <= age;
 }
 export interface QuickEstimate {
-  basis: 'exchange' | 'unique' | 'listings' | 'materials' | 'demand' | 'unknown';
+  basis:
+    'exchange' | 'unique' | 'listings' | 'materials' | 'model' | 'demand' | 'unknown';
   low?: number;
   high?: number;
   source: string;
@@ -113,6 +114,7 @@ function uniqueCategory(item: EquipmentItem): Category | undefined {
 
 export class QuickMarket {
   private sheet = data.exchange as unknown as ExchangeSheet;
+  private history: ExchangeSheet[] = [];
   private refreshAfter = 0;
   private uniqueAfter = 0;
   private readonly pages = new Map<string, UniquePage>();
@@ -130,9 +132,34 @@ export class QuickMarket {
       typeof cached.leagues === 'object'
     )
       this.sheet = cached;
+    const recent = store.read('recent-hours-v1');
+    const seed = data as unknown as {
+      exchange: ExchangeSheet;
+      history?: ExchangeSheet[];
+    };
+    this.roll([
+      seed.exchange,
+      ...(seed.history ?? []),
+      ...(Array.isArray(recent) ? recent.slice(0, 5) : []),
+    ]);
     const cooldown = store.read('exchange-retry-v1');
     if (typeof cooldown === 'number' && Number.isFinite(cooldown))
       this.refreshAfter = cooldown;
+  }
+  private roll(hours: ExchangeSheet[]) {
+    const byHour = new Map<number, ExchangeSheet>();
+    for (const hour of hours) {
+      if (
+        hour?.leagues &&
+        typeof hour.leagues === 'object' &&
+        Number.isSafeInteger(hour.at) &&
+        hour.at < this.sheet.at &&
+        hour.at > this.sheet.at - 6 * HOUR &&
+        hour.at % HOUR === 0
+      )
+        byHour.set(hour.at, hour);
+    }
+    this.history = Array.from(byHour.values()).sort((a, b) => b.at - a.at);
   }
   // Fire and forget. An expired sheet may not block input or spawn a request per price check.
   async refresh(history: Pick<CurrencyHistoryClient, 'markets' | 'latestHour'>) {
@@ -147,7 +174,10 @@ export class QuickMarket {
         this.refreshAfter = now + 5 * 60000;
         return;
       }
+      const previous = this.sheet;
       this.sheet = next;
+      this.roll([previous, ...this.history]);
+      this.store.write('recent-hours-v1', this.history);
       this.store.write('hourly-v1', next);
     } catch (error) {
       const wait = (error as { retryAfterMs?: number } | null)?.retryAfterMs;
@@ -176,14 +206,17 @@ export class QuickMarket {
     return { selected, leagues: ids.map((id) => ({ id, text: id, realm: 'poe2' })) };
   }
   private readRate(league: string, id: string) {
-    if (!fresh(this.sheet.at, this.clock(), 24 * HOUR)) return;
-    const row = this.sheet.leagues[league]?.[id];
-    return isRate(row) ? row : undefined;
+    const now = this.clock();
+    for (const sheet of [this.sheet, ...this.history]) {
+      if (!fresh(sheet.at, now, 24 * HOUR)) continue;
+      const row = sheet.leagues[league]?.[id];
+      if (isRate(row)) return { row, at: sheet.at };
+    }
   }
   rate(league: string, trade: string): number | undefined {
     if (trade === 'exalted') return 1;
     const id = byTradeId.get(trade);
-    return id ? this.readRate(league, id)?.[0] : undefined;
+    return id ? this.readRate(league, id)?.row[0] : undefined;
   }
   exchange(item: ParsedItem, league: string): QuickEstimate | null {
     if (
@@ -212,7 +245,7 @@ export class QuickMarket {
     // different actively traded items or substitute the price of a lower tier.
     const priced = ids.flatMap((id) => {
       const row = this.readRate(league, id);
-      return row ? [{ row, id }] : [];
+      return row ? [{ ...row, id }] : [];
     });
     const quantity = exchangeQuantity(item);
     const current = priced.length === 1 ? priced[0] : undefined;
@@ -220,7 +253,34 @@ export class QuickMarket {
     const {
       row: [unit, sample],
       id,
+      at,
     } = current;
+    // Leave the most recent VWAP intact. Compare with the median of other
+    // completed hours, so an illiquid spike is visible, not averaged away.
+    const prices = this.history
+      .flatMap((hour) => {
+        const row = hour.leagues[league]?.[id];
+        return hour.at < at && isRate(row) && row[1] > 0 ? [row[0]] : [];
+      })
+      .sort((a, b) => a - b);
+    const middle = Math.floor(prices.length / 2);
+    const median =
+      prices.length >= 3
+        ? (prices[middle]! + prices[Math.floor((prices.length - 1) / 2)]!) / 2
+        : undefined;
+    const change = median ? Math.round((unit / median - 1) * 100) : 0;
+    const old = at !== this.sheet.at || this.clock() - at > 3 * HOUR;
+    const volatile = Math.abs(change) >= 20;
+    const thin = quantity > sample;
+    const warning = thin
+      ? 'Стопка больше часового объёма'
+      : volatile
+        ? 'Курс ' + (change > 0 ? '+' : '') + change + '% к медиане прошлых часов'
+        : old
+          ? 'Нет более свежих сделок'
+          : sample < 10
+            ? 'Малый объём сделок'
+            : 'Средняя цена по объёму сделок';
     const total = Number((unit * quantity).toPrecision(6));
     return {
       basis: 'exchange',
@@ -229,17 +289,18 @@ export class QuickMarket {
       unit,
       quantity,
       sample,
-      at: this.sheet.at,
+      at,
       league,
       confidence:
-        id === EXALTED_ID || sample >= 100 ? 'high' : sample >= 10 ? 'medium' : 'low',
-      source: 'Биржа GGG · сделки за час',
-      reason:
         id === EXALTED_ID
-          ? 'Базовая валюта расчёта'
-          : sample < 10
-            ? 'Малый объём сделок'
-            : 'Средняя цена по объёму сделок',
+          ? 'high'
+          : old || volatile || thin || sample < 10
+            ? 'low'
+            : sample >= 100
+              ? 'high'
+              : 'medium',
+      source: 'Биржа GGG · сделки за час',
+      reason: id === EXALTED_ID ? 'Базовая валюта расчёта' : warning,
     };
   }
   unique(item: EquipmentItem, league: string, update: boolean): QuickEstimate | null {

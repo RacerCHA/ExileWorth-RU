@@ -55,7 +55,7 @@ internal sealed record PriceOptions(
     string Normal = "smart", string Magic = "smart", string Rare = "smart", string Unique = "smart",
     int Tier = 5, int Tolerance = 0, string Goal = "auto", int Budget = 10,
     int Threshold = 50, int TopTiers = 2, int MaxSteps = 3, int MinChance = 0,
-    string TierSide = "both", bool AutoCompare = false)
+    string TierSide = "both", bool AutoCompare = true)
 {
     [JsonIgnore]
     public bool RequiresTiers => new[] { Normal, Magic, Rare, Unique }.Any(mode => mode is "atLeast" or "atMost");
@@ -65,7 +65,8 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
     string[]? QuickReplies = null, string? Theme = null, bool? AdvancedItemCopy = null,
     bool? StartupPromptAnswered = null, int ShortcutDefaultsVersion = 0, string? Game = null,
     string? ListingStatus = null, bool? UpdateChecks = null, bool? TradePopup = null,
-    bool? UsageCount = null, string? Poe2ListingStatus = null, BindingProfile? Bindings = null, PriceOptions? Options = null)
+    bool? UsageCount = null, string? Poe2ListingStatus = null, BindingProfile? Bindings = null, PriceOptions? Options = null,
+    int PriceDefaultsVersion = 0)
 {
     [JsonIgnore]
     public BindingProfile Hotkeys => Bindings is not null && Bindings.Error() is null
@@ -75,9 +76,9 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
     [JsonIgnore]
     public bool OpensTradesOnWhisper => TradePopup != false;
 
-    /// <summary>The Russian build checks upstream metadata only when explicitly requested or enabled.</summary>
+    /// <summary>Fetch stable CHApoe Overlay releases unless explicitly disabled.</summary>
     [JsonIgnore]
-    public bool ChecksForUpdates => UpdateChecks == true;
+    public bool ChecksForUpdates => UpdateChecks != false;
 
     /// <summary>
     /// Which sellers price checks count, as the trade site's status option: "securable" (Instant Buyout),
@@ -126,21 +127,22 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
 
     // Records compare arrays by reference; compare the replies by content.
     public bool Equals(DesktopPreferences? other) =>
-        other is not null && Options == other.Options && Bindings == other.Bindings && Shortcut == other.Shortcut && NearCursor == other.NearCursor &&
+        other is not null && Options == other.Options && PriceDefaultsVersion == other.PriceDefaultsVersion &&
+        Bindings == other.Bindings && Shortcut == other.Shortcut && NearCursor == other.NearCursor &&
         ThanksMessage == other.ThanksMessage && Theme == other.Theme && AdvancedItemCopy == other.AdvancedItemCopy &&
         StartupPromptAnswered == other.StartupPromptAnswered && ShortcutDefaultsVersion == other.ShortcutDefaultsVersion &&
         GameId == other.GameId && ListingStatus == other.ListingStatus && UpdateChecks == other.UpdateChecks &&
         TradePopup == other.TradePopup && UsageCount == other.UsageCount && Poe2ListingStatus == other.Poe2ListingStatus &&
         Replies.SequenceEqual(other.Replies);
 
-    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Shortcut, NearCursor, ThanksMessage, Theme, AdvancedItemCopy, StartupPromptAnswered, ShortcutDefaultsVersion, GameId), ListingStatus, UpdateChecks, TradePopup, UsageCount, Poe2ListingStatus, HashCode.Combine(Bindings, Options));
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Shortcut, NearCursor, ThanksMessage, Theme, AdvancedItemCopy, StartupPromptAnswered, ShortcutDefaultsVersion, GameId), ListingStatus, UpdateChecks, TradePopup, UsageCount, Poe2ListingStatus, HashCode.Combine(Bindings, Options, PriceDefaultsVersion));
     [JsonIgnore]
     public string Thanks => string.IsNullOrWhiteSpace(ThanksMessage) ? DefaultThanks : ThanksMessage.Trim();
 
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Vaaluation", "desktop-settings.json");
-    public static readonly DesktopPreferences Default = new(Shortcut.Default, true, AdvancedItemCopy: false, ShortcutDefaultsVersion: 1, Game: "poe2");
+    public static readonly DesktopPreferences Default = new(Shortcut.Default, true, AdvancedItemCopy: false, ShortcutDefaultsVersion: 1, Game: "poe2", PriceDefaultsVersion: 1);
 
     internal static DesktopPreferences Upgrade(DesktopPreferences saved)
     {
@@ -162,6 +164,14 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
             {
                 Shortcut = saved.Shortcut == new Shortcut(6, Keys.D) ? Shortcut.Default : saved.Shortcut,
                 ShortcutDefaultsVersion = 1,
+            };
+        // 0.3.0 serialized false even when the user had never touched this
+        // setting. Only reset it once. Later explicit opt-outs are retained.
+        if (saved.PriceDefaultsVersion < 1)
+            saved = saved with
+            {
+                Options = saved.Options is { } options ? options with { AutoCompare = true } : null,
+                PriceDefaultsVersion = 1,
             };
         return saved;
     }

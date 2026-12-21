@@ -70,19 +70,24 @@ internal sealed partial class DesktopPages
         });
         var quick = Ui.Row(ForAll("atMost", "От T1 до порога"), ForAll("all", "Все свойства"), ForAll("smart", "Автовыбор"));
         quick.Margin = new Padding(0, 0, 0, 8);
+        const string compareLabel = "Проверять цену сразу на GGG";
+        var compare = new Toggle { Checked = Read().AutoCompare, AccessibleName = compareLabel };
+        compare.CheckedChanged += (_, _) =>
+        {
+            if (compare.Checked != Read().AutoCompare) Change(Read() with { AutoCompare = compare.Checked });
+        };
+        refresh.Add(() => compare.Checked = Read().AutoCompare);
         stack.Add(Ui.Section("Оценка в PoE 2",
             "T1 — лучший тир. Порог включается в отбор. Автовыбор может ослабить условия поиска, если предложений нет.",
+            SwitchRow(compare, compareLabel,
+                "Сначала показываем предварительную оценку, затем запрашиваем цены на сайте торговли. При лимите остаётся локальная цена. Отключите для поиска только по кнопке."),
             Ui.Eyebrow("Для всех редкостей"), quick,
             Choice("Обычные", o => o.Normal, (o, v) => o with { Normal = v }, rules),
             Choice("Волшебные", o => o.Magic, (o, v) => o with { Magic = v }, rules),
             Choice("Редкие", o => o.Rare, (o, v) => o with { Rare = v }, rules),
             Choice("Уникальные", o => o.Unique, (o, v) => o with { Unique = v }, rules),
             tier, side, example,
-            Number("Снизить минимумы на", o => o.Tolerance, (o, v) => o with { Tolerance = v }, "%", 0, 5, 10, 20),
-            Choice("Уточнение цены", o => o.AutoCompare, (o, v) => o with { AutoCompare = v },
-                (false, "По кнопке «Поиск»"), (true, "Сразу после оценки")),
-            Ui.Label("В PoE 2 предварительная оценка работает локально. Автопоиск тратит лимит торговли при каждой проверке.",
-                WindowTheme.Sans(9), WindowTheme.Muted, true)));
+            Number("Снизить минимумы на", o => o.Tolerance, (o, v) => o with { Tolerance = v }, "%", 0, 5, 10, 20)));
         stack.Add(Ui.Section("Крафт в PoE 2",
             "План добавления свойств обычными сферами. Цены в сферах возвышения (ex). " +
             "Порог цены относится к объявлениям о похожих вещах. После каждой сферы снова оцените предмет на вкладке «Крафт». Оверлей учтёт подтверждённые шаги в бюджете.",

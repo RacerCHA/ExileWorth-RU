@@ -1,7 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { EquipmentItem, ParsedItem } from '@vaaluation/shared-types';
 import { parseItemText } from '@vaaluation/item-parser';
-import type { FetchResult, FetchResultItem } from '@vaaluation/trade-client';
+import {
+  CHAOS_ID,
+  DIVINE_ID,
+  type FetchResult,
+  type FetchResultItem,
+} from '@vaaluation/trade-client';
 import {
   gearProfile,
   gearValue,
@@ -10,11 +15,34 @@ import {
   type Comparable,
 } from './gearValue';
 import type { QuickEstimate, QuickMarket, LocalStore } from './quickMarket';
-import { HOUR } from './marketSheet';
+import { HOUR, type ExchangeSheet } from './marketSheet';
+import { leagueId } from './gearDemand';
+import data from './quick-data.json';
 
 const historyKey = 'gear-asks-v1';
 const maxRows = 1200;
-type Observation = Comparable & { key: string };
+const bundled = data.exchange as unknown as ExchangeSheet;
+function modelSnapshot(league: string, now: number) {
+  const age = now - bundled.at;
+  if (age < -120000 || age > 35 * 24 * HOUR) return;
+  const name = Object.keys(bundled.leagues).find((key) => leagueId(key) === league);
+  const rows = name && bundled.leagues[name];
+  if (!rows) return;
+  const chaos = rows[CHAOS_ID],
+    divine = rows[DIVINE_ID];
+  if (chaos && divine) return { at: bundled.at, chaos: chaos[0], divine: divine[0] };
+}
+type Observation = Comparable & {
+  key: string;
+  offer?: string;
+  currency?: string;
+  amount?: number;
+};
+const anonymousKey = (values: string[]) =>
+  createHash('sha256').update(JSON.stringify(values)).digest('hex').slice(0, 32);
+const isKey = (key: unknown) => typeof key === 'string' && /^[a-f0-9]{32}$/.test(key);
+const isCurrency = (id: unknown) =>
+  typeof id === 'string' && /^[a-z0-9_-]{1,64}$/i.test(id);
 
 // Rebuild from the listing itself. A search can be broad or be edited by hand.
 // Treating the searched item's rolls as a description of each hit biases prices.
@@ -26,6 +54,7 @@ function listingItem(item: FetchResultItem, query: EquipmentItem): EquipmentItem
     !rarity ||
     !['rare', 'magic', 'normal', 'unique'].includes(rarity) ||
     item.identified === false ||
+    item.incompleteMods ||
     item.mirrored ||
     item.sanctified ||
     [base, query.itemClass, item.name].some((v) => v && /[\n\r]/.test(v))
@@ -46,7 +75,9 @@ function listingItem(item: FetchResultItem, query: EquipmentItem): EquipmentItem
     ...props,
     ...(item.ilvl ? ['Item Level: ' + item.ilvl, '--------'] : []),
     ...mods(item.implicitMods, ' (implicit)'),
+    ...mods(item.enchantMods, ' (enchant)'),
     ...mods(item.fracturedMods, ' (fractured)'),
+    ...mods(item.desecratedMods, ' (desecrated)'),
     ...mods(item.explicitMods, ''),
     ...mods(item.craftedMods, ' (crafted)'),
     ...mods(item.runeMods, ' (rune)'),
@@ -76,8 +107,13 @@ export class QuickPrice {
         .filter(
           (row): row is Observation =>
             row &&
-            typeof row.key === 'string' &&
-            /^[a-f0-9]{32}$/.test(row.key) &&
+            isKey(row.key) &&
+            (row.offer === undefined || isKey(row.offer)) &&
+            (row.indexed === undefined || Number.isSafeInteger(row.indexed)) &&
+            ((row.currency === undefined && row.amount === undefined) ||
+              (isCurrency(row.currency) &&
+                Number.isFinite(row.amount) &&
+                row.amount > 0)) &&
             typeof row.league === 'string' &&
             Number.isFinite(row.price) &&
             row.price > 0 &&
@@ -92,45 +128,89 @@ export class QuickPrice {
   observe(query: ParsedItem, league: string, rows: readonly FetchResult[]) {
     if (query.kind !== 'equipment' || !league) return;
     const added = new Map<string, Observation>();
+    const updated = new Set<string>();
+    const at = this.now();
     for (const entry of rows) {
       const price = entry.listing.price,
         seller = entry.listing.account.name;
-      if (!price || !Number.isFinite(price.amount) || price.amount <= 0 || !seller)
+      if (
+        !price ||
+        !isCurrency(price.currency) ||
+        !Number.isFinite(price.amount) ||
+        price.amount <= 0 ||
+        !seller.trim()
+      )
         continue;
       const ex = this.market.rate(league, price.currency);
       if (!ex || !Number.isFinite(price.amount * ex)) continue;
       const parsed = listingItem(entry.item, query);
       if (!parsed) continue;
-      const profile = gearProfile(parsed);
+      const profile = gearProfile(parsed, entry.item.occupied);
       if (!profile) continue;
-      // One observation per seller, slot and rarity even across related bases. Persist
-      // neither the account name nor the listing id nor the original clipboard.
-      const key = createHash('sha256')
-        .update(
-          JSON.stringify([league, profile.type, parsed.rarity, seller.toLowerCase()]),
-        )
-        .digest('hex')
-        .slice(0, 32);
-      if ((added.get(key)?.price ?? Infinity) <= price.amount * ex) continue;
-      added.set(key, { profile, key, price: price.amount * ex, at: this.now(), league });
+      // Retain distinct items. Only the nearest offer from each seller
+      // counts when evaluating a particular target.
+      const key = anonymousKey([
+        leagueId(league),
+        profile.type,
+        parsed.rarity,
+        seller.trim().toLowerCase(),
+      ]);
+      const offer = anonymousKey([key, entry.id || JSON.stringify(profile)]);
+      const indexed = Date.parse(entry.listing.indexed);
+      added.set(offer, {
+        profile,
+        key,
+        offer,
+        price: price.amount * ex,
+        at,
+        league,
+        currency: price.currency,
+        amount: price.amount,
+        ...(Number.isSafeInteger(indexed) && indexed <= at ? { indexed } : {}),
+      });
+      updated.add(key);
+      // 0.3.0 used the league's display name before normalization.
+      updated.add(
+        anonymousKey([league, profile.type, parsed.rarity, seller.toLowerCase()]),
+      );
     }
     if (!added.size) return;
     this.recent = [
-      ...this.recent.filter((row) => this.fresh(row) && !added.has(row.key)),
+      ...this.recent.filter(
+        (row) =>
+          this.fresh(row) && !(row.offer ? added.has(row.offer) : updated.has(row.key)),
+      ),
       ...added.values(),
     ].slice(-maxRows);
     this.store.write(historyKey, this.recent);
   }
-  context(league: string) {
+  context(league: string, exactOnly = false) {
     const rate = (orb: string) => this.market.rate(league, orb);
-    const comparables = this.recent.filter(
-      (row) => row.league === league && this.fresh(row),
-    );
+    const leagueKey = leagueId(league);
+    const snapshot = modelSnapshot(leagueKey, this.now());
+    const rates = new Map<string, number | undefined>();
+    const comparables: Comparable[] = [];
+    for (const row of this.recent) {
+      if (leagueId(row.league) !== leagueKey || !this.fresh(row)) continue;
+      if (!row.currency || !row.amount) {
+        comparables.push(row);
+        continue;
+      }
+      if (!rates.has(row.currency)) rates.set(row.currency, rate(row.currency));
+      const current = rates.get(row.currency);
+      if (current) comparables.push({ ...row, price: current * row.amount });
+    }
     return {
       rate,
       score: (item: EquipmentItem) => gearScore(item, league),
       value: (item: EquipmentItem) =>
-        gearValue(item, league, { rate, comparables, now: this.now() }),
+        gearValue(item, league, {
+          rate,
+          comparables,
+          exactOnly,
+          now: this.now(),
+          ...(snapshot ? { snapshot } : {}),
+        }),
     };
   }
   quote(item: ParsedItem, league: string, refresh = false): QuickEstimate {

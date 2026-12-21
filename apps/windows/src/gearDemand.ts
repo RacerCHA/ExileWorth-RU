@@ -363,11 +363,11 @@ function preferredBuild(
     const skillMatch = hasSkills.some((s) => a.skills?.test(s.text));
     if (!skillMatch && hasSkills.some((m) => /all .+ skills/i.test(m.text))) continue;
     let fit = 0;
-    let distinct = 0;
+    const distinct = new Set<Trait>();
     for (const f of features) {
       if (a.focuses.includes(f.key)) {
         fit += f.strength;
-        if (f.strength > 0.25) distinct++;
+        if (f.strength > 0.25) distinct.add(f.key);
       } else if (a.secondary.includes(f.key)) fit += 0.38 * f.strength;
     }
     if (skillMatch) fit += 0.85;
@@ -375,7 +375,7 @@ function preferredBuild(
     if (a.skill === 'Gas Arrow' && /fire damage/i.test(damage)) fit += 0.6;
     if (a.ascendancy === 'Pathfinder' && /poison/i.test(damage)) fit += 0.8;
     // A weapon type or single general-purpose roll cannot identify a build.
-    if (!skillMatch && (open ? distinct < 2 : !distinct)) continue;
+    if (!skillMatch && (open ? distinct.size < 2 : !distinct.size)) continue;
     fit *= 1 + Math.min(share / 100, 0.25);
     if (fit > 0 && (!candidate || fit > candidate.fit))
       candidate = { archetype: a, share, fit };

@@ -37,6 +37,7 @@ import {
 import { isGame, type Game } from '@vaaluation/shared-types';
 import { craftReport } from './craftMarket';
 import { craftStep } from './craftStep';
+import { BulkBook } from './bulk';
 import { QuickPrice } from './quickPrice';
 import { QuickMarket, LocalStore, userAgent } from './quickMarket';
 import type { PriceOptions } from './preferences';
@@ -89,10 +90,13 @@ const client = clients.poe1;
 const quickStore = new LocalStore(cacheDir ? join(cacheDir, 'Quick') : undefined);
 const rates = new QuickMarket(quickStore);
 const quick = new QuickPrice(rates, quickStore);
+const bulk = new BulkBook(quickStore, rates);
 const engines: Record<Game, PriceCheckEngine> = {
   poe1: new PriceCheckEngine(clients.poe1),
-  poe2: new PriceCheckEngine(clients.poe2, (item, league, rows) =>
-    quick.observe(item, league, rows),
+  poe2: new PriceCheckEngine(
+    clients.poe2,
+    (item, league, rows) => quick.observe(item, league, rows),
+    (league, quote) => bulk.observe(league, quote),
   ),
 };
 const engine = engines.poe1;
@@ -202,6 +206,7 @@ async function run() {
       deferWatch = false;
       const request = JSON.parse(line) as {
         action: string;
+        command?: string;
         progress?: boolean;
         watch?: WatchItem;
         background?: boolean;
@@ -479,6 +484,16 @@ async function run() {
       active = new AbortController();
       if (request.game === 'poe2' && request.refreshMarket === true)
         void rates.refresh(histories.poe2);
+      if (request.action === 'bulk') {
+        if (request.game !== 'poe2') throw Error('Для опта нужна PoE 2.');
+        const result = bulk.run(
+          rates.leagues(request.preferred).selected,
+          request.command,
+          request.text,
+        );
+        process.stdout.write(JSON.stringify({ result }) + '\n');
+        continue;
+      }
       if (request.action === 'localLeagues' && request.game === 'poe2') {
         process.stdout.write(
           JSON.stringify({ result: rates.leagues(request.preferred) }) + '\n',
@@ -491,9 +506,16 @@ async function run() {
         const parsed = request.game === 'poe2' ? parseItemText(text) : null;
         if (parsed?.ok) {
           const league = rates.leagues(request.preferred).selected;
-          Object.assign(result, {
-            estimate: quick.quote(parsed.item, league, request.refreshMarket === true),
-          });
+          const estimate = quick.quote(
+            parsed.item,
+            league,
+            request.refreshMarket === true,
+          );
+          if (estimate.basis === 'exchange')
+            Object.assign(estimate, {
+              bulk: bulk.compare(league, parsed.item.name, estimate.quantity ?? 1),
+            });
+          Object.assign(result, { estimate });
         }
         process.stdout.write(JSON.stringify({ result }) + '\n');
         continue;
@@ -508,7 +530,8 @@ async function run() {
           request.options ?? {},
           { signal: active.signal },
           {
-            ...quick.context(league),
+            ...quick.context(league, true),
+            observe: (item, league, rows) => quick.observe(item, league, rows),
             mode: request.mode,
             previous: request.previous,
             confirm: request.confirm === true,

@@ -19,6 +19,7 @@ import {
   tradeSearchUrl,
   type TradeClient,
   type FetchResult,
+  type ExchangeQuote,
   type PriceRequest,
 } from '@vaaluation/trade-client';
 import previewStats from './poe2-preview.json';
@@ -74,6 +75,7 @@ export class PriceCheckEngine {
       league: string,
       rows: readonly FetchResult[],
     ) => void,
+    private readonly observeBulk?: (league: string, quote: ExchangeQuote) => void,
   ) {}
 
   // Previewing a newly copied item or changed settings must never touch the
@@ -129,6 +131,7 @@ export class PriceCheckEngine {
     if (selected === null) throw new Error('Нет доступных торговых лиг для ПК.');
     const exchange = await this.client.quoteExchangeItem(item, selected, check);
     if (exchange !== null) {
+      this.observeBulk?.(selected, exchange);
       this.filters = [];
       return {
         leagues,

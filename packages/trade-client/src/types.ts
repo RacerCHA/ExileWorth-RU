@@ -59,8 +59,14 @@ export interface Listing {
 export interface FetchResultItem {
   readonly rarity?: string;
   readonly socketCount?: number;
+  /** Occupied prefix/suffix groups, when all trade2 modifiers expose their tiers. */
+  readonly occupied?: readonly [number, number];
+  /** Omit incomplete or unsupported variants from price comparisons. */
+  readonly incompleteMods?: boolean;
   readonly explicitMods?: readonly string[];
   readonly implicitMods?: readonly string[];
+  readonly enchantMods?: readonly string[];
+  readonly desecratedMods?: readonly string[];
   readonly fracturedMods?: readonly string[];
   readonly runeMods?: readonly string[];
   readonly craftedMods?: readonly string[];

@@ -160,6 +160,10 @@ describe('PoE 2 build fit', () => {
       { ...copy, level: -1 },
       { ...copy, stats: [['leak', 'raw']] },
       { ...copy, stats: [], totals: [NaN] },
+      { ...copy, occupied: [2, 4] },
+      { ...copy, occupied: [1, 1, 1] },
+      { ...copy, quality: '20' },
+      { ...copy, crit: -1 },
       { ...copy, unique: 'rare name' },
       null,
       {},
@@ -218,7 +222,7 @@ describe('Offline asking-price estimate', () => {
     });
     expect(value(ring, history(withChaos)).confidence).toBe('low');
   });
-  it('labels near matches with a different ring base and extra modifiers, only when exact asks are sparse', () => {
+  it('does not value a three-affix amethyst ring using full, different bases', () => {
     const listing = equip(
       'Rings',
       'Ruby Ring',
@@ -231,15 +235,7 @@ describe('Offline asking-price estimate', () => {
       'Adds 8 to 13 Cold Damage to Attacks',
     );
     const offers = history(listing, [3, 4, 4, 4, 4, 4, 5, 5, 5, 8]);
-    const result = value(ring, offers);
-    expect(result).toMatchObject({
-      basis: 'listings',
-      confidence: 'low',
-      low: 4,
-      high: 5,
-      sample: 10,
-    });
-    expect(result.source).toContain('доп. свойства');
+    expect(value(ring, offers).basis).not.toBe('listings');
     expect(value(ring, [...offers, ...history(ring, [1, 1, 1, 1, 1])])).toMatchObject({
       confidence: 'medium',
       low: 1,
@@ -251,10 +247,19 @@ describe('Offline asking-price estimate', () => {
       baseType: 'Sapphire Ring',
       modifiers: [{ type: 'implicit' as const, text }, ...ring.modifiers],
     });
-    expect(value(implicit('+25% to Cold Resistance'), offers).basis).toBe('listings');
-    expect(value(implicit('+12% to Chaos Resistance'), offers).basis).not.toBe(
-      'listings',
-    );
+    const sapphire = implicit('+25% to Cold Resistance');
+    expect(value(sapphire, offers).basis).not.toBe('listings');
+    const close = { ...listing, modifiers: listing.modifiers.slice(0, 4) };
+    const near = history(close);
+    expect(value(sapphire, near)).toMatchObject({
+      basis: 'listings',
+      confidence: 'low',
+      sample: 5,
+    });
+    expect(value(sapphire, near).source).toContain('другая база');
+    expect(value(sapphire, near.slice(1)).basis).not.toBe('listings');
+    expect(value(ring, near).basis).not.toBe('listings');
+    expect(value(implicit('+12% to Chaos Resistance'), near).basis).not.toBe('listings');
     const premium = {
       ...listing,
       modifiers: [
@@ -268,6 +273,96 @@ describe('Offline asking-price estimate', () => {
       modifiers: listing.modifiers.filter((m) => !m.text.includes('maximum Life')),
     };
     expect(value(ring, history(missing)).basis).not.toBe('listings');
+  });
+  it('keeps a close elemental swap or one extra ordinary roll separate from precise asks', () => {
+    const alternate = equip(
+      'Rings',
+      'Amethyst Ring',
+      '+41% to Lightning Resistance',
+      '+37% to Fire Resistance',
+      '+108 to maximum Life',
+    );
+    const swapped = history(alternate, [5, 6, 6, 7, 7]);
+    expect(value(ring, swapped)).toMatchObject({
+      basis: 'listings',
+      confidence: 'low',
+      sample: 5,
+      low: 6,
+      high: 7,
+    });
+    expect(value(ring, swapped).source).toContain('стихия');
+    const withMod = (text: string) => ({
+      ...ring,
+      modifiers: [...ring.modifiers, { type: 'explicit' as const, text }],
+    });
+    const mana = history(withMod('+62 to maximum Mana'));
+    expect(value(ring, mana)).toMatchObject({
+      basis: 'listings',
+      confidence: 'low',
+      sample: 5,
+    });
+    expect(value(ring, mana).source).toContain('доп. свойство');
+    // Two distinct kinds of approximation do not make five reliable neighbours.
+    expect(value(ring, [...mana.slice(2), ...swapped.slice(3)]).basis).not.toBe(
+      'listings',
+    );
+    expect(value(ring, [...mana, ...history(ring, [30, 33])]).basis).not.toBe('listings');
+    for (const text of [
+      '+21 to Dexterity',
+      '+20% to Chaos Resistance',
+      '+3 to Level of all Spell Skills',
+    ]) {
+      expect(value(ring, history(withMod(text))).basis).not.toBe('listings');
+    }
+  });
+  it('respects occupied sides, sockets, critical chance, premium rolls and complete DPS', () => {
+    const profile = gearProfile(english)!;
+    expect(profile.occupied).toEqual([1, 2]);
+    for (const change of [
+      { occupied: [2, 1] as const },
+      { occupied: [2, 3] as const },
+      { sockets: 1 },
+      { crit: 7 },
+      { quality: 20 },
+      { totals: [0, 0, 0, 0, 50, 80, 0] },
+    ]) {
+      expect(
+        value(ring, history(english, undefined, { profile: { ...profile, ...change } }))
+          .basis,
+      ).not.toBe('listings');
+    }
+    const other = (level: number, speed: number) =>
+      equip(
+        'Bows',
+        'Crude Bow',
+        '+' + level + ' to Level of all Projectile Skills',
+        speed + '% increased Attack Speed',
+        '120% increased Physical Damage',
+      );
+    expect(value(bow, history(other(3, 15))).basis).not.toBe('listings');
+    expect(value(bow, history(other(4, 11))).basis).not.toBe('listings');
+    expect(value(bow, history(other(4, 14))).basis).toBe('listings');
+  });
+  it('prioritizes recent asks and refuses stale certainty or a split four-seller market', () => {
+    const lastNight = history(english, Array(12).fill(100), { at: now - day * 0.8 });
+    const newAsks = history(english, [5, 6, 7]);
+    expect(value(ring, [...lastNight, ...newAsks])).toMatchObject({
+      basis: 'listings',
+      low: 5,
+      high: 7,
+      sample: 3,
+      confidence: 'low',
+    });
+    expect(value(ring, lastNight).confidence).toBe('low');
+    const relisted = history(english, Array(10).fill(40), { indexed: now - 3 * day });
+    expect(value(ring, relisted).confidence).toBe('low');
+    expect(value(ring, [...newAsks, ...relisted])).toMatchObject({
+      low: 5,
+      high: 7,
+      sample: 3,
+    });
+    expect(value(ring, history(ring, [1, 10, 10, 100])).basis).not.toBe('listings');
+    expect(value(ring, history(ring, [1, 1, 1, 5, 5, 5])).basis).not.toBe('listings');
   });
   it('rejects stale, mixed-league, invalid, sparse or contradictory offers and wrong states or rolls', () => {
     const historyOf = [

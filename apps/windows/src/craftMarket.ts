@@ -4,6 +4,7 @@ import {
   toPricedListings,
   TradeError,
   type TradeClient,
+  type FetchResult,
   type PriceRequest,
   type StatFilter,
 } from '@vaaluation/trade-client';
@@ -17,6 +18,11 @@ import {
 } from './craft';
 import type { PriceOptions } from './preferences';
 
+export type ObserveOffers = (
+  item: EquipmentItem,
+  league: string,
+  rows: readonly FetchResult[],
+) => void;
 const median = (prices: number[]) =>
   prices.length < 3
     ? null
@@ -257,7 +263,12 @@ export async function craftReport(
   options: PriceOptions = {},
   check?: PriceRequest,
   offline = false,
-  route?: { plan: CraftPlan; local?: CraftPricing; cachedRate?: CraftPricing['rate'] },
+  route?: {
+    plan: CraftPlan;
+    observe?: ObserveOffers | undefined;
+    local?: CraftPricing;
+    cachedRate?: CraftPricing['rate'];
+  },
 ): Promise<CraftView> {
   const unknown = (
     reason: string,
@@ -469,9 +480,9 @@ export async function craftReport(
         false,
         check,
       );
-      const offers = toPricedListings(
-        await client.fetchListings(search.result, search.id, false, check),
-      );
+      const rows = await client.fetchListings(search.result, search.id, false, check);
+      route?.observe?.(item, league, rows);
+      const offers = toPricedListings(rows);
       await loadRates(
         offers.map((o) => o.currency).filter((c) => c === 'chaos' || c === 'divine'),
       );

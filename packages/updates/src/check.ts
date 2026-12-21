@@ -55,6 +55,11 @@ export interface UpdateStatus {
 }
 
 export interface CheckOptions {
+  /** A product-specific feed may override the upstream repository and asset convention. */
+  feed?: {
+    url: string;
+    select(releases: readonly GitHubRelease[]): AvailableRelease | null;
+  };
   platform: UpdatePlatform;
   currentVersion: string;
   fetch: UpdateFetch;
@@ -129,7 +134,7 @@ export async function checkForUpdate(
 
   let response: FetchResponse;
   try {
-    response = await options.fetch(RELEASES_API, { headers });
+    response = await options.fetch(options.feed?.url ?? RELEASES_API, { headers });
   } catch {
     const failures = (cache.failures ?? 0) + 1;
     cache = { ...cache, failures, retryAt: now + backoff(failures) };
@@ -174,7 +179,9 @@ export async function checkForUpdate(
   cache = {
     platform: options.platform,
     checkedAt: now,
-    latest: selectLatestRelease(valid, options.platform),
+    latest: options.feed
+      ? options.feed.select(valid)
+      : selectLatestRelease(valid, options.platform),
     failures: 0,
   };
   const etag = response.headers.get('etag');

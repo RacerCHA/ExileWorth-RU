@@ -1,6 +1,7 @@
 // Wrap the exact Windows release ZIP in a per-user NSIS installer. All
 // generated paths are relative to the build directory (including on macOS).
 import { execFileSync } from 'node:child_process';
+import { Buffer } from 'node:buffer';
 import { existsSync } from 'node:fs';
 import {
   copyFile,
@@ -15,6 +16,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { env, platform } from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
+import { TextDecoder } from 'node:util';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const native = join(root, 'apps/windows/native');
@@ -100,7 +102,13 @@ try {
   ];
   await writeFile(join(cwd, 'uninstall.nsh'), uninstall.join('\n') + '\n');
   await copyFile(join(native, 'CHApoeOverlay.ico'), join(cwd, 'CHApoeOverlay.ico'));
-  await copyFile(join(root, 'scripts/installer-windows.nsi'), join(cwd, 'setup.nsi'));
+  // Unicode true controls the output, not how makensis reads the script.
+  // Without a BOM, Windows defaults to its local ANSI code page. Normalize
+  // both BOM and BOM-less UTF-8 checkouts to one explicit UTF-8 BOM.
+  const script = new TextDecoder('utf-8', { fatal: true }).decode(
+    await readFile(join(root, 'scripts/installer-windows.nsi')),
+  );
+  await writeFile(join(cwd, 'setup.nsi'), '\ufeff' + script, 'utf8');
   const fileVersion = version.split('.').length === 3 ? version + '.0' : version;
   const args = [
     'V3',
@@ -111,6 +119,9 @@ try {
     'DOUTPUT=' + name,
   ].map((arg) => (windows ? '/' : '-') + arg);
   execFileSync(compiler, [...args, 'setup.nsi'], { cwd, stdio: 'inherit' });
+  const exe = await readFile(join(cwd, name));
+  if (!exe.includes(Buffer.from('Установка CHApoe Overlay для Windows x64\0', 'utf16le')))
+    throw new Error('Invalid Russian text in the installer version resource.');
   await copyFile(join(cwd, name), join(root, 'dist', name));
 } finally {
   await rm(cwd, { recursive: true, force: true });

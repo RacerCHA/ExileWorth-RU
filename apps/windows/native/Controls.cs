@@ -675,13 +675,13 @@ internal sealed class ListingView : ScrollList
         var facts = preview.Facts();
         var flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
             TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis;
-        if (facts.Length > 0 && Height > (facts.Length + 3) * row)
+        if (facts.Length > 0 && Height >= 3 * row)
         {
-            var head = preview.DivineRate is not null || preview.ChaosRate is not null ? "ПО КУРСУ БИРЖИ" : "ПОПУЛЯРНОСТЬ БИЛДА";
+            var head = preview.Bulk is { Length: > 0 } ? "ПАРТИИ И КУРС БИРЖИ" : preview.DivineRate is not null || preview.ChaosRate is not null ? "ПО КУРСУ БИРЖИ" : "ПОПУЛЯРНОСТЬ БИЛДА";
             TextRenderer.DrawText(g, head, WindowTheme.Sans(8, FontStyle.Bold), new Rectangle(pad,y,width,row),
                 WindowTheme.AccentSoftText, flags);
             y += row;
-            foreach (var (caption, value) in facts)
+            foreach (var (caption, value) in facts.Take(Math.Max(1, (Height - y - row * 3) / (row + gap))))
             {
                 var cell = new Rectangle(this.Px(2), y, Width - this.Px(6), row);
                 WindowTheme.FillRounded(g, cell, this.Px(6), WindowTheme.Raised);

@@ -120,6 +120,8 @@ internal sealed class GamePriceOverlay : Form
     private CraftResult? craftSummary;
     public event Action? CraftRequested;
     public event Action? CraftOpened;
+    public event Action? BulkRequested;
+    private readonly FlatButton bulkButton = new(ButtonKind.Chip, "Опт TFT") { TabStop = false, Visible = false };
     public event Action? CraftTradeRequested;
     public event Action? CraftConfirmRequested;
     public event Action? CraftResetRequested;
@@ -475,7 +477,8 @@ internal sealed class GamePriceOverlay : Form
             }
             return row;
         }
-        var toolbar = ToolRow(currency, sellers, search, tradeSite);
+        bulkButton.Click += (_, _) => BulkRequested?.Invoke();
+        var toolbar = ToolRow(currency, sellers, search, bulkButton, tradeSite);
         var comparisons = ToolRow(properties, preset);
         tip.SetToolTip(properties, "Уровень, качество, гнёзда и состояние предмета. Снимите ненужные флажки и нажмите «Поиск».");
         properties.Click += (_, _) =>
@@ -1051,7 +1054,7 @@ internal sealed class GamePriceOverlay : Form
             rewards.Select(0, 0);
             rewards.ScrollToCaret();
         }
-        listings.Preview = view.AwaitingSearch && !view.Busy && view.CooldownSeconds == 0 ? view.Estimate : null;
+        listings.Preview = view.Listings.Count == 0 && view.Typical is null ? view.Estimate : null;
         listings.Exchange = view.Exchange;
         listings.ExchangeUnit = view.ExchangeUnit;
         int headerHeight = header.MeasuredHeight;
@@ -1104,7 +1107,10 @@ internal sealed class GamePriceOverlay : Form
         properties.Enabled = !view.Busy && modifiers.HasValidMinimums;
         preset.Enabled = !view.Busy;
         if (view.Busy) presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
-        currency.Visible = sellers.Visible = !view.Exchange && !(view.AwaitingSearch && view.Estimate?.Basis == "exchange");
+        bool bulk = view.Exchange || view.Estimate?.Basis == "exchange";
+        currency.Visible = sellers.Visible = !bulk;
+        bulkButton.Visible = bulk && view.Game == "poe2";
+        bulkButton.Enabled = !view.Busy;
         currency.Enabled = sellers.Enabled = !view.Busy && cooldownSeconds == 0;
         if (selectedCurrency != view.Currency)
         {

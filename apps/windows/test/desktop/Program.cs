@@ -641,7 +641,7 @@ internal static class Program
         Application.Run(game);
     }
 
-    /// <summary>Check upstream metadata without offering an English update over this localized build.</summary>
+    /// <summary>Reject a newer upstream release and only expose our localized feed.</summary>
     private static async Task<int> UpdateBanner(string exe, string path)
     {
         var start = new ProcessStartInfo(exe);
@@ -654,18 +654,17 @@ internal static class Program
             Foreground(desktop);
             await Until(() => FindButton(desktop, "Настройки") != null, "settings available");
             InvokeButton(desktop, "Настройки");
-            await Until(() => FindButton(desktop, "Проверить") is not null, "upstream version check");
-            InvokeButton(desktop, "Проверить");
-            await Until(() => HasLabel(desktop, "Версия оригинала для Windows — 9.9.9."), "newer upstream version");
-            Assert(FindButton(desktop, "Обновить до 9.9.9") == null, "An English build must not be installable from Settings.");
-            Assert(FindButton(desktop, "Релизы оригинала ↗") is not null, "Original release notes should remain available.");
+            await Until(() => FindButton(desktop, "Обновить с GitHub") is not null, "localized update button");
+            InvokeButton(desktop, "Обновить с GitHub");
+            await Until(() => HasLabel(desktop, "Выпуск не прошёл проверку источника или файлов."), "upstream release rejected");
+            Assert(FindButton(desktop, "Выпуски на GitHub ↗") is not null, "Our release page should remain available.");
             CaptureOverlay(desktop, path);
             foreach (var page in new[] { "Главная", "Оценка" })
             {
                 InvokeButton(desktop, page);
                 Assert(FindButton(desktop, "Обновить") == null, $"English update unexpectedly shown on {page}.");
             }
-            Console.WriteLine("PASS: Upstream checks are informational only.");
+            Console.WriteLine("PASS: Localized feed refuses foreign updates.");
             return 0;
         }
         catch (Exception error)
@@ -1085,7 +1084,23 @@ internal static class Program
     private static void VerifyShortcutDefaults()
     {
         var defaults = ExileWorth.Windows.DesktopPreferences.Default;
-        Assert(defaults.GameId == "poe2" && !defaults.ChecksForUpdates, "New profiles must start on PoE 2 without upstream update polling.");
+        Assert(defaults.GameId == "poe2" && defaults.ChecksForUpdates, "New profiles must check for localized updates.");
+        Assert(!(defaults with { UpdateChecks = false }).ChecksForUpdates, "Disabling automatic updates should persist.");
+        Assert(new ExileWorth.Windows.PriceOptions().AutoCompare, "Automatic GGG prices must be on by default.");
+        var old = defaults with
+        {
+            PriceDefaultsVersion = 0,
+            Options = new ExileWorth.Windows.PriceOptions(Rare: "atMost", Tier: 3, AutoCompare: false)
+        };
+        var upgraded = ExileWorth.Windows.DesktopPreferences.Upgrade(old);
+        Assert(upgraded.Options is { AutoCompare: true, Rare: "atMost", Tier: 3 },
+            "Migrating the 0.3.0 price default must preserve the user's filters.");
+        var optOut = upgraded with { Options = upgraded.Options! with { AutoCompare = false }, UpdateChecks = false };
+        var restored = System.Text.Json.JsonSerializer.Deserialize<ExileWorth.Windows.DesktopPreferences>(
+            System.Text.Json.JsonSerializer.Serialize(optOut))!;
+        var reload = ExileWorth.Windows.DesktopPreferences.Upgrade(restored);
+        Assert(reload.Options?.AutoCompare == false && !reload.ChecksForUpdates,
+            "GGG and update opt-outs should survive a profile reload.");
         var altE = new ExileWorth.Windows.Shortcut(1, Keys.E);
         Assert(altE.IsAllowed() && altE.ToString() == "Alt + E", "Alt + E must be selectable and displayed correctly.");
         var oldDefault = new ExileWorth.Windows.Shortcut(6, Keys.D);

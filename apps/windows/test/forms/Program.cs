@@ -29,6 +29,7 @@ internal static class FormsCheck
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         ThemeChecks.Verify();
+        UpdateChecks.Verify();
         Directory.CreateDirectory("dist");
         var state = DesktopPreferences.Default with { Options = new PriceOptions(Tier:3, TierSide:"suffix") };
         using var pages = new DesktopPages(state, prefs => state = prefs, () => "Standard",
@@ -38,9 +39,15 @@ internal static class FormsCheck
         pages.Settings.Dock = DockStyle.Fill;
         form.Show();
         var controls = Children(pages.Settings).ToArray();
-        foreach (string key in new[] { "Редкие", "Порог тира", "Какие свойства", "Уточнение цены", "Желаемое свойство", "Бюджет на расчёт" })
+        foreach (string key in new[] { "Редкие", "Порог тира", "Какие свойства", "Проверять цену сразу на GGG", "Желаемое свойство", "Бюджет на расчёт" })
             if (!controls.Any(c => c.AccessibleName == key && c.Visible && c.Width > 20))
                 throw new Exception("Unavailable setting: " + key);
+        var auto = controls.OfType<Toggle>().Single(c=>c.AccessibleName=="Проверять цену сразу на GGG");
+        if (!auto.Checked) throw new Exception("GGG search should be on by default");
+        auto.Checked = false;
+        if (state.Options?.AutoCompare != false) throw new Exception("Cannot turn off GGG search");
+        auto.Checked = true;
+        if (state.Options?.AutoCompare != true) throw new Exception("Cannot restore GGG search");
         var useAll = controls.OfType<Button>().Single(c=>c.AccessibleName=="Все свойства для всех редкостей");
         useAll.PerformClick();
         if (state.Options is not { Rare:"all", Magic:"all", Unique:"all", Normal:"all" })
@@ -48,6 +55,7 @@ internal static class FormsCheck
         Render(pages.Settings, "settings");
         var scroller = controls.OfType<Panel>().First(c=>c.AutoScroll && c.Contains(useAll));
         scroller.AutoScrollPosition = new Point(0, Math.Max(0, useAll.PointToScreen(Point.Empty).Y - scroller.PointToScreen(Point.Empty).Y - 122));
+        scroller.ScrollControlIntoView(auto);
         Render(pages.Settings, "price-settings");
         var best = controls.OfType<Button>().Single(c=>c.AccessibleName=="От T1 до порога для всех редкостей");
         best.PerformClick();
@@ -55,6 +63,11 @@ internal static class FormsCheck
             !controls.Single(c=>c.AccessibleName=="Порог тира").Enabled)
             throw new Exception("Tier setting not applied.");
         Render(pages.Settings, "tier-settings");
+        var update = controls.OfType<Button>().Single(c=>c.Text=="Обновить с GitHub");
+        if (!update.Enabled || !controls.OfType<Toggle>().Any(c=>c.AccessibleName=="Автообновление с GitHub" && c.Checked))
+            throw new Exception("Unavailable GitHub update controls.");
+        scroller.ScrollControlIntoView(update);
+        Render(pages.Settings, "github-settings");
         useAll.PerformClick();
         form.Hide();
 
@@ -75,6 +88,7 @@ internal static class FormsCheck
             input.CopyTo(output);
         }
         using var worker = new Worker();
+        BulkChecks.Verify(worker, Render);
         var preview = Task.Run(() => worker.SendAsync<ItemPreview>(
             new { action = "preview", game = "poe2", text = copy, options = state.Options })).GetAwaiter().GetResult();
         var rows = preview.Filters.Where(f=>f.Key.Contains(":explicit.")).ToArray();
@@ -84,7 +98,7 @@ internal static class FormsCheck
             new TypicalPrice(5,"exalted",5,"exalted"),10,null,false,true,null,Game:"poe2");
         overlay.Present(price, "");
         Render(overlay, "price");
-        if (preview.Estimate?.Score is null || !preview.WaitForSearch(null)) throw new Exception("No quick gear preview");
+        if (preview.Estimate?.Score is null || preview.Estimate.Low is not > 0 || preview.WaitForSearch(null) || !preview.WaitForSearch(new(AutoCompare:false))) throw new Exception("No quick gear preview");
         var quick = price with { Listings = [], Total = 0, Typical = null, Estimate = preview.Estimate, AwaitingSearch = true };
         overlay.Present(quick, "«Поиск» уточнит цену по текущим предложениям.");
         Render(overlay, "quick-gear");
@@ -99,13 +113,18 @@ internal static class FormsCheck
         Render(overlay, "quick-build");
         var stack = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
             text = "Класс предмета: Валюта\nРедкость: Валюта\nБожественная сфера\n--------\nРазмер стопки: 2/10" })).GetAwaiter().GetResult();
-        if (stack.Equipment || !stack.WaitForSearch(null)) throw new Exception("Exchange preview triggers unwanted trade");
+        if (stack.Equipment || stack.WaitForSearch(null) || !stack.WaitForSearch(new(AutoCompare:false))) throw new Exception("Wrong default exchange search mode");
         // CI can run after the built-in hourly snapshot expires.
         var quote = stack.Estimate?.Basis == "exchange" ? stack.Estimate :
             new QuickEstimate("exchange", "Биржа GGG · тест", "Цена по объёму сделок", "high", 620, 620, 310, Quantity: 2, Sample: 1200, DivineRate: 310, ChaosRate: 11);
         if (quote.Quantity != 2 || Math.Abs((quote.Low ?? 0) - 2 * (quote.Unit ?? -1)) > 0.01) throw new Exception("Bad stack price");
         overlay.Present(quick with { Title = stack.ItemName, Filters = [], Estimate = quote, Equipment = false }, "«Поиск» уточнит цену по текущим предложениям.");
         Render(overlay, "quick-exchange");
+        var paused = quote with { Bulk = [new("Купят TFT · 5", "1500 ex"), new("Продажа TFT · 10", "3300 ex")] };
+        overlay.Present(quick with { Title = stack.ItemName, Filters = [], Estimate = paused, Equipment = false, CooldownSeconds = 120 }, "Торговля на паузе · 2:00");
+        if (Children(overlay).OfType<ListingView>().Single(l=>l.Visible).Preview != paused)
+            throw new Exception("Cooldown hid the local estimate.");
+        Render(overlay, "quick-bulk");
         const string detailed = "Класс предмета: Кольца\nРедкость: Редкий\nГнев ветра\nКольцо с аметистом\n--------\nУровень предмета: 82\n--------\n" +
             "{ Префикс «Здоровый» (Уровень: 2) — Здоровье }\n+82 к максимуму здоровья\n" +
             "{ Суффикс «Огня» (Уровень: 3) — Огонь }\n+31% к сопротивлению огню\n" +
@@ -116,7 +135,7 @@ internal static class FormsCheck
         var tiered = Preview(tierOptions);
         var chosen = tiered.Filters.Where(f=>f.Enabled && f.Key.Contains(":explicit.")).ToArray();
         if (chosen.Length != 2 || !chosen.Any(f=>f.Label.StartsWith("T1 ")) || !chosen.Any(f=>f.Label.StartsWith("T3 ")) ||
-            !tiered.WaitForSearch(tierOptions) || tiered.WaitForSearch(tierOptions with { AutoCompare = true }))
+            !tiered.WaitForSearch(tierOptions with { AutoCompare = false }) || tiered.WaitForSearch(tierOptions))
             throw new Exception("Expected exactly the T1 and T3 suffixes.");
         var none = Preview(tierOptions with {Tier = 1, TierSide = "prefix"});
         if (!none.TierEmpty || !none.WaitForSearch(tierOptions)) throw new Exception("Empty filters should pause search.");

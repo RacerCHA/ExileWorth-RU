@@ -95,6 +95,7 @@ internal sealed partial class DesktopPages : IDisposable
     public UpdateService Updates { get; }
     /// <summary>The user chose to install the available update; the window downloads it and restarts.</summary>
     public event Action? UpdateRequested;
+    public Action ShowUpdateSettings { get; private set; } = null!;
     public Control Settings { get; }
     public Control Currency { get; }
     public Control Trades { get; }
@@ -116,7 +117,7 @@ internal sealed partial class DesktopPages : IDisposable
         // game separately, so PoE 2 shows PoE 2 prices in Exalted Orbs and PoE 1 its own in Chaos Orbs.
         Currency = market = new MarketPage(() => game, () => selectedLeague ?? preferred());
         Trades = BuildTrades();
-        Updates = new UpdateService(Worker, () => current.ChecksForUpdates);
+        Updates = new UpdateService(() => current.ChecksForUpdates);
         Settings = BuildSettings();
         ShowGameLabels();
     }
@@ -445,40 +446,30 @@ internal sealed partial class DesktopPages : IDisposable
         // Updates.
         var updateText = Ui.Label("", WindowTheme.Sans(9.5f), WindowTheme.Body, wrap: true);
         updateText.Margin = new Padding(0, 0, 0, 8);
-        var updateNow = new FlatButton(ButtonKind.Primary, "Обновить") { Visible = false };
-        var checkNow = new FlatButton(ButtonKind.Secondary, "Проверить");
-        var releaseNotes = new FlatButton(ButtonKind.Ghost, "Релизы оригинала ↗");
-        var autoCheck = new Toggle { Checked = current.ChecksForUpdates, AccessibleName = "Автоматически проверять версию оригинала" };
+        var updateNow = new FlatButton(ButtonKind.Primary, "Обновить с GitHub");
+        var releaseNotes = new FlatButton(ButtonKind.Ghost, "Выпуски на GitHub ↗");
+        var autoCheck = new Toggle { Checked = current.ChecksForUpdates, AccessibleName = "Автообновление с GitHub" };
         void ShowUpdates()
         {
             updateText.Text = Updates.Describe();
-            var available = Updates.Available;
-            updateNow.Visible = available is not null;
-            updateNow.Text = available is null ? "Обновить" : $"Обновить до {available.Version}";
-            updateNow.AccessibleName = updateNow.Text;
-            updateNow.Enabled = !Updates.Installing;
-            checkNow.Enabled = !Updates.Checking && !Updates.Installing;
+            updateNow.Enabled = !Updates.Checking && !Updates.Installing;
         }
         Updates.Changed += ShowUpdates;
         updateNow.Click += (_, _) => UpdateRequested?.Invoke();
-        checkNow.Click += async (_, _) => await Updates.CheckAsync(manual: true);
-        releaseNotes.Click += (_, _) => Process.Start(new ProcessStartInfo(
-            Updates.Available?.PageUrl ?? Updates.Status?.Latest?.PageUrl ?? UpdateService.ReleasesPage) { UseShellExecute = true });
+        releaseNotes.Click += (_, _) => Process.Start(new ProcessStartInfo(UpdateService.ReleasesPage) { UseShellExecute = true });
         autoCheck.CheckedChanged += (_, _) =>
         {
             Apply(current with { UpdateChecks = autoCheck.Checked });
-            if (autoCheck.Checked) _ = Updates.CheckAsync(manual: false);
-            ShowUpdates();
+            Updates.AutomaticChanged();
         };
         ShowUpdates();
-        var ruReleases = new FlatButton(ButtonKind.Primary, "Обновления CHApoe Overlay ↗");
-        ruReleases.Click += (_, _) => Process.Start(new ProcessStartInfo($"{RepositoryUrl}/releases/latest") { UseShellExecute = true });
-        stack.Add(Ui.Section("Обновления",
-            $"Установлен CHApoe Overlay {Program.Version}. Кнопка «Проверить» показывает версию исходного ExileWorth на GitHub. " +
-            "Для обновления оверлея скачайте установщик CHApoe Overlay.",
-            ruReleases, updateText, Ui.Row(updateNow, checkNow, releaseNotes),
-            SwitchRow(autoCheck, "Автоматически проверять версию оригинала",
-                "Приложение запрашивает версию для Windows на GitHub при запуске, при открытии из трея и каждые 15 минут. Данные аккаунта не передаются.", topMargin: 12)));
+        var section = Ui.Section("Обновления",
+            $"Установлен CHApoe Overlay {Program.Version}. Кнопка проверит новые версии и предложит обновить и перезапустить оверлей. Настройки сохранятся.",
+            updateText, Ui.Row(updateNow, releaseNotes),
+            SwitchRow(autoCheck, "Автообновление с GitHub",
+                "Проверять при запуске и каждые 15 минут. Загружать в фоне и устанавливать по команде «Выход» в трее. Закрытие окна не прервёт игру.", topMargin: 12));
+        stack.Add(section);
+        ShowUpdateSettings = () => scroller.ScrollControlIntoView(section);
 
         // Data.
         var folder = new FlatButton(ButtonKind.Secondary, "Открыть папку настроек");

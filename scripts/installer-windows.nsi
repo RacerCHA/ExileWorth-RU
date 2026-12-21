@@ -11,6 +11,7 @@ CRCCheck force
 !include "WinVer.nsh"
 !include "WordFunc.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
 
 !define APP "CHApoe Overlay"
 ; Keep the 0.2.x installation identity and setup mutex to upgrade in place.
@@ -36,20 +37,23 @@ VIAddVersionKey /LANG=1049 "LegalCopyright" "CHApoe Overlay / ExileWorth contrib
 !define MUI_UNICON "CHApoeOverlay.ico"
 !define MUI_ABORTWARNING
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW WelcomeBrand
-!define MUI_WELCOMEPAGE_TITLE "Установка ${APP}"
-!define MUI_WELCOMEPAGE_TEXT "Оценка предметов и крафт в Path of Exile 2. Приложение на базе ExileWorth.$\r$\n$\r$\nПрограмма установится только для вашей учётной записи Windows. Все необходимые компоненты уже в комплекте.$\r$\n$\r$\nПри обновлении ваши настройки сохранятся."
+!define MUI_WELCOMEPAGE_TITLE_3LINES
+!define MUI_WELCOMEPAGE_TITLE "Установка$\r$\n${APP}"
+!define MUI_WELCOMEPAGE_TEXT "Оценка предметов и крафт для Path of Exile 2 на базе ExileWorth.$\r$\n$\r$\nПрограмма установится для вашей учётной записи Windows. Все компоненты уже в комплекте.$\r$\n$\r$\nПри обновлении настройки сохранятся."
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipDirectoryOnUpgrade
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE CheckDirectory
-!define MUI_DIRECTORYPAGE_TEXT_TOP "Выберите отдельную пустую папку для ${APP} или оставьте предложенный путь."
+!define MUI_DIRECTORYPAGE_TEXT_TOP "Оставьте предложенный путь или выберите пустую папку."
 !insertmacro MUI_PAGE_DIRECTORY
-!define MUI_COMPONENTSPAGE_TEXT_TOP "Ярлык в меню «Пуск» будет создан автоматически. Выберите, нужен ли дополнительный ярлык на рабочем столе."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "Ярлык в меню «Пуск» появится автоматически. Можно также добавить ярлык на рабочий стол."
 !define MUI_COMPONENTSPAGE_NODESC
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW FinishBrand
-!define MUI_FINISHPAGE_TITLE "${APP} установлен"
-!define MUI_FINISHPAGE_TEXT "Запустите приложение и выберите лигу. Клавиши для оценки предметов и кнопки геймпада можно изменить в настройках."
+!define MUI_FINISHPAGE_TITLE_3LINES
+!define MUI_FINISHPAGE_TITLE "${APP}$\r$\nустановлен"
+!define MUI_FINISHPAGE_TEXT_LARGE
+!define MUI_FINISHPAGE_TEXT "Выберите лигу в приложении. Клавиши и кнопки геймпада можно изменить в настройках."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\CHApoeOverlay.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "Запустить ${APP}"
 !insertmacro MUI_PAGE_FINISH
@@ -58,12 +62,15 @@ VIAddVersionKey /LANG=1049 "LegalCopyright" "CHApoe Overlay / ExileWorth contrib
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW un.FinishBrand
+!define MUI_FINISHPAGE_TITLE "Удаление завершено"
+!define MUI_FINISHPAGE_TEXT "Программа удалена. Ваши настройки сохранены."
 !insertmacro MUI_UNPAGE_FINISH
 !insertmacro MUI_LANGUAGE "Russian"
 
 Var PreviousDirectory
 Var SetupMutex
 Var MigrateLegacy
+Var RelaunchAfterUpgrade
 
 ; Use the app's multi-resolution icon from the installer resources in the side
 ; panel, with the size based on the user's display scaling.
@@ -204,6 +211,44 @@ Section -Finish
   ${EndIf}
 SectionEnd
 
+; The app starts its own verified release with /S /UPGRADE=<pid>.
+; Wait for that process to flush its profile and release its files. Never
+; close another instance. The regular mutex check still applies afterwards.
+Function WaitForUpdater
+  IfSilent 0 done
+  ${GetParameters} $0
+  ClearErrors
+  ${GetOptions} $0 "/UPGRADE=" $1
+  IfErrors done
+  StrCmp $PreviousDirectory "" refused
+  IfFileExists "$PreviousDirectory\CHApoeOverlay.exe" 0 refused
+  IntFmt $3 "%u" $1
+  StrCmp $3 $1 0 refused
+  StrCmp $1 "0" refused
+  System::Call 'kernel32::OpenProcess(i 0x00100000, i 0, i r1) p.r2'
+  ; The process may already be gone by the time the installer starts.
+  ${If} $2 != 0
+    System::Call 'kernel32::WaitForSingleObject(p r2, i 30000) i.r3'
+    System::Call 'kernel32::CloseHandle(p r2)'
+    StrCmp $3 0 0 refused
+  ${EndIf}
+  ClearErrors
+  ${GetOptions} $0 "/RELAUNCH=" $RelaunchAfterUpgrade
+  done:
+    ClearErrors
+    Return
+  refused:
+    SetErrorLevel 2
+    Abort
+FunctionEnd
+
+Function .onInstSuccess
+  ${If} $RelaunchAfterUpgrade == 1
+    SetOutPath "$INSTDIR"
+    Exec '"$INSTDIR\CHApoeOverlay.exe" --updated'
+  ${EndIf}
+FunctionEnd
+
 Function .onInit
   ${IfNot} ${RunningX64}
   ${OrIfNot} ${AtLeastBuild} 19041
@@ -213,6 +258,7 @@ Function .onInit
   ${EndIf}
   !insertmacro SetupLock
   ReadRegStr $PreviousDirectory HKCU "${ARP}" "InstallLocation"
+  Call WaitForUpdater
   ${If} $PreviousDirectory != ""
     ReadRegStr $0 HKCU "${ARP}" "DisplayVersion"
     ${VersionCompare} "$0" "${VERSION}" $1

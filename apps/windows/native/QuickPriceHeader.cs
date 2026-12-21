@@ -1,9 +1,11 @@
 namespace ExileWorth.Windows;
 
+internal sealed record BulkFact(string Label, string Value);
+
 internal sealed record QuickEstimate(string Basis, string Source, string Reason, string Confidence, double? Low = null,
     double? High = null, double? Unit = null, double? Score = null, long? At = null, long? Sample = null,
     long? Quantity = null, string? Build = null, string? League = null, double? Share = null,
-    double? DivineRate = null, double? ChaosRate = null)
+    double? DivineRate = null, double? ChaosRate = null, BulkFact[]? Bulk = null)
 {
     private static string Price(double value) => value switch
     {
@@ -21,8 +23,9 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
         "exchange" => Quantity > 1 ? $"За {Quantity} шт." : "Биржевой курс",
         "unique" => "Ориентир по базе",
         "listings" => Confidence == "low" ? "Грубая оценка" : "Цены аналогов",
+        "model" => "Ориентир · модель",
         "materials" => "Расход на сферы",
-        _ => "Мало данных",
+        _ => "Нужна проверка",
     };
     public string Feature => Basis switch
     {
@@ -38,12 +41,12 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
             if (At is not > 0 or > 253402300799999) return Source;
             var age = DateTimeOffset.UtcNow - DateTimeOffset.FromUnixTimeMilliseconds(At.Value);
             string time = age.TotalHours >= 1 ? $"{(int)age.TotalHours} ч" : $"{Math.Max(0, (int)age.TotalMinutes)} мин";
-            return $"{Source}   ·   {time} назад" + (Confidence == "low" ? "   ·   мало данных" : "");
+            return $"{Source}   ·   {time} назад" + (Confidence == "low" ? "   ·   низкая точность" : "");
         }
     }
     public (string Caption, string Value)[] Facts()
     {
-        if (Basis is ("exchange" or "unique" or "listings") && Low is > 0)
+        if (Basis is ("exchange" or "unique" or "listings" or "model") && Low is > 0)
         {
             string Convert(double rate, string currency)
             {
@@ -51,6 +54,7 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
                 return (low == high ? low : $"{low}–{high}") + " " + currency;
             }
             var rows = new List<(string, string)>();
+            if (Bulk is { Length: > 0 }) rows.AddRange(Bulk.Select(row => (row.Label, row.Value)));
             if (DivineRate is > 0) rows.Add(("Божественные сферы", Convert(DivineRate.Value, "div")));
             if (ChaosRate is > 0) rows.Add(("Сферы хаоса", Convert(ChaosRate.Value, "chaos")));
             return rows.ToArray();
@@ -61,12 +65,14 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
     }
     public string Hint => Basis switch
     {
+        "model" => "Диапазон по свойствам, без подтверждения объявлениями.\nПоиск по торговле уточнит цену.",
+        "exchange" when Bulk is { Length: > 0 } => "Цены предложений указаны за партии. Детали в «Опт TFT».",
         "exchange" => "За сколько можно обменять сейчас?\nНажмите «Поиск» для проверки предложений биржи.",
         "unique" => "Цена зависит от значений свойств и гнёзд.\nПроверьте похожие варианты через «Поиск».",
         "materials" => "Цены продажи пока нет. Вверху показан расход на сферы.\nНажмите «Поиск», чтобы сравнить с объявлениями.",
         "listings" when Confidence == "low" => "Мало точных совпадений. Сверьте свойства и цены.\n«Поиск» покажет актуальные предложения.",
         "listings" => "Ориентир из недавних объявлений этой лиги.\n«Поиск» обновит список продавцов.",
-        _ => "Мало данных по этой вещи.\nПроверьте предложения через «Поиск»."
+        _ => "Для этой вещи нужен поиск по торговле.\nБез подходящих данных цена может быть ошибочной."
     };
     public string Describe() => $"Предварительно. {Label} {Amount}. {Feature}. {Reason}. {Footnote}";
 }

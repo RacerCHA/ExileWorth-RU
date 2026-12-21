@@ -30,10 +30,11 @@ internal sealed partial class PriceWindow : Form
     private readonly Label modifiersHeading = Ui.Eyebrow("Свойства");
     private readonly NotifyIcon tray;
     private readonly ContextMenuStrip menu = WindowTheme.Menu();
-    private readonly ToolStripMenuItem updateMenuItem = new("Обновить CHApoe Overlay") { Visible = false };
-    private readonly ToolStripSeparator updateMenuSeparator = new() { Visible = false };
+    private readonly ToolStripMenuItem updateMenuItem = new("Обновить с GitHub");
+    private bool exitPending;
     private Control? updateBanner;
     private string? dismissedUpdate;
+    private string? overlayUpdate;
     private readonly bool justUpdated = Environment.GetCommandLineArgs().Skip(1).Contains(UpdateService.UpdatedArgument);
     private readonly Worker worker = new();
     private readonly GamePriceOverlay overlay;
@@ -158,6 +159,7 @@ internal sealed partial class PriceWindow : Form
         overlay.WaitingFiltersChanged += QueueFilterEdits;
         overlay.CraftRequested += () => _ = CalculateCraftAsync();
         overlay.CraftOpened += AutoCraft;
+        overlay.BulkRequested += OpenBulk;
         overlay.CraftTradeRequested += () => _ = CalculateCraftAsync(trade: true);
         overlay.CraftResetRequested += RestartCraft;
         overlay.CraftConfirmRequested += () => _ = CalculateCraftAsync(confirm: true);
@@ -194,12 +196,18 @@ internal sealed partial class PriceWindow : Form
         Controls.Add(BuildRail());
         ShowPage(home);
 
-        updateMenuItem.Click += async (_, _) => { Reveal(); await InstallUpdateAsync(); };
+        updateMenuItem.Click += async (_, _) =>
+        {
+            Reveal();
+            ShowPage(pages.Settings);
+            pages.ShowUpdateSettings();
+            await InstallUpdateAsync();
+        };
         menu.Items.Add(updateMenuItem);
-        menu.Items.Add(updateMenuSeparator);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Открыть CHApoe Overlay", null, (_, _) => Reveal());
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Выход", null, (_, _) => { quitting = true; Close(); });
+        menu.Items.Add("Выход", null, async (_, _) => await ExitAsync());
         tray = new() { Text = "CHApoe Overlay", Icon = Icon, Visible = true, ContextMenuStrip = menu };
         tray.DoubleClick += (_, _) => Reveal();
         tray.BalloonTipClicked += (_, _) => { if (pages.Updates.Available is not null) Reveal(); };
@@ -240,7 +248,7 @@ internal sealed partial class PriceWindow : Form
             {
                 if (busy || calculating) return;
                 cooldownTimer.Stop();
-                if (pendingPrice is { } retry && !quitting)
+                if (game == "poe1" && pendingPrice is { } retry && !quitting)
                     _ = RunAsync(retry);
             }
             SetControlsEnabled();
@@ -360,6 +368,8 @@ internal sealed partial class PriceWindow : Form
             gameTip.SetToolTip(button, $"Оценка предметов в {DesktopPreferences.GameName(id)}");
             games.Controls.Add(button);
         }
+        bulkButton.Click += (_, _) => OpenBulk();
+        games.Controls.Add(bulkButton);
         RefreshGameButtons();
         top.Controls.Add(games, 1, 0);
         league.Anchor = AnchorStyles.Right;
@@ -450,6 +460,7 @@ internal sealed partial class PriceWindow : Form
     private void RefreshGameButtons()
     {
         foreach (var button in gameButtons) button.Selected = Equals(button.Tag, game);
+        bulkButton.Visible = game == "poe2";
         overlay?.ShowGame(game);
     }
 
@@ -644,39 +655,64 @@ internal sealed partial class PriceWindow : Form
         if (IsDisposed || updateBanner is null) return;
         var updates = pages.Updates;
         var release = updates.Available;
-        updateMenuItem.Visible = updateMenuSeparator.Visible = release is not null;
-        if (release is not null) updateMenuItem.Text = $"Обновить до {release.Version}";
+        updateMenuItem.Enabled = !updates.Checking && !updates.Installing;
+        updateMenuItem.Text = release is null ? "Обновить с GitHub" : $"Обновить с GitHub до {release.Version}";
         tray.Text = release is null ? "CHApoe Overlay" : $"CHApoe Overlay · доступна версия {release.Version}";
-        overlay.ShowUpdate(release?.Version, updates.Installing);
+        // Updating the in-game banner relays out the price panel. Do not do
+        // that on every download progress event or during a background check.
+        string? visibleUpdate = preferences.ChecksForUpdates || updates.Installing ? null : release?.Version;
+        if (overlayUpdate != visibleUpdate)
+        {
+            overlayUpdate = visibleUpdate;
+            overlay.ShowUpdate(visibleUpdate, false);
+        }
 
         updateBanner.Visible = release is not null && (updates.Installing || dismissedUpdate != release.Version);
         if (release is not null)
         {
             if (updateBanner.Controls.Find("updateTitle", true).FirstOrDefault() is Label title)
-                title.Text = updates.Installing ? $"Установка CHApoe Overlay {release.Version}" : $"Доступен CHApoe Overlay {release.Version}";
+                title.Text = updates.Ready ? $"Загружен CHApoe Overlay {release.Version}" : $"Доступен CHApoe Overlay {release.Version}";
             if (updateBanner.Controls.Find("updateHint", true).FirstOrDefault() is Label hint)
-                hint.Text = updates.Installing ? updates.Progress ?? "Подготовка обновления…" :
-                    $"Установлена версия {Program.Version}. CHApoe Overlay загрузит обновление с GitHub, " +
-                    "проверит его и перезапустится примерно через минуту. Настройки сохранятся.";
+                hint.Text = updates.Installing || updates.Scheduled || updates.Progress is not null
+                    ? updates.Describe() : "При обновлении оверлей перезапустится. Настройки сохранятся.";
             foreach (string name in new[] { "updateInstall", "updateNotes", "updateLater" })
-                if (updateBanner.Controls.Find(name, true).FirstOrDefault() is FlatButton button) button.Enabled = !updates.Installing;
+                if (updateBanner.Controls.Find(name, true).FirstOrDefault() is FlatButton button) button.Enabled = !updates.Installing && !updates.Checking;
         }
 
         // One notification per version, even across restarts.
-        if (release is not null && !updates.Installing && UpdateService.NotifiedVersion != release.Version)
+        if (release is not null && updates.Scheduled && !updates.Installing && UpdateService.NotifiedVersion != release.Version)
         {
             tray.ShowBalloonTip(10_000, $"Доступен CHApoe Overlay {release.Version}",
-                "Нажмите, чтобы открыть CHApoe Overlay и обновить его. Настройки сохранятся.", ToolTipIcon.Info);
+                "Установится по команде «Выход» в трее. Для обновления сейчас нажмите здесь.", ToolTipIcon.Info);
             UpdateService.NotifiedVersion = release.Version;
         }
     }
 
+    private async Task ExitAsync()
+    {
+        if (exitPending || quitting) return;
+        exitPending = true;
+        var updates = pages.Updates;
+        if (updates.Scheduled && !updates.Installing && !updates.Checking && updates.Available is { } release)
+        {
+            try { await updates.InstallAsync(release, restart: false); }
+            catch (UpdateException) { /* Keep the current build. Try again on next launch. */ }
+        }
+        quitting = true;
+        Close();
+    }
+
     private async Task InstallUpdateAsync()
     {
-        if (pages.Updates.Available is not { } release || pages.Updates.Installing) return;
+        var updates = pages.Updates;
+        if (exitPending || updates.Checking || updates.Installing) return;
+        if (!updates.Ready) await updates.CheckAsync(manual: true);
+        if (exitPending || IsDisposed || updates.Available is not { } release || updates.Installing) return;
+        if (MessageBox.Show(this, $"Обновить CHApoe Overlay до {release.Version} и перезапустить оверлей? Настройки сохранятся.",
+            "Обновление с GitHub", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
         try
         {
-            if (await pages.Updates.InstallAsync(release))
+            if (await updates.InstallAsync(release, restart: true))
             {
                 quitting = true;
                 Close();
@@ -746,7 +782,6 @@ internal sealed partial class PriceWindow : Form
         pages.Updates.Start();
         if (justUpdated)
         {
-            UpdateService.CleanUpAfterUpdate();
             tray.ShowBalloonTip(6_000, $"CHApoe Overlay обновлён до {Program.Version}", "Настройки и сочетание клавиш сохранены.", ToolTipIcon.Info);
         }
         WindowTheme.ApplyTitleBar(Handle, WindowTheme.Background);
@@ -1090,14 +1125,22 @@ internal sealed partial class PriceWindow : Form
         catch (Exception error)
         {
             if (IsDisposed) return;
-            if (error is TradeException { Code: "rate_limited", RetryAfterMs: > 0 } limited)
+            bool local = game == "poe2" && quickEstimate is not null;
+            if (local) awaitingSearch = true;
+            if (error is TradeException { Code: "rate_limited" } limited)
             {
-                BeginCooldown(limited.RetryAfterMs.Value, limited.RateSource);
-                cachedPrice = limited.Cached;
+                BeginCooldown(limited.RetryAfterMs is > 0 ? limited.RetryAfterMs.Value : 60_000, limited.RateSource);
+                cachedPrice = local ? null : limited.Cached;
                 // The engine parses the copied item before contacting the API and
                 // retains it, so Search can retry even if the first lookup failed.
                 if (copiedItem is not null) hasItem = true;
                 statusText = "Пауза закончилась. Нажмите «Поиск».";
+            }
+            else if (local)
+            {
+                statusText = error is TradeException { Code: "not_searchable" }
+                    ? "GGG не поддерживает поиск этой вещи. Показана предварительная оценка."
+                    : "GGG не ответил. Показана предварительная оценка. Повторить можно кнопкой «Поиск».";
             }
             else
             {
@@ -1164,7 +1207,13 @@ internal sealed partial class PriceWindow : Form
         currencyFilter.Visible = sellersFilter.Visible = exchange is null;
         open.Text = exchange is null ? "Торговля ↗" : "Биржа ↗";
         open.AccessibleName = open.Text;
-        listingHint.Text = currentListings.Any(listing => listing.Whisper is not null)
+        var local = currentListings.Length == 0 && typical is null ? quickEstimate : null;
+        if (listings.Preview != local)
+        {
+            listings.Preview = local;
+            listings.Invalidate();
+        }
+        listingHint.Text = local is not null ? message : currentListings.Any(listing => listing.Whisper is not null)
             ? "Клик по цене копирует сообщение." : "";
         if (!ReferenceEquals(listings.Listings, currentListings)) listings.Listings = currentListings;
         listings.Placeholder = rewardSummary ?? (seconds > 0 ? LimitExplanation : awaitingSearch ? quickEstimate?.Hint ?? "Нажмите «Поиск», чтобы обновить цены." : busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
@@ -1237,7 +1286,8 @@ internal sealed partial class PriceWindow : Form
             }
             if (CooldownSeconds > 0)
             {
-                pendingPrice = () => CheckAsync(null, enabled, minimums, retry: true);
+                if (game == "poe2") awaitingSearch = true;
+                else pendingPrice = () => CheckAsync(null, enabled, minimums, retry: true);
                 statusText = "Пауза закончилась. Нажмите «Поиск».";
                 return;
             }
@@ -1256,9 +1306,9 @@ internal sealed partial class PriceWindow : Form
                     Render();
                 });
         }
-        catch (TradeException error) when (!retry && error is { Code: "rate_limited", RetryAfterMs: > 0 })
+        catch (TradeException error) when (game == "poe1" && !retry && error is { Code: "rate_limited", RetryAfterMs: > 0 })
         {
-            // Replay the request once, never the shortcut or clipboard operation.
+            // Legacy PoE 1 has no local estimate. Only it can replay once.
             // RunAsync drops this callback on a new check, league or game.
             pendingPrice = () => CheckAsync(null, enabled, minimums, retry: true);
             throw;
@@ -1425,7 +1475,6 @@ internal sealed partial class PriceWindow : Form
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         BringToFront();
         Activate();
-        _ = pages.Updates.CheckAsync(manual: false);
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
