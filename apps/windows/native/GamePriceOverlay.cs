@@ -679,7 +679,7 @@ internal sealed class GamePriceOverlay : Form
             : null;
         craftReport.ShowPlan(craftAvailable ? craftSummary : null, craftLoading, hint, preferences().Options ?? new PriceOptions());
         craftStatus.Text = craftLoading ? "Можно вернуться к цене. Расчёт продолжится в фоне."
-            : craftSummary?.Steps is { Length: > 0 } ? "После каждой сферы оцените предмет заново и уточните бюджет."
+            : craftSummary?.Steps is { Length: > 0 } ? "Оценка по объявлениям. Цена продажи не гарантирована."
             : "Программа только оценивает улучшения и не меняет предмет в игре.";
     }
 

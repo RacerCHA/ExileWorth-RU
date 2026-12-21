@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO;
 using System.Runtime.InteropServices;
 
 namespace ExileWorth.Windows;
@@ -239,35 +240,70 @@ internal sealed class GameHotkey : IDisposable
         return folder is null ? null : Path.Combine(folder, "logs", "Client.txt");
     }
 
-    public static async Task<string?> CopyItemAsync(nint game, Keys trigger, bool plainCopy)
+    // PoE 2 has copied the advanced description with Ctrl+C since 0.5.0.
+    // Re-pressing Alt after the user released Alt+E can pin the item tooltip.
+    // Only the explicit PoE 1 preference should ever synthesize Alt.
+    internal static bool SendCopyKeys(string gameId, bool advanced,
+        Func<(Keys Key, bool Up)[], int> send)
+    {
+        (Keys Key, bool Up)[] keys = gameId == "poe1" && advanced
+            ? [(Keys.ControlKey, false), (Keys.Menu, false), (Keys.C, false),
+               (Keys.C, true), (Keys.Menu, true), (Keys.ControlKey, true)]
+            : [(Keys.ControlKey, false), (Keys.C, false), (Keys.C, true), (Keys.ControlKey, true)];
+        int sent = send(keys);
+        if (sent == keys.Length) return true;
+        // The chord is symmetric. If Windows accepted only a prefix, the
+        // corresponding releases are at the end. Never replay a key-down.
+        int pending = Math.Min(sent, keys.Length - sent);
+        if (pending > 0) send(keys[^pending..]);
+        return false;
+    }
+
+    internal static bool ReadyToCopy(Keys trigger, Func<Keys, bool> down, ref bool released)
+    {
+        // WM_HOTKEY and the async keyboard state can briefly disagree. Require
+        // two clear samples and never release a key held by the player.
+        bool clear = (trigger == Keys.None || !down(trigger)) && !down(Keys.C) &&
+            !down(Keys.ControlKey) && !down(Keys.LControlKey) && !down(Keys.RControlKey) &&
+            !down(Keys.Menu) && !down(Keys.LMenu) && !down(Keys.RMenu) &&
+            !down(Keys.ShiftKey) && !down(Keys.LWin) && !down(Keys.RWin);
+        bool ready = released && clear;
+        released = clear;
+        return ready;
+    }
+
+    public static async Task<string?> CopyItemAsync(nint game, Keys trigger, string gameId, bool advanced)
     {
         // Never forward a copy command if the game lost focus after WM_HOTKEY.
         if (game == 0 || ForegroundGame() != game) return null;
-        // Wait for the shortcut modifiers to be released before sending the
-        // game's own Ctrl+Alt+C copy command. This avoids releasing held keys.
-        for (int i = 0; i < 25 && (Down(Keys.ControlKey) || Down(Keys.Menu) ||
-            Down(Keys.ShiftKey) || Down(Keys.LWin) || Down(Keys.RWin) || Down(trigger)); i++)
+        bool released = false;
+        for (int i = 0; !ReadyToCopy(trigger, Down, ref released); i++)
+        {
+            if (i >= 25 || GetForegroundWindow() != game) return null;
             await Task.Delay(20);
-        if (ForegroundGame() != game || Down(Keys.ControlKey) || Down(Keys.Menu) ||
-            Down(Keys.ShiftKey) || Down(Keys.LWin) || Down(Keys.RWin) || Down(trigger)) return null;
+        }
+        if (ForegroundGame() != game) return null;
         uint start = GetClipboardSequenceNumber();
-        Input[] input = plainCopy
-            ? [Key(Keys.ControlKey, false), Key(Keys.C, false), Key(Keys.C, true), Key(Keys.ControlKey, true)]
-            : [
-            Key(Keys.ControlKey, false), Key(Keys.Menu, false), Key(Keys.C, false),
-            Key(Keys.C, true), Key(Keys.Menu, true), Key(Keys.ControlKey, true)
-        ];
-        if (SendInput((uint)input.Length, input, Marshal.SizeOf<Input>()) != (uint)input.Length)
+        if (!SendCopyKeys(gameId, advanced, static events =>
+        {
+            var input = events.Select(e => Key(e.Key, e.Up)).ToArray();
+            return (int)SendInput((uint)input.Length, input, Marshal.SizeOf<Input>());
+        }))
             throw new InvalidOperationException("Windows заблокировала копирование. Запустите игру и ExileWorth с одинаковыми правами.");
         for (int i = 0; i < 20; i++)
         {
             await Task.Delay(25);
             if (ForegroundGame() != game) return null;
-            if (GetClipboardSequenceNumber() != start)
+            uint sequence = GetClipboardSequenceNumber();
+            if (sequence == start || sequence == 0) continue;
+            try
             {
-                try { return Clipboard.ContainsText() ? Clipboard.GetText() : null; }
-                catch (ExternalException) { /* The game may still have the clipboard open. */ }
+                // EmptyClipboard may update the sequence before text is ready.
+                string text = Clipboard.GetText();
+                if (!string.IsNullOrWhiteSpace(text) && GetClipboardSequenceNumber() == sequence)
+                    return text;
             }
+            catch (ExternalException) { /* The game may still have the clipboard open. */ }
         }
         throw new TimeoutException("Предмет не скопирован. Наведите на него курсор или скопируйте вручную (Ctrl + C).");
     }

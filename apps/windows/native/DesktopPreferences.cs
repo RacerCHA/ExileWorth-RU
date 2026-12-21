@@ -54,7 +54,8 @@ internal sealed record Shortcut(uint Modifiers, Keys Key)
 internal sealed record PriceOptions(
     string Normal = "smart", string Magic = "smart", string Rare = "smart", string Unique = "smart",
     int Tier = 5, int Tolerance = 0, string Goal = "auto", int Budget = 10,
-    int Threshold = 50, int TopTiers = 2, int MaxSteps = 3, int MinChance = 0)
+    int Threshold = 50, int TopTiers = 2, int MaxSteps = 3, int MinChance = 0,
+    string TierSide = "both", bool ManualSearch = false)
 {
     [JsonIgnore]
     public bool RequiresTiers => new[] { Normal, Magic, Rare, Unique }.Any(mode => mode is "atLeast" or "atMost");

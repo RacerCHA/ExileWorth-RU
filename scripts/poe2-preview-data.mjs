@@ -9,7 +9,7 @@ async function download() {
     'https://www.pathofexile.com/api/trade2/data/stats',
     {
       headers: {
-        'User-Agent': 'ExileWorth-RU/0.2.1 (https://github.com/RacerCHA/ExileWorth-RU)',
+        'User-Agent': 'ExileWorth-RU/0.2.2 (https://github.com/RacerCHA/ExileWorth-RU)',
       },
     },
   );

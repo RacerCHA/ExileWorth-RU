@@ -29,7 +29,7 @@ internal static class FormsCheck
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
         Directory.CreateDirectory("dist");
-        var state = DesktopPreferences.Default;
+        var state = DesktopPreferences.Default with { Options = new PriceOptions(Tier:3, TierSide:"suffix") };
         using var pages = new DesktopPages(state, prefs => state = prefs, () => "Standard",
             _ => Task.CompletedTask, () => state, _ => Task.CompletedTask, _ => Task.CompletedTask);
         using var form = new Form { ClientSize = new Size(920, 820), ShowInTaskbar = false };
@@ -37,7 +37,7 @@ internal static class FormsCheck
         pages.Settings.Dock = DockStyle.Fill;
         form.Show();
         var controls = Children(pages.Settings).ToArray();
-        foreach (string key in new[] { "Редкие", "Порог тира", "Желаемое свойство", "Бюджет на расчёт" })
+        foreach (string key in new[] { "Редкие", "Порог тира", "Какие свойства", "Цены экипировки", "Желаемое свойство", "Бюджет на расчёт" })
             if (!controls.Any(c => c.AccessibleName == key && c.Visible && c.Width > 20))
                 throw new Exception("Unavailable setting: " + key);
         var useAll = controls.OfType<Button>().Single(c=>c.AccessibleName=="Все свойства для всех редкостей");
@@ -48,6 +48,13 @@ internal static class FormsCheck
         var scroller = controls.OfType<Panel>().First(c=>c.AutoScroll && c.Contains(useAll));
         scroller.AutoScrollPosition = new Point(0, Math.Max(0, useAll.PointToScreen(Point.Empty).Y - scroller.PointToScreen(Point.Empty).Y - 122));
         Render(pages.Settings, "price-settings");
+        var best = controls.OfType<Button>().Single(c=>c.AccessibleName=="От T1 до порога для всех редкостей");
+        best.PerformClick();
+        if (state.Options is not { Rare:"atMost", Magic:"atMost", TierSide:"suffix", Tier:3 } tierOptions ||
+            !controls.Single(c=>c.AccessibleName=="Порог тира").Enabled)
+            throw new Exception("Tier setting not applied.");
+        Render(pages.Settings, "tier-settings");
+        useAll.PerformClick();
         form.Hide();
 
         using var overlay = new GamePriceOverlay((_,_,_)=>{}, (_,_)=>{}, ()=>state, (_,_,_)=>{}, _=>{}, _=>{});
@@ -76,6 +83,25 @@ internal static class FormsCheck
             new TypicalPrice(5,"exalted",5,"exalted"),10,null,false,true,null,Game:"poe2");
         overlay.Present(price, "");
         Render(overlay, "price");
+        const string detailed = "Класс предмета: Кольца\nРедкость: Редкий\nГнев ветра\nКольцо с аметистом\n--------\nУровень предмета: 82\n--------\n" +
+            "{ Префикс «Здоровый» (Уровень: 2) — Здоровье }\n+82 к максимуму здоровья\n" +
+            "{ Суффикс «Огня» (Уровень: 3) — Огонь }\n+31% к сопротивлению огню\n" +
+            "{ Суффикс «Искры» (Уровень: 5) — Молния }\n+23% к сопротивлению молнии\n" +
+            "{ Суффикс «Льда» (Уровень: 1) — Холод }\n+42% к сопротивлению холоду";
+        ItemPreview Preview(PriceOptions options) => Task.Run(() => worker.SendAsync<ItemPreview>(
+            new { action = "preview", game = "poe2", text = detailed, options })).GetAwaiter().GetResult();
+        var tiered = Preview(tierOptions);
+        var chosen = tiered.Filters.Where(f=>f.Enabled && f.Key.Contains(":explicit.")).ToArray();
+        if (chosen.Length != 2 || !chosen.Any(f=>f.Label.StartsWith("T1 ")) || !chosen.Any(f=>f.Label.StartsWith("T3 ")) ||
+            tiered.WaitForSearch(tierOptions) || !tiered.WaitForSearch(tierOptions with { ManualSearch = true }))
+            throw new Exception("Expected exactly the T1 and T3 suffixes.");
+        var none = Preview(tierOptions with {Tier = 1, TierSide = "prefix"});
+        if (!none.TierEmpty || !none.WaitForSearch(tierOptions)) throw new Exception("Empty filters should pause search.");
+        overlay.Present(price with { Filters = tiered.Filters, Meta = "Суффиксы · от T1 до T3" }, "Проверка выбора по тиру");
+        var visible = Children(overlay).OfType<ModifierView>().Single().Selected;
+        if (chosen.Any(f=>!visible.Contains(f.Key)) || tiered.Filters.Any(f=>!f.Enabled && visible.Contains(f.Key)))
+            throw new Exception("Tier filter checkboxes differ from the actual query.");
+        Render(overlay,"tiers");
         Button Find(string caption) => Children(overlay).OfType<Button>().Single(b=>b.Text == caption && b.Visible);
         overlay.Present(price with { Listings = [], Total = 0, Typical = null, CooldownSeconds = 580,
             Meta = "Лимит торговли · автопоиск через 9:40", LimitExplanation = "Сайт торговли временно ограничил запросы." }, "");
@@ -86,23 +112,33 @@ internal static class FormsCheck
         overlay.Present(price,"");
         Find("Крафт").PerformClick();
         Render(overlay, "craft-start");
-        var result = new CraftResult("go", "После первого шага оцените вещь заново.", "Максимум здоровья ≥ 100 · префикс",
+        var result = new CraftResult("risk", "Положительное среднее при редком успехе.", "Максимум здоровья ≥ 100 · префикс",
             0, 1, 0.0439, 0.0219, 1.65, 2.1, 5, 50, 2.84,
             [new("Сфера усиления",0.1,0.0219,"aug"),new("Сфера царей",1,0.0333,"regal"),new("Сфера возвышения",1,0.0439,"exalted")],
             [new("Сейчас",1,10,1,5),new("Редкий с целью",10,8,2,20),new("Волшебный с целью",199,7,160,240)],
-            ["Тестовые данные для проверки интерфейса.", "Шанс не равен вероятности продажи."]);
+            ["Тестовые данные для проверки интерфейса.", "Шанс не равен вероятности продажи."], ReasonCode:"risk");
         overlay.CraftRequested += () => overlay.PresentCraft(result);
         Find("Рассчитать").PerformClick();
         var report = Children(overlay).OfType<CraftReport>().Single();
         if (!report.Visible || report.AccessibleDescription != result.Describe() || report.Height < 400 || !Find("Пересчитать").Enabled)
             throw new Exception("Craft tab did not render");
         Render(overlay, "craft");
-        var stop = result with { Verdict = "stop", Reason = "Средняя прибавка не покрывает затраты.", Estimate = -1.45, Expensive=0 };
+        if (result.Advice != CraftAdvice.Risk || (result with {Market=null}).Advice != CraftAdvice.NeedData)
+            throw new Exception("Uncertain payoff treated as a sure win");
+        var go = result with { Verdict="go", ReasonCode="profitable", Chance=.52, Expensive=.52,
+            Estimate=4.2, Threshold=10, Expected=1, Maximum=1, Prefixes=2, Suffixes=3,
+            Steps=[new("Сфера возвышения",1,.52,"exalted")],
+            Market=[new("Сейчас",2,6,1,3),new("Редкий с целью",12,8,10,16)] };
+        overlay.PresentCraft(go);
+        if (go.Advice != CraftAdvice.Craft || !go.NextAction.Contains("Сфера возвышения")) throw new Exception("Missing first action");
+        Render(overlay, "craft-go");
+        var stop = result with { Verdict = "stop", ReasonCode="not_profitable", Reason = "Средняя прибавка не покрывает затраты.", Estimate = -1.45, Expensive=0,
+            Market=[new("Сейчас",1,10,1,5),new("Редкий с целью",5,8,2,20),new("Волшебный с целью",6,7,5,7)] };
         overlay.PresentCraft(stop);
         if (report.AccessibleDescription != stop.Describe()) throw new Exception("Stale craft result");
         Render(overlay, "craft-stop");
         var offline = Task.Run(() => worker.SendAsync<CraftResult>(new { action="craft",game="poe2",text=copy,preferred="Standard",offline=true })).GetAwaiter().GetResult();
-        if (offline is not { Verdict:"unknown", Chance: > 0, Expensive:null, Steps.Length: > 0 }) throw new Exception("Offline craft");
+        if (offline is not { Verdict:"unknown", Advice: CraftAdvice.Wait, Chance: > 0, Expensive:null, Steps.Length: > 0 }) throw new Exception("Offline craft");
         overlay.PresentCraft(offline);
         Render(overlay, "craft-offline");
         overlay.ClientSize = new Size(460, 430);

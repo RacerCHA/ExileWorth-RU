@@ -3,14 +3,17 @@ namespace ExileWorth.Windows;
 internal sealed partial class PriceWindow
 {
     private bool localLimit, presetChangePending, previewEquipment, awaitingSearch;
-    private static string TierWarning(bool fallback, bool partial) => fallback
-        ? "Нет тиров · выбраны все свойства"
-        : partial ? "Свойства без тира пропущены" : "";
+    private static string TierWarning(bool fallback, bool partial, bool empty, bool inferred) =>
+        fallback ? "Тиры неизвестны · скопируйте вещь из инвентаря"
+        : empty ? "Нет подходящих свойств · проверьте порог и тип"
+        : partial && inferred ? "≈ по значению · неизвестные тиры пропущены"
+        : partial ? "Свойства без тира пропущены"
+        : inferred ? "≈ тир определён по значению" : "";
 
     private static bool DifferentPriceRules(PriceOptions? before, PriceOptions? after)
     {
         static object Rules(PriceOptions settings) => (settings.Normal, settings.Magic,
-            settings.Rare, settings.Unique, settings.Tier, settings.Tolerance);
+            settings.Rare, settings.Unique, settings.Tier, settings.Tolerance, settings.TierSide, settings.ManualSearch);
         return !Equals(Rules(before ?? new()), Rules(after ?? new()));
     }
 
@@ -33,7 +36,14 @@ internal sealed partial class PriceWindow
         previewEquipment = preview.Equipment;
         currentFilters = preview.Filters;
         filters.SetItems(currentFilters);
-        meta = TierWarning(preview.TierFallback, preview.MissingTiers);
+        meta = TierWarning(preview.TierFallback, preview.MissingTiers, preview.TierEmpty, preview.TierInferred);
+        awaitingSearch = preview.WaitForSearch(preferences.Options);
+        if (awaitingSearch)
+        {
+            statusText = preview.TierFallback || preview.TierEmpty
+                ? "Выберите свойства вручную или измените порог и нажмите «Поиск»."
+                : "Проверьте галочки и нажмите «Поиск», чтобы узнать цену.";
+        }
         filters.Placeholder = "Нет свойств для сравнения.";
         Render();
     }
@@ -51,7 +61,7 @@ internal sealed partial class PriceWindow
 
     private void QueueFilterEdits(bool valid, string[] selected, Dictionary<string,double> minimums)
     {
-        if (busy || !hasItem || CooldownSeconds == 0) return;
+        if (busy || !hasItem || awaitingSearch || CooldownSeconds == 0) return;
         // Never replay the original filters after the user edits them.
         pendingPrice = valid ? () => CheckAsync(null, selected, minimums, retry: true) : null;
         cachedPrice = null;

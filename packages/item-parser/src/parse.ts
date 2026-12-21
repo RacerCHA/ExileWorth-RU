@@ -28,6 +28,8 @@ import {
 import { isAnnotationLine, parseAnnotation, stripRanges } from './advanced';
 import { separateReminders } from './reminders';
 import { normalizeRussianCopy, russianItem } from './russian';
+import { russianModifier } from './russianCatalogue';
+import hybrids from './data/poe2-hybrids.json';
 
 const RARITIES: Record<string, ItemRarity | 'currency' | 'gem' | 'divination'> = {
   Normal: 'normal',
@@ -125,26 +127,58 @@ function classifyModLine(line: string, annotation?: ModifierAnnotation): Modifie
 /** A cluster grant heading whose description follows on the next line. */
 const CLUSTER_GRANT_HEADING = /(?:^|\n)Added Small Passive Skills (?:also )?grant:$/;
 
+const hybridGroups = new Set(hybrids);
+const maxHybridLines = Math.max(...hybrids.map((group) => group.split('\n').length - 1));
+
+// Partial copies sometimes omit a heading. Do not copy the preceding tier
+// onto unrelated rolls. Only group complete known combinations of lines.
+function hybridLength(
+  lines: readonly string[],
+  start: number,
+  annotation: ModifierAnnotation,
+) {
+  if (
+    annotation.affix === 'unknown' ||
+    !lines[start + 1] ||
+    isAnnotationLine(lines[start + 1]!)
+  )
+    return 1;
+  let key: string = annotation.affix;
+  let count = 1;
+  for (let i = 0; i < maxHybridLines; i++) {
+    const line = lines[start + i];
+    if (!line || isAnnotationLine(line)) break;
+    const mod = classifyModLine(line, annotation);
+    if (mod.type !== (annotation.type ?? 'explicit')) break;
+    const text = /[а-яё]/i.test(mod.text) ? russianModifier(mod).text : mod.text;
+    key += '\n' + text.toLowerCase().replace(/\+?\d+(?:\.\d+)?/g, '#');
+    if (hybridGroups.has(key)) count = i + 1;
+  }
+  return count;
+}
+
 /**
  * Converts a run of free-text lines into modifiers, attaching any advanced
  * mod-description annotation to the modifier it introduces.
  */
 function toModifiers(lines: readonly string[]): Modifier[] {
   const modifiers: Modifier[] = [];
-  let pending: ModifierAnnotation | undefined;
   let declaredGroup: ModifierAnnotation | undefined;
-
-  for (const line of lines) {
+  let endsAt = 0;
+  for (const [index, line] of lines.entries()) {
     if (isAnnotationLine(line)) {
-      const annotation = parseAnnotation(line);
-      if (annotation !== null) {
-        pending = annotation;
-        declaredGroup = annotation.type ? annotation : undefined;
+      declaredGroup = parseAnnotation(line) ?? undefined;
+      if (declaredGroup) {
+        // Preserve object identity on all clauses of a hybrid. Crafting
+        // counts a shared prefix/suffix heading as one occupied slot.
+        endsAt =
+          declaredGroup.type && declaredGroup.affix === 'unknown'
+            ? lines.length
+            : index + 1 + hybridLength(lines, index + 1, declaredGroup);
         continue;
       }
-      // Unrecognized braces: keep the line rather than dropping it.
     }
-    const modifier = classifyModLine(line, pending ?? declaredGroup);
+    const modifier = classifyModLine(line, index < endsAt ? declaredGroup : undefined);
     const previous = modifiers.at(-1);
     // "Added Small Passive Skills grant:" can be copied with its description
     // on the next line. The two lines are one modifier; the description line
@@ -161,7 +195,6 @@ function toModifiers(lines: readonly string[]): Modifier[] {
           : {}),
         text: `${previous.text} ${modifier.text}`,
       };
-      pending = undefined;
       continue;
     }
     // Some cluster passive types span two copied lines (bows, traps/mines).
@@ -176,7 +209,6 @@ function toModifiers(lines: readonly string[]): Modifier[] {
         text: `${previous.text}\n${modifier.text}`,
       };
     } else modifiers.push(modifier);
-    pending = undefined;
   }
 
   return modifiers;

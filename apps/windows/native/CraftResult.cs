@@ -6,20 +6,97 @@ namespace ExileWorth.Windows;
 // estimate is deliberately distinct from a measured/modelled zero.
 internal sealed record CraftStep(string Orb, double Cost, double Chance, string? Id = null);
 internal sealed record CraftQuote(string Label, double? Median, int Count, double? Min = null, double? Max = null);
+internal enum CraftAdvice { Craft, Risk, Stop, Wait, NeedData }
 internal sealed record CraftResult(
     string Verdict, string Reason, string? Target = null, int? Prefixes = null, int? Suffixes = null,
     double? Chance = null, double? Expensive = null, double? Expected = null, double? Maximum = null,
     double? Budget = null, double? Threshold = null, double? Estimate = null, CraftStep[]? Steps = null,
     CraftQuote[]? Market = null, string[]? Details = null, string? Limit = null,
-    double? RetryAfterMs = null, string? RateSource = null)
+    double? RetryAfterMs = null, string? RateSource = null, string? ReasonCode = null)
 {
-    internal string Title => Verdict switch { "go" => "Можно начать", "stop" => "Стоп", _ => "Нет данных" };
+    // A worker response without the comparison data must never become a green
+    // recommendation. E.g. an interrupted market lookup may still have chances.
+    internal CraftAdvice Advice
+    {
+        get
+        {
+            if (Verdict == "stop") return CraftAdvice.Stop;
+            if (ReasonCode == "rate_limited" || RetryAfterMs is > 0) return CraftAdvice.Wait;
+            if (Verdict is not ("go" or "risk")) return CraftAdvice.NeedData;
+            if (Market is not { Length: >= 2 } || !Market.All(q => q is { Count: >= 3, Median: > 0 }) ||
+                Steps is not { Length: > 0 } || !Steps.All(s => s is { Cost: > 0 } && !string.IsNullOrWhiteSpace(s.Orb)) ||
+                string.IsNullOrWhiteSpace(Target) || Chance is not (> 0 and <= 1) ||
+                Expensive is not (>= 0 and <= 1) || Expensive > Chance + 1e-8 ||
+                Estimate is null || Threshold is not > 0 || Expected is not > 0 ||
+                Maximum is not > 0 || Budget is not > 0)
+                return CraftAdvice.NeedData;
+            if (Estimate <= 0 || Expensive <= 0 || Maximum > Budget || Market[0].Median >= Threshold)
+                return CraftAdvice.Stop;
+            if (!Market.Skip(1).Any(q => q.Median >= Threshold)) return CraftAdvice.NeedData;
+            return Verdict == "risk" || Expensive < 0.5 ? CraftAdvice.Risk : CraftAdvice.Craft;
+        }
+    }
+
+    internal string Title => Advice switch
+    {
+        CraftAdvice.Craft => "Крафтить",
+        CraftAdvice.Risk => "Выгодно, но рискованно",
+        CraftAdvice.Stop => "Не крафтить",
+        CraftAdvice.Wait => "Подождать цен",
+        _ => "Нужны данные",
+    };
+
+    internal string NextAction => Advice switch
+    {
+        CraftAdvice.Craft => $"Первый шаг · {Steps![0].Orb} за {Money(Steps[0].Cost)}",
+        CraftAdvice.Risk => "Для одной вещи лучше пропустить.",
+        CraftAdvice.Wait => "Сохраните сферы. Повторите расчёт после паузы.",
+        CraftAdvice.Stop when ReasonCode == "already_valuable" => "Сравните цены и продавайте без крафта.",
+        CraftAdvice.Stop => "Оставьте вещь как есть.",
+        _ when ReasonCode == "missing_prices" || Verdict is "go" or "risk" =>
+            "Не тратьте сферы до проверки цен.",
+        _ => "Пока не тратьте сферы.",
+    };
+
+    internal string Explanation
+    {
+        get
+        {
+            switch (Advice)
+            {
+                case CraftAdvice.Craft:
+                case CraftAdvice.Risk:
+                    string net = Estimate < 0.01 ? "меньше 0,01 ex прибыли" : Money(Estimate, true);
+                    string average = $"В среднем по серии {net} за вещь с учётом затрат.";
+                    if (Advice == CraftAdvice.Craft) return average + " После первого шага оцените вещь заново.";
+                    string misses = Expensive < 0.01 ? "Более 99" : "Около " + Math.Round(100 * (1 - Expensive!.Value));
+                    return average + Environment.NewLine + $"{misses} из 100 попыток без дорогого результата.";
+                case CraftAdvice.Wait:
+                    return "Торговля временно ограничена. Выгоду пока не оценить.";
+                case CraftAdvice.Stop:
+                    if (ReasonCode == "already_valuable" && Market is { Length: > 0 } && Market[0].Median is double price)
+                        return $"Похожие вещи уже стоят {Money(price)} при пороге {Money(Threshold)}.";
+                    if (ReasonCode == "over_budget" && Budget is not null)
+                        return $"План не укладывается в бюджет {Money(Budget)}.";
+                    if (Estimate < 0) return $"После затрат на сферы в среднем {Money(Estimate, true)} за вещь.";
+                    if (Estimate == 0) return "Прибавка к цене только покрывает стоимость сфер.";
+                    if (ReasonCode == "below_target" && Threshold is not null)
+                        return $"Даже у аналогов с нужным свойством медиана ниже {Money(Threshold)}.";
+                    if (Verdict is "go" or "risk") return "План не проходит проверку бюджета и выгоды.";
+                    return Reason;
+                default:
+                    return Verdict is "go" or "risk" ? "Не хватает данных для надёжной оценки выгоды." : Reason;
+            }
+        }
+    }
+
     private static readonly CultureInfo Russian = CultureInfo.GetCultureInfo("ru-RU");
 
     internal static string Percent(double? value) => value switch
     {
         null => "—",
         > 0 and < 0.001 => "<0,1%",
+        >= 0.4995 and < 0.5 => "<50%",
         > 0.999 and < 1 => ">99,9%",
         _ => (value.Value * 100).ToString("0.#", Russian) + "%",
     };
@@ -35,6 +112,9 @@ internal sealed record CraftResult(
 
     internal IEnumerable<string> Notes()
     {
+        if (Advice is CraftAdvice.Risk or CraftAdvice.Craft)
+            yield return "Плюс в среднем не гарантирует прибыль на одной вещи. Если шанс дорогого результата ниже 50%, риск помечен отдельно.";
+        if (Reason != Explanation && Verdict == "stop") yield return Reason;
         foreach (var detail in Details ?? [])
             if (!string.IsNullOrWhiteSpace(detail)) yield return detail;
         foreach (var quote in Market ?? [])
@@ -46,7 +126,7 @@ internal sealed record CraftResult(
     // introducing focusable controls over the game.
     internal string Describe()
     {
-        List<string?> lines = [Title, Reason, Target];
+        List<string?> lines = [Title, NextAction, Explanation, Target];
         if (Prefixes is not null && Suffixes is not null)
             lines.Add($"Префиксы {Prefixes}/3 · Суффиксы {Suffixes}/3");
         if (Chance is not null)

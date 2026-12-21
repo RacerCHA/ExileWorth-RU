@@ -53,3 +53,22 @@ await writeFile(
   JSON.stringify({ bases, mods }) + '\n',
 );
 log(Object.keys(bases).length, 'bases,', mods.length, 'modifiers');
+
+// A shared heading covers every line of a hybrid affix. Keep only the
+// supported combinations in the parser, not the Windows crafting catalogue.
+const hybrids = new Set(
+  mods
+    .filter((m) => m.text.includes('\n'))
+    .map(
+      (m) =>
+        (m.prefix ? 'prefix' : 'suffix') +
+        '\n' +
+        m.text
+          .toLowerCase()
+          .replace(/\+?(?:\(\d+(?:\.\d+)?-\d+(?:\.\d+)?\)|\d+(?:\.\d+)?)/g, '#'),
+    ),
+);
+await writeFile(
+  new URL('../packages/item-parser/src/data/poe2-hybrids.json', import.meta.url),
+  JSON.stringify([...hybrids].sort(), null, 2) + '\n',
+);

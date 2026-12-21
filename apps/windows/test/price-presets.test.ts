@@ -78,13 +78,13 @@ function fixture(game: 'poe2' | 'poe1' = 'poe2') {
     total: 0,
   });
   const engine = new PriceCheckEngine(client);
-  const check = (
+  const check = async (
     options?: PriceOptions,
     text: string | null = ring,
     keys: string[] | null = null,
     minimums?: Record<string, number>,
-  ) =>
-    engine.check(
+  ) => {
+    const result = await engine.check(
       text,
       'Standard',
       keys,
@@ -94,6 +94,9 @@ function fixture(game: 'poe2' | 'poe1' = 'poe2') {
       undefined,
       options,
     );
+    if (result.exchange !== null) throw new Error('Expected equipment result');
+    return result;
+  };
   const lastStats = () => search.mock.calls.at(-1)?.[1].query.stats[0]?.filters ?? [];
   return { check, search, lastStats, engine, client };
 }
@@ -127,54 +130,154 @@ describe('Windows price presets', () => {
     },
   );
 
-  it('skips only unranked explicit rolls when other affix tiers are known', async () => {
+  it('does not propagate an unrelated tier to a partially annotated copy', async () => {
     const { check, lastStats } = fixture();
-    const mixed = ring.replace(/\{ Суффикс «Саламандры».+\n/, '');
+    const mixed = ring
+      .replace(/\{ Суффикс «Саламандры».+\n/, '')
+      .replace('+12(11-15)%', '+67(60-70)%');
     const result = await check({ rare: 'atLeast', tier: 6 }, mixed);
     expect(result.missingTiers).toBe(true);
+    expect(result.tierFallback).toBe(false);
+    expect(
+      result.filters.find((row) => row.key.endsWith('explicit.fire'))?.label,
+    ).toMatch(/^T\?/);
     expect(lastStats()).toEqual([{ id: 'explicit.life', value: { min: 34 } }]);
   });
 
-  it.each(['atMost', 'atLeast'])(
-    'keeps all checkboxes and tolerance for %s when Ctrl+C contains no tiers',
-    async (rare) => {
-      const { check, lastStats, search } = fixture();
+  it.each([
+    ['atMost', ['explicit.life']],
+    ['atLeast', ['explicit.life', 'explicit.fire', 'explicit.lightning']],
+  ] as const)(
+    'infers full-base tier numbers for %s on a normal copy',
+    async (rare, expected) => {
+      const { check, lastStats, search, engine } = fixture();
       const ordinary = ring.replace(/^\{.+\n/gm, '').replace(/\(\d+-\d+\)/g, '');
       const options = { rare, tier: 6, tolerance: 10 };
+      const preview = engine.preview(ordinary, options);
       const result = await check(options, ordinary);
-      expect(lastStats()).toEqual([
-        { id: 'implicit.cold', value: { min: 22.5 } },
-        { id: 'explicit.life', value: { min: 30.6 } },
-        { id: 'explicit.fire', value: { min: 10.8 } },
-        { id: 'explicit.lightning', value: { min: 8.1 } },
-      ]);
+      expect(lastStats().map((row) => row.id)).toEqual(expected);
+      expect(lastStats()[0]).toEqual({ id: 'explicit.life', value: { min: 30.6 } });
       expect(
-        result.filters.filter((row) => row.enabled && /^\d+:/.test(row.key)),
-      ).toHaveLength(4);
+        result.filters
+          .filter((row) => row.label.startsWith('≈T'))
+          .map((row) => row.label.slice(0, 3)),
+      ).toEqual(['≈T6', '≈T7', '≈T8']);
+      expect(
+        preview.filters.filter((row) => row.enabled).map((row) => row.label),
+      ).toEqual(result.filters.filter((row) => row.enabled).map((row) => row.label));
       expect(result.filters.find((row) => row.combinedKeys)?.enabled).toBe(false);
-      expect(result.missingTiers).toBe(true);
-      expect(result.tierFallback).toBe(true);
-      expect(search).toHaveBeenCalledTimes(1);
-      const item = parsed(ordinary);
-      expect(
-        pricePreset(
-          item,
-          windowsFilters(item, new StatIndex(stats, { game: 'poe2' })),
-          options,
-        ),
-      ).toMatchObject({
-        tierFallback: true,
-        strict: true,
+      expect(result).toMatchObject({
+        missingTiers: false,
+        tierFallback: false,
+        tierInferred: true,
+        tierEmpty: false,
       });
-      // The fallback is only for initialization. An explicit empty manual selection is intentional.
+      expect(search).toHaveBeenCalledTimes(1);
       const manual = await check(options, null, []);
-      expect(manual.tierFallback).toBe(false);
+      expect(manual.filters.some((row) => row.label.startsWith('≈T'))).toBe(true);
       expect(lastStats()).toEqual([]);
       const advanced = await check(options);
-      expect(advanced.missingTiers).toBe(false);
+      expect(advanced.tierInferred).toBe(false);
       expect(lastStats()).toHaveLength(2);
     },
   );
+
+  it('refuses a broad automatic search when the only affix has no reliable tier', async () => {
+    const { check, search, lastStats } = fixture();
+    const bad =
+      'Item Class: Rings\nRarity: Rare\nDoom Loop\nSapphire Ring\n--------\nItem Level: 80\n--------\n+999 to maximum Life';
+    const options = { rare: 'atMost', tier: 3 };
+    const result = await check(options, bad);
+    expect(result).toMatchObject({
+      tierEmpty: true,
+      tierFallback: true,
+      missingTiers: true,
+      total: 0,
+    });
+    expect(search).not.toHaveBeenCalled();
+    const life = result.filters.find((row) => row.key.endsWith('explicit.life'))!;
+    expect(life.enabled).toBe(false);
+    await check(options, null, [life.key]);
+    expect(lastStats()).toEqual([{ id: 'explicit.life', value: { min: 999 } }]);
+  });
+
+  it.each(['Свойство-суффикс', 'Модификатор-суффикс', 'Суффикс', 'Расколотое Суффикс'])(
+    'reads %s with advanced tier and side labels',
+    (form) => {
+      const text = ring.replace(
+        'Суффикс «Саламандры» (Ранг: 7)',
+        form + ' «Саламандры» (Уровень свойства: 3)',
+      );
+      const item = parsed(text);
+      if (item.kind !== 'equipment') throw new Error('Expected ring');
+      expect(item.modifiers[2]?.annotation).toMatchObject({ affix: 'suffix', tier: 3 });
+    },
+  );
+
+  it.each([
+    ['prefix', ['explicit.life']],
+    ['suffix', ['explicit.lightning']],
+    ['both', ['explicit.life', 'explicit.lightning']],
+  ] as const)(
+    'uses only %s with tier number no greater than the threshold',
+    async (tierSide, expected) => {
+      const { check, lastStats } = fixture();
+      const result = await check({ rare: 'atMost', tier: 6, tierSide });
+      expect(lastStats().map((row) => row.id)).toEqual(expected);
+      expect(
+        result.filters.find((row) => row.key.endsWith('explicit.life'))?.label,
+      ).toMatch(/^T6 · /);
+      expect(
+        result.filters.find((row) => row.key.endsWith('explicit.lightning'))?.tooltip,
+      ).toContain('Суффикс');
+    },
+  );
+
+  it('groups both lines of a hybrid suffix under the same heading in RU and EN', () => {
+    for (const text of [
+      'Класс предмета: Кольца\nРедкость: Редкий\nВихрь\nКольцо с сапфиром\n--------\nУровень предмета: 82\n--------\n{ Суффикс "Свет" (Уровень: 1) — Мана }\n15% увеличение радиуса обзора\n21(18-22)% повышение скорости регенерации маны',
+      'Item Class: Rings\nRarity: Rare\nDoom Loop\nSapphire Ring\n--------\nItem Level: 82\n--------\n{ Suffix Modifier "Light" (Tier: 1) — Mana }\n15% increased Light Radius\n21(18-22)% increased Mana Regeneration Rate',
+    ]) {
+      const item = parsed(text);
+      if (item.kind !== 'equipment') throw new Error('Expected equipment');
+      expect(item.modifiers[0]?.annotation).toMatchObject({ affix: 'suffix', tier: 1 });
+      expect(item.modifiers[1]?.annotation).toBe(item.modifiers[0]?.annotation);
+      const preview = fixture().engine.preview(text, {
+        rare: 'atMost',
+        tier: 1,
+        tierSide: 'suffix',
+      });
+      expect(
+        preview.filters.filter((row) => row.enabled && row.label.startsWith('T1')),
+      ).toHaveLength(2);
+    }
+  });
+
+  it('never promotes a low item level to T1 or guesses a prefix/suffix on a merged rarity stat', () => {
+    const { engine } = fixture();
+    const text =
+      'Item Class: Rings\nRarity: Rare\nDoom Loop\nSapphire Ring\n--------\nItem Level: 71\n--------\n+39% to Fire Resistance\n11% increased Rarity of Items found';
+    const preview = engine.preview(text, { rare: 'atMost', tier: 1, tierSide: 'suffix' });
+    expect(
+      preview.filters.find((row) => row.label.includes('Fire Resistance')),
+    ).toMatchObject({ enabled: false, label: expect.stringMatching(/^≈T2/) });
+    expect(
+      preview.filters.find((row) => row.label.includes('Rarity of Items')),
+    ).toMatchObject({ enabled: false, label: expect.stringMatching(/^T\?/) });
+    expect(preview).toMatchObject({
+      tierEmpty: true,
+      tierFallback: false,
+      missingTiers: true,
+    });
+    const precise = engine.preview(text.replace('11%', '11(11-14)%'), {
+      rare: 'atMost',
+      tier: 2,
+      tierSide: 'suffix',
+    });
+    expect(
+      precise.filters.find((row) => row.label.includes('Rarity of Items')),
+    ).toMatchObject({ enabled: true, label: expect.stringMatching(/^≈T2/) });
+  });
 
   it('recomputes visible ticks locally when the setting changes, before a search', () => {
     const { engine, client, search } = fixture();
@@ -188,8 +291,11 @@ describe('Windows price presets', () => {
     expect(enabled({ rare: 'atMost', tier: 6 })).toEqual([34, 9]);
     const ordinary = ring.replace(/^\{.+\n/gm, '').replace(/\(\d+-\d+\)/g, '');
     const options = { rare: 'atMost', tier: 2 };
-    expect(enabled(options, ordinary)).toEqual([25, 34, 12, 9]);
-    expect(engine.preview(ordinary, options)).toMatchObject({ tierFallback: true });
+    expect(enabled(options, ordinary)).toEqual([]);
+    expect(engine.preview(ordinary, options)).toMatchObject({
+      tierEmpty: true,
+      tierFallback: false,
+    });
     expect(client.getStatIndex).not.toHaveBeenCalled();
     expect(client.getLeagues).not.toHaveBeenCalled();
     expect(search).not.toHaveBeenCalled();
@@ -206,8 +312,10 @@ describe('Windows price presets', () => {
   });
 
   it('respects a threshold above all known tiers even if no stat qualifies', async () => {
-    const { check, lastStats } = fixture();
+    const { check, lastStats, search } = fixture();
     const result = await check({ rare: 'atLeast', tier: 9 });
+    expect(result.tierEmpty).toBe(true);
+    expect(search).not.toHaveBeenCalled();
     expect(result.missingTiers).toBe(false);
     expect(lastStats()).toEqual([]);
   });
@@ -240,7 +348,7 @@ describe('Windows price presets', () => {
     ]);
   });
 
-  it('uses item totals for all and untiered fallback, preserving base selectors and original rows', () => {
+  it('uses item totals only for all, preserving base selectors and original rows', () => {
     const item = parsed(
       'Item Class: Bows\nRarity: Rare\nTest\nShort Bow\n--------\nPhysical Damage: 10-30\nAttacks per Second: 1.50\n--------\nItem Level: 80',
     );
@@ -253,9 +361,9 @@ describe('Windows price presets', () => {
       min: 24,
     });
     expect(tiers.rows.find((row) => row.key === 'property:pdps')).toMatchObject({
-      selected: true,
+      selected: false,
     });
-    expect(tiers).toMatchObject({ tierFallback: true });
+    expect(tiers).toMatchObject({ tierEmpty: true });
     expect(all.rows.filter((row) => row.key.startsWith('base:'))).toEqual(
       saved.filter((row) => row.key.startsWith('base:')),
     );
@@ -286,12 +394,16 @@ describe('Windows price presets', () => {
       const item = { ...equipment, rarity };
       const rows = windowsFilters(item, new StatIndex(stats, { game: 'poe2' }));
       expect(pricePreset(item, rows, { [rarity]: 'all' }).strict).toBe(true);
-      expect(pricePreset(item, rows, { [rarity]: 'smart' })).toEqual({
-        rows,
+      const smart = pricePreset(item, rows, { [rarity]: 'smart' });
+      expect(smart).toMatchObject({
         strict: false,
         missingTiers: false,
         tierFallback: false,
+        tierEmpty: false,
       });
+      expect(smart.rows.filter((row) => row.selected).map((row) => row.key)).toEqual(
+        rows.filter((row) => row.selected).map((row) => row.key),
+      );
     },
   );
 

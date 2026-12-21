@@ -40,7 +40,7 @@ internal sealed partial class DesktopPages
             string unit, params int[] values) =>
             Choice(title, read, write, values.Select(value => (value, value + unit)).ToArray());
         (string, string)[] rules = [("smart", "Автовыбор"), ("all", "Все свойства"),
-            ("atLeast", "Тир ≥ порога"), ("atMost", "Тир ≤ порога")];
+            ("atMost", "От T1 до порога"), ("atLeast", "От порога и слабее")];
         FlatButton ForAll(string mode, string label)
         {
             var button = new FlatButton(ButtonKind.Chip, label) { AccessibleName = label + " для всех редкостей" };
@@ -53,23 +53,36 @@ internal sealed partial class DesktopPages
             });
             return button;
         }
-        var tier = Number("Порог тира", o => o.Tier, (o, v) => o with { Tier = v }, "", Enumerable.Range(1, 15).ToArray());
-        refresh.Add(() => tier.Enabled = Read().RequiresTiers);
-        var quick = Ui.Row(ForAll("all", "Все свойства"), ForAll("smart", "Автовыбор"));
+        var tier = Choice("Порог тира", o => o.Tier, (o, v) => o with { Tier = v },
+            Enumerable.Range(1, 15).Select(value => (value, $"T{value}")).ToArray());
+        var side = Choice("Какие свойства", o => o.TierSide, (o, v) => o with { TierSide = v },
+            ("both", "Префиксы и суффиксы"), ("prefix", "Только префиксы"), ("suffix", "Только суффиксы"));
+        var example = Ui.Label("", WindowTheme.Sans(9), WindowTheme.Muted, true);
+        refresh.Add(() =>
+        {
+            var options = Read();
+            tier.Enabled = side.Enabled = options.RequiresTiers;
+            string top = options.Tier == 1 ? "только T1" : $"T1–T{options.Tier}";
+            example.Text = !options.RequiresTiers
+                ? "Чтобы отобрать лучшие свойства, выберите «От T1 до порога» для нужной редкости."
+                : $"«От T1 до порога» включает {top}. «От порога и слабее» включает T{options.Tier} и более слабые тиры. " +
+                  "Знак ≈ означает оценку по значению. Неизвестные тиры пропускаются.";
+        });
+        var quick = Ui.Row(ForAll("atMost", "От T1 до порога"), ForAll("all", "Все свойства"), ForAll("smart", "Автовыбор"));
         quick.Margin = new Padding(0, 0, 0, 8);
         stack.Add(Ui.Section("Оценка в PoE 2",
-            "«Все свойства» отмечает отдельные модификаторы и показатели экипировки. Суммы внизу заменяют отдельные свойства. " +
-            "Только автовыбор может ослабить фильтры, если предложений нет.",
+            "T1 — лучший тир. Порог включается в отбор. Автовыбор может ослабить условия поиска, если предложений нет.",
             Ui.Eyebrow("Для всех редкостей"), quick,
             Choice("Обычные", o => o.Normal, (o, v) => o with { Normal = v }, rules),
             Choice("Волшебные", o => o.Magic, (o, v) => o with { Magic = v }, rules),
             Choice("Редкие", o => o.Rare, (o, v) => o with { Rare = v }, rules),
             Choice("Уникальные", o => o.Unique, (o, v) => o with { Unique = v }, rules),
-            tier,
-            Ui.Label("Порог действует для режимов «Тир ≥ порога» и «Тир ≤ порога». Они включают подробное копирование " +
-                "(Ctrl + Alt + C). Если у части свойств нет тира, они пропускаются. Если тиров нет совсем, отмечаются все свойства.",
-                WindowTheme.Sans(9), WindowTheme.Muted, true),
-            Number("Снизить минимумы на", o => o.Tolerance, (o, v) => o with { Tolerance = v }, "%", 0, 5, 10, 20)));
+            tier, side, example,
+            Number("Снизить минимумы на", o => o.Tolerance, (o, v) => o with { Tolerance = v }, "%", 0, 5, 10, 20),
+            Choice("Цены экипировки", o => o.ManualSearch, (o, v) => o with { ManualSearch = v },
+                (false, "Сразу при оценке"), (true, "По кнопке «Поиск»")),
+            Ui.Label("Для экономии запросов выберите поиск по кнопке. При оценке сначала появятся свойства и галочки.",
+                WindowTheme.Sans(9), WindowTheme.Muted, true)));
         stack.Add(Ui.Section("Крафт в PoE 2",
             "План добавления свойств обычными сферами. Цены в сферах возвышения (ex). " +
             "Порог цены относится к объявлениям о похожих вещах. После каждого шага оцените вещь заново и уменьшите оставшийся бюджет.",

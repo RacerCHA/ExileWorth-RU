@@ -469,7 +469,7 @@ internal sealed partial class PriceWindow : Form
         pages.SyncStartup(preferences);
         pages.SyncStatus(game, ListingStatus);
         RefreshSellersFilter();
-        if (hasItem && exchange is null) await RunAsync(() => CheckAsync(null, selected ?? filters.Selected, minimums ?? filters.Minimums));
+        if (hasItem && !awaitingSearch && exchange is null) await RunAsync(() => CheckAsync(null, selected ?? filters.Selected, minimums ?? filters.Minimums));
         else Render();
     }
 
@@ -1021,7 +1021,7 @@ internal sealed partial class PriceWindow : Form
         string? text;
         try
         {
-            text = await GameHotkey.CopyItemAsync(game, trigger, preferences.AdvancedItemCopy != true && !(this.game == "poe2" && preferences.Options?.RequiresTiers == true));
+            text = await GameHotkey.CopyItemAsync(game, trigger, this.game, preferences.AdvancedItemCopy == true);
             if (this.game == "poe2" && text is not null && Runeshapes.NeedsScan(text))
             {
                 statusText = "Распознавание наград экспедиции…";
@@ -1143,7 +1143,7 @@ internal sealed partial class PriceWindow : Form
         int seconds = CooldownSeconds;
         string message = seconds > 0 ? CooldownMessage(seconds) : statusText;
         string title = itemName ?? (busy ? "Проверка цен…" : hasItem ? "Неизвестный предмет" : "Выберите предмет");
-        hero.Show(title, rewardSummary is not null || exchange is not null && seconds == 0 ? meta : message, typical, total, exchange is not null);
+        hero.Show(title, rewardSummary is not null || (exchange is not null || awaitingSearch && meta.Length > 0) && seconds == 0 ? meta : message, typical, total, exchange is not null);
         listings.Exchange = exchange is not null;
         listings.ExchangeUnit = exchange?.Unit ?? "chaos";
         pricesHeading.Text = exchange is null ? "ПРЕДЛОЖЕНИЯ" : "КУРСЫ ОБМЕНА";
@@ -1172,7 +1172,7 @@ internal sealed partial class PriceWindow : Form
         if (busy || listingCurrency == id) return;
         listingCurrency = id;
         RefreshCurrencyFilter();
-        if (hasItem) await RunAsync(() => CheckAsync(null, selected ?? filters.Selected, minimums ?? filters.Minimums));
+        if (hasItem && !awaitingSearch) await RunAsync(() => CheckAsync(null, selected ?? filters.Selected, minimums ?? filters.Minimums));
         else Render();
     }
 
@@ -1221,7 +1221,7 @@ internal sealed partial class PriceWindow : Form
             if (text is not null)
             {
                 await ShowPreviewAsync(text);
-                if (IsDisposed || quitting || nextCapture != null) return;
+                if (IsDisposed || quitting || nextCapture != null || awaitingSearch) return;
             }
             if (CooldownSeconds > 0)
             {
@@ -1287,9 +1287,9 @@ internal sealed partial class PriceWindow : Form
         statusText = result.Total == 0
             ? filters.HasProperties ? "Нет совпадений. Измените фильтры ⚙ и нажмите «Поиск»." : $"Нет совпадений в {scope}. Снимите фильтры или выберите «Все валюты»."
             : $"Показано {result.Listings.Length} из {result.Total:N0} · от дешёвых к дорогим · {scope}";
-        if (result.TierFallback || result.MissingTiers)
+        if (result.TierFallback || result.MissingTiers || result.TierEmpty || result.TierInferred)
         {
-            string warning = TierWarning(result.TierFallback, result.MissingTiers) + " · ";
+            string warning = TierWarning(result.TierFallback, result.MissingTiers, result.TierEmpty, result.TierInferred) + " · ";
             meta = warning + meta;
             statusText = warning + statusText;
         }
@@ -1400,7 +1400,7 @@ internal sealed partial class PriceWindow : Form
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { }
         SetLeagues(pages.Available, entry.Id);
-        if (hasItem) await RunAsync(() => CheckAsync(null, !filters.HasFilters ? null : filters.Selected, filters.Minimums));
+        if (hasItem && !awaitingSearch) await RunAsync(() => CheckAsync(null, !filters.HasFilters ? null : filters.Selected, filters.Minimums));
     }
 
     private void Reveal()

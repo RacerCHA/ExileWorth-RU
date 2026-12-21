@@ -435,12 +435,12 @@ internal sealed partial class DesktopPages : IDisposable
                 "Запуск с Windows можно отключить.", WindowTheme.Sans(8.5f), WindowTheme.Dim, wrap: true),
             steamCopy));
 
-        var advancedCopy = new Toggle { Checked = current.AdvancedItemCopy == true, AccessibleName = "Копировать подробное описание" };
+        var advancedCopy = new Toggle { Checked = current.AdvancedItemCopy == true, AccessibleName = "Подробное копирование в PoE 1" };
         advancedCopy.CheckedChanged += (_, _) => Apply(current with { AdvancedItemCopy = advancedCopy.Checked });
         stack.Add(Ui.Section("Копирование предмета",
-            "Обычное копирование использует Ctrl + C. Если подробное описание закрепляет подсказку, измените клавишу её закрепления в игре или включите обычное копирование.",
-            SwitchRow(advancedCopy, "Копировать подробное описание",
-                "Ctrl + Alt + C копирует расширенные сведения о свойствах. При фильтрации по тиру в PoE 2 включается автоматически. Если Alt закрепляет подсказки в игре, подсказка останется на экране.")));
+            "В PoE 2 подробное описание уже копируется по Ctrl + C. Если в игре Alt закрепляет подсказки, назначьте на оценку свободную клавишу без Alt, например F6.",
+            SwitchRow(advancedCopy, "Подробное копирование в PoE 1",
+                "Только для PoE 1. Использовать Ctrl + Alt + C вместо Ctrl + C.")));
 
         // Updates.
         var updateText = Ui.Label("", WindowTheme.Sans(9.5f), WindowTheme.Body, wrap: true);

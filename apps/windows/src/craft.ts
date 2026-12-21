@@ -164,16 +164,13 @@ export function prepareCraft(
         return signature(line) === signature(mod.text);
       });
     });
-    // With advanced copy, an unannotated continuation belongs to the
-    // preceding affix. A new named affix cannot be part of a hybrid.
-    if (
-      row.annotation &&
-      explicit[i + 1] &&
-      !explicit[i + 1]!.annotation &&
-      matches.some((m) => m.text.includes('\n'))
-    ) {
+    // A single advanced heading can span multiple stats. Prefer its exact
+    // length over a standalone mod whose text equals the first line.
+    if (row.annotation && row.annotation.affix !== 'unknown') {
+      let count = 1;
+      while (explicit[i + count]?.annotation === row.annotation) count++;
       for (let index = matches.length - 1; index >= 0; index--)
-        if (!matches[index]!.text.includes('\n')) matches.splice(index, 1);
+        if (matches[index]!.text.split('\n').length !== count) matches.splice(index, 1);
     }
     const first = matches[0];
     if (

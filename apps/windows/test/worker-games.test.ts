@@ -118,26 +118,31 @@ describe('Windows worker keeps each game apart', () => {
         '+23% к сопротивлению молнии',
       ].join('\n'),
     };
-    for (const rare of ['all', 'atLeast']) {
-      const { result, urls } = await ask({ ...request, options: { rare, tier: 6 } });
+    for (const rare of ['all', 'atMost', 'atLeast']) {
+      const { result, urls } = await ask({ ...request, options: { rare, tier: 4 } });
       expect(urls).toEqual([]);
       expect(result).toMatchObject({
         itemName: 'Гнев ветра',
-        tierFallback: rare === 'atLeast',
+        tierFallback: false,
+        tierInferred: true,
+        tierEmpty: false,
         filters: expect.arrayContaining([
           expect.objectContaining({
             key: '0:explicit.stat_3299347043',
-            enabled: true,
+            label: expect.stringMatching(/^≈T3 · /),
+            enabled: rare !== 'atLeast',
             min: 82,
           }),
           expect.objectContaining({
             key: '1:explicit.stat_3372524247',
-            enabled: true,
+            label: expect.stringMatching(/^≈T3 · /),
+            enabled: rare !== 'atLeast',
             min: 31,
           }),
           expect.objectContaining({
             key: '2:explicit.stat_1671376347',
-            enabled: true,
+            label: expect.stringMatching(/^≈T5 · /),
+            enabled: rare !== 'atMost',
             min: 23,
           }),
         ]),
@@ -182,7 +187,7 @@ describe('Windows worker keeps each game apart', () => {
       itemName: 'Кольцо вихря',
       filters: expect.arrayContaining([
         expect.objectContaining({
-          label: '+70 к максимуму здоровья',
+          label: '≈T4 · +70 к максимуму здоровья',
           enabled: true,
           min: 70,
         }),

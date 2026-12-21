@@ -71,7 +71,7 @@ function tradeClient(game: Game) {
           ? AbortSignal.any([AbortSignal.timeout(15_000), options.signal])
           : AbortSignal.timeout(15_000),
       }),
-    userAgent: 'ExileWorth-RU/0.2.1 (https://github.com/RacerCHA/ExileWorth-RU)',
+    userAgent: 'ExileWorth-RU/0.2.2 (https://github.com/RacerCHA/ExileWorth-RU)',
     game,
   });
 }
@@ -93,7 +93,7 @@ const gameOf = (game: unknown): Game => (isGame(game) ? game : 'poe1');
 const engineFor = (game: unknown) => engines[gameOf(game)];
 const historyClient = (game: Game) =>
   new CurrencyHistoryClient({
-    userAgent: 'ExileWorth-RU/0.2.1 (https://github.com/RacerCHA/ExileWorth-RU)',
+    userAgent: 'ExileWorth-RU/0.2.2 (https://github.com/RacerCHA/ExileWorth-RU)',
     fetch: (url, options) =>
       fetch(url, { ...options, signal: AbortSignal.timeout(15_000) }),
     game,
@@ -111,7 +111,7 @@ function marketCatalog(game: Game, rewards = false): Promise<MarketCatalog> {
   if (catalog === undefined) {
     catalog = loadMarketCatalog(
       (url, options) => fetch(url, { ...options, signal: AbortSignal.timeout(20_000) }),
-      'ExileWorth-RU/0.2.1 (https://github.com/RacerCHA/ExileWorth-RU)',
+      'ExileWorth-RU/0.2.2 (https://github.com/RacerCHA/ExileWorth-RU)',
       rewards ? Promise.resolve(null) : clients[game].getStaticData(),
       game,
     ).catch((error: unknown) => {

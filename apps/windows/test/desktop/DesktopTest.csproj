@@ -17,6 +17,9 @@
     <Compile Include="../../native/TradeLogFilter.cs" Link="TradeLogFilter.cs" />
     <Compile Include="../../native/Runeshapes.cs" Link="Runeshapes.cs" />
     <Compile Include="../../native/BindingProfile.cs" Link="BindingProfile.cs" />
+    <Compile Include="../../native/ButtonReader.cs" Link="ButtonReader.cs" />
+    <Compile Include="../../native/GameClients.cs" Link="GameClients.cs" />
+    <Compile Include="../../native/GameHotkey.cs" Link="GameHotkey.cs" />
     <Compile Include="../../native/DesktopPreferences.cs" Link="DesktopPreferences.cs" />
   </ItemGroup>
 </Project>

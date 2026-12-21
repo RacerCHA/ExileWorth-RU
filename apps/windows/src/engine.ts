@@ -60,6 +60,8 @@ export class PriceCheckEngine {
   private filters: WindowsFilter[] = [];
   private strictPreset = false;
   private tierFallback = false;
+  private tierEmpty = false;
+  private tierInferred = false;
   private liveIndex?: StatIndex;
   private missingTiers = false;
 
@@ -76,12 +78,14 @@ export class PriceCheckEngine {
       return { itemName, filters: [], equipment: false };
     const stats =
       this.liveIndex ?? (offlineIndex ??= new StatIndex(previewStats, { game: 'poe2' }));
-    const preset = pricePreset(item, windowsFilters(item, stats), options);
+    const preset = pricePreset(item, windowsFilters(item, stats), options ?? {});
     return {
       itemName,
       equipment: true,
       filters: displayFilters(preset.rows),
       tierFallback: preset.tierFallback,
+      tierEmpty: preset.tierEmpty,
+      tierInferred: preset.tierInferred,
       missingTiers: preset.missingTiers,
     };
   }
@@ -154,12 +158,14 @@ export class PriceCheckEngine {
       const preset = pricePreset(
         item,
         windowsFilters(item, stats),
-        game === 'poe2' && !enabled ? options : undefined,
+        game === 'poe2' ? (enabled === null ? (options ?? {}) : {}) : undefined,
       );
       this.filters = preset.rows;
       this.strictPreset = preset.strict;
       this.missingTiers = preset.missingTiers;
       this.tierFallback = preset.tierFallback;
+      this.tierEmpty = preset.tierEmpty;
+      this.tierInferred = preset.tierInferred;
     }
     const requested = enabled === null ? null : new Set(enabled);
     let filters = this.filters;
@@ -189,6 +195,32 @@ export class PriceCheckEngine {
       filters = filters.map((filter) =>
         combined.has(filter.key) ? { ...filter, selected: false } : filter,
       );
+    const itemName = displayName + itemStateSuffix(item, 'ru');
+    const details = {
+      itemName,
+      missingTiers: enabled === null && this.missingTiers,
+      tierFallback: enabled === null && this.tierFallback,
+      tierEmpty: enabled === null && this.tierEmpty,
+      tierInferred: this.tierInferred,
+      skippedRolls: skippedRussianRolls(item, filters),
+    };
+    // Empty tier presets should never ask the market for the price of an
+    // unfiltered category. Keep editable rows for an explicit manual search.
+    if (details.tierEmpty) {
+      return {
+        ...details,
+        leagues,
+        exchange: null,
+        selected,
+        status: listingStatus,
+        total: 0,
+        listings: [],
+        typical: null,
+        filters: displayFilters(filters),
+        tradeUrl: '',
+        watch: null,
+      };
+    }
     const makeQuery = () => {
       const query = buildQuery(item, filters, {
         baseTypes,
@@ -233,7 +265,6 @@ export class PriceCheckEngine {
       false,
       check,
     );
-    const itemName = displayName + itemStateSuffix(item, 'ru');
     const first = firstAsk(search.result, fetched);
     const byId = new Map(fetched.map((entry) => [entry.id, entry]));
     const listings = toPricedListings(
@@ -250,10 +281,7 @@ export class PriceCheckEngine {
       total: search.total,
       listings,
       typical: await this.typical(selected, listings),
-      itemName,
-      missingTiers: enabled === null && this.missingTiers,
-      skippedRolls: skippedRussianRolls(item, filters),
-      tierFallback: enabled === null && this.tierFallback,
+      ...details,
       filters: displayFilters(filters),
       watch: first && {
         url: tradeSearchUrl(selected, search.id, game),

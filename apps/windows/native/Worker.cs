@@ -99,9 +99,15 @@ internal sealed class TradeException(string message, string? code = null, double
 }
 
 internal record LeagueResult(League[] Leagues, string? Selected);
-internal record ItemPreview(string ItemName, Modifier[] Filters, bool Equipment = false, bool MissingTiers = false, bool TierFallback = false);
+internal record ItemPreview(string ItemName, Modifier[] Filters, bool Equipment = false, bool MissingTiers = false,
+    bool TierFallback = false, bool TierEmpty = false, bool TierInferred = false)
+{
+    public bool WaitForSearch(PriceOptions? options) =>
+        Equipment && (TierEmpty || TierFallback || options?.ManualSearch == true);
+}
 internal record PriceResult(League[] Leagues, string Selected, int Total, Listing[] Listings,
-    Modifier[] Filters, string TradeUrl, string? ItemName, TypicalPrice? Typical, ExchangeQuote? Exchange = null, WatchItem? Watch = null, int SkippedRolls = 0, bool MissingTiers = false, bool TierFallback = false);
+    Modifier[] Filters, string? TradeUrl, string? ItemName, TypicalPrice? Typical, ExchangeQuote? Exchange = null, WatchItem? Watch = null,
+    int SkippedRolls = 0, bool MissingTiers = false, bool TierFallback = false, bool TierEmpty = false, bool TierInferred = false);
 internal record ExchangeItem(string Id, string Name);
 /// <summary>PerItemChaos and StackChaos are priced in Unit: chaos on PoE 1, exalted on PoE 2.</summary>
 internal record ExchangeQuote(double? PerItemChaos, double? StackChaos, int Quantity, long UpdatedAt, ExchangeItem Item, string Unit = "chaos");

@@ -174,11 +174,29 @@ const key = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim();
 function annotation(line: string): string {
   const clean = line
     .replace(/[«»“”]/g, '"')
-    .replace(/\(\s*(?:уровень|ур\.?|ранг|тир|[тt])\s*:?\s*(\d+)\s*\)/gi, '(Tier: $1)');
+    .replace(
+      /\(\s*(?:уровень|ур\.?|ранг|тир|[тt])(?:\s+(?:свойства|модификатора))?\s*:?\s*(\d+)\s*\)/gi,
+      '(Tier: $1)',
+    );
   return clean.replace(/^(\{\s*)([^"—–(}]+)/, (match, start: string, head: string) => {
-    const label = key(head);
-    if (/^(?:модификатор )?префикс/.test(label)) return start + 'Prefix Modifier ';
-    if (/^(?:модификатор )?суффикс/.test(label)) return start + 'Suffix Modifier ';
+    const label = key(head).replace(/[\s\-‐‑]+/g, ' ');
+    const affix =
+      /^(?:(расколот|ремесленн|очерненн)(?:ое|ый) )?(?:(?:модификатор|свойство) )?(префикс|суффикс)/.exec(
+        label,
+      );
+    if (affix) {
+      const special =
+        affix[1] === 'расколот'
+          ? 'Fractured '
+          : affix[1] === 'ремесленн'
+            ? 'Crafted '
+            : affix[1] === 'очерненн'
+              ? 'Desecrated '
+              : '';
+      return (
+        start + special + (affix[2] === 'префикс' ? 'Prefix' : 'Suffix') + ' Modifier '
+      );
+    }
     const group =
       groups[label] ?? groups[label.replace(/ (?:свойство|префикс|суффикс)$/, '')];
     return group ? start + group + ' Modifier ' : match;

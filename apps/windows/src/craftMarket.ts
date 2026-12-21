@@ -26,7 +26,20 @@ interface CraftQuote {
   max: number | null;
 }
 interface CraftView {
-  verdict: 'go' | 'stop' | 'unknown';
+  verdict: 'go' | 'risk' | 'stop' | 'unknown';
+  reasonCode:
+    | 'rate_limited'
+    | 'missing_prices'
+    | 'unsupported'
+    | 'profitable'
+    | 'over_budget'
+    | 'no_chance'
+    | 'min_chance'
+    | 'already_valuable'
+    | 'below_target'
+    | 'not_profitable'
+    | 'blocked'
+    | 'risk';
   reason: string;
   target?: string;
   prefixes?: number;
@@ -64,7 +77,10 @@ export async function craftReport(
   check?: PriceRequest,
   offline = false,
 ): Promise<CraftView> {
-  const unknown = (reason: string): CraftView => ({ verdict: 'unknown', reason });
+  const unknown = (
+    reason: string,
+    reasonCode: CraftView['reasonCode'] = 'unsupported',
+  ): CraftView => ({ verdict: 'unknown', reason, reasonCode });
   if (client.game !== 'poe2' || (!league && !offline))
     return unknown('Выберите торговую лигу PoE 2.');
   const parsed = parseItemText(text);
@@ -73,6 +89,7 @@ export async function craftReport(
   if (typeof plan === 'string')
     return {
       verdict: plan.startsWith('Стоп.') ? 'stop' : 'unknown',
+      reasonCode: plan.startsWith('Стоп.') ? 'blocked' : 'unsupported',
       reason: plan.replace(/^Стоп\. /, ''),
     };
   const { item } = plan;
@@ -148,6 +165,13 @@ export async function craftReport(
       ...waitInfo(),
       limit: '',
       verdict: missingRate ? 'unknown' : 'stop',
+      reasonCode: missingRate
+        ? offline || limited
+          ? 'rate_limited'
+          : 'missing_prices'
+        : limit
+          ? 'over_budget'
+          : 'no_chance',
       reason: limit || 'В пределах выбранных шагов модель не достигла цели.',
     };
   }
@@ -158,11 +182,21 @@ export async function craftReport(
     expensive = 0;
   let complete = true;
   const summaryWithCosts = { ...summary, expected, maximum, chance, market };
+  // An explicit player constraint can rule the route out locally. In that case
+  // there is no reason to spend up to three search + fetch pairs on prices.
+  if (chance * 100 < (options.minChance ?? 0))
+    return {
+      ...summaryWithCosts,
+      ...waitInfo(),
+      verdict: 'stop',
+      reasonCode: 'min_chance',
+      reason: 'Шанс ниже вашего минимума ' + options.minChance + '%.',
+    };
   if (offline || limited)
     return {
       ...summaryWithCosts,
       ...waitInfo(),
-      ...unknown('Лимит торговли. Доступен расчёт без цен.'),
+      ...unknown('Лимит торговли. Доступен расчёт без цен.', 'rate_limited'),
     };
   try {
     const stats = await client.getStatIndex();
@@ -238,6 +272,17 @@ export async function craftReport(
     const before = await quote(item.rarity, filters);
     current = median(before);
     market.push(quoteRow('Сейчас', before));
+    if (complete && current !== null && current >= threshold)
+      return {
+        ...summaryWithCosts,
+        verdict: 'stop',
+        reasonCode: 'already_valuable',
+        reason: 'Цена похожих вещей уже достигла вашего порога.',
+        details: [
+          ...details,
+          'Порог достигнут до крафта. Цены после улучшения не запрашивались.',
+        ],
+      };
     for (const [rarity, probability, name] of [
       ['rare', rareChance, 'Редкий'],
       ['magic', magicChance, 'Волшебный'],
@@ -277,10 +322,6 @@ export async function craftReport(
     estimate,
     expensive: complete ? expensive : null,
   };
-  if (chance * 100 < (options.minChance ?? 0))
-    return { ...result, verdict: 'stop', reason: 'Шанс ниже выбранного минимума.' };
-  if (current !== null && current >= threshold)
-    return { ...result, verdict: 'stop', reason: 'Вещь уже достигла порога цены.' };
   if (!complete || estimate === null)
     return {
       ...result,
@@ -288,19 +329,35 @@ export async function craftReport(
         limited
           ? 'Торговля временно ограничена.'
           : 'Мало сопоставимых цен для оценки выгоды.',
+        limited ? 'rate_limited' : 'missing_prices',
       ),
     };
   if (!expensive)
     return {
       ...result,
       verdict: 'stop',
+      reasonCode: 'below_target',
       reason: 'Медиана аналогов с целью ниже порога.',
     };
   if (estimate <= 0)
     return {
       ...result,
       verdict: 'stop',
+      reasonCode: 'not_profitable',
       reason: 'Средняя прибавка не покрывает затраты.',
     };
-  return { ...result, verdict: 'go', reason: 'После первого шага оцените вещь заново.' };
+  // A positive expectation is not a typical outcome for a single item.
+  if (expensive < 0.5)
+    return {
+      ...result,
+      verdict: 'risk',
+      reasonCode: 'risk',
+      reason: 'Средняя выгода положительна, но чаще цель не достигается.',
+    };
+  return {
+    ...result,
+    verdict: 'go',
+    reasonCode: 'profitable',
+    reason: 'После первого шага оцените вещь заново.',
+  };
 }

@@ -1,6 +1,7 @@
 import type { ParsedItem } from '@vaaluation/shared-types';
 import { applyMinimumPreset } from '@vaaluation/trade-client';
 import type { WindowsFilter } from './filters';
+import { affixTiers } from './affixTiers';
 
 export interface PriceOptions {
   normal?: string;
@@ -8,6 +9,7 @@ export interface PriceOptions {
   rare?: string;
   unique?: string;
   tier?: number;
+  tierSide?: string;
   tolerance?: number;
   goal?: string;
   budget?: number;
@@ -24,47 +26,83 @@ export function pricePreset(
   options?: PriceOptions,
 ) {
   if (item.kind !== 'equipment' || !options)
-    return { rows, strict: false, missingTiers: false, tierFallback: false };
+    return {
+      rows,
+      strict: false,
+      missingTiers: false,
+      tierFallback: false,
+      tierEmpty: false,
+      tierInferred: false,
+    };
   const mode = options[item.rarity];
   const byTier = mode === 'atLeast' || mode === 'atMost';
   const strict = mode === 'all' || byTier;
   const tier = options.tier ?? 5;
-  const modifier = (row: WindowsFilter) => {
+  const side =
+    options.tierSide === 'prefix' || options.tierSide === 'suffix'
+      ? options.tierSide
+      : 'both';
+  const affixes = affixTiers(item);
+  let missingTiers = false;
+  let tierInferred = false;
+  let known = 0;
+  let selectedCount = 0;
+  const chosen = rows.map((row) => {
+    if (row.choices || row.key.startsWith('base:')) return row;
+    // A combined estimate replaces the individual rolls. Enabling both
+    // would cause the query builder to silently drop the individual rolls.
+    if (row.key.startsWith('combined:'))
+      return strict ? { ...row, selected: false } : row;
+    if (row.key.startsWith('property:'))
+      return strict ? { ...row, selected: mode === 'all', min: row.value } : row;
     const index = /^(\d+):/.exec(row.key)?.[1];
-    return index === undefined ? undefined : item.modifiers[Number(index)];
-  };
-  // Ctrl+C and some item types provide no tiers. Keep real filters active and
-  // report the fallback, but never override a known tier below/above the cutoff.
-  const tierFallback =
-    byTier &&
-    rows.some((row) => row.key.startsWith('property:') || modifier(row)) &&
-    !rows.some((row) => modifier(row)?.annotation?.tier !== undefined);
-  const all = mode === 'all' || tierFallback;
-  let missingTiers = tierFallback;
-  const chosen = strict
-    ? rows.map((row) => {
-        if (row.choices || row.key.startsWith('base:')) return row;
-        // A combined estimate replaces the individual rolls. Enabling both
-        // would cause the query builder to silently drop the individual rolls.
-        if (row.key.startsWith('combined:')) return { ...row, selected: false };
-        if (row.key.startsWith('property:'))
-          return { ...row, selected: all, min: row.value };
-        const mod = modifier(row);
-        if (!mod) return row;
-        const actual = mod.annotation?.tier;
-        if (
-          byTier &&
-          actual === undefined &&
-          (mod.type === 'explicit' || mod.type === 'fractured')
-        )
-          missingTiers = true;
-        const selected =
-          all ||
-          (actual !== undefined &&
-            (mode === 'atLeast' ? actual >= tier : actual <= tier));
-        return { ...row, selected, min: row.value };
-      })
-    : rows;
+    if (index === undefined) return row;
+    const info = affixes[Number(index)];
+    let selected = mode === 'all';
+    if (info) {
+      const actual = info.tier;
+      const sideMatches = side === 'both' || side === info.side;
+      const kind =
+        info.side === 'prefix'
+          ? 'Префикс'
+          : info.side === 'suffix'
+            ? 'Суффикс'
+            : 'Свойство';
+      if (actual !== undefined) {
+        const source = info.inferred
+          ? 'по базе и диапазону значений'
+          : 'из описания предмета';
+        const marker = (info.inferred ? '≈T' : 'T') + actual;
+        row = {
+          ...row,
+          label: marker + ' · ' + row.label,
+          tooltip: [kind + ' · ' + marker + ' · ' + source, row.label, row.tooltip]
+            .filter(Boolean)
+            .join('\n'),
+        };
+        if (info.inferred) tierInferred = true;
+        if (byTier && sideMatches) {
+          known++;
+          // PoE 2's best affixes are T1. The setting names refer to the number.
+          selected = mode === 'atMost' ? actual <= tier : actual >= tier;
+          if (selected) selectedCount++;
+        }
+      } else if (byTier) {
+        row = {
+          ...row,
+          label: 'T? · ' + row.label,
+          tooltip: kind + ' · тир не определён\n' + row.label,
+        };
+      }
+      if (
+        byTier &&
+        ((sideMatches && actual === undefined) ||
+          (side !== 'both' && info.side === 'unknown'))
+      )
+        missingTiers = true;
+    }
+    return strict ? { ...row, selected, min: row.value } : row;
+  });
   const margin = options.tolerance;
   return {
     rows:
@@ -73,6 +111,8 @@ export function pricePreset(
         : chosen,
     strict,
     missingTiers,
-    tierFallback,
+    tierInferred,
+    tierFallback: byTier && known === 0 && missingTiers,
+    tierEmpty: byTier && selectedCount === 0,
   };
 }

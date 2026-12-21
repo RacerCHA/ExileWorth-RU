@@ -78,6 +78,21 @@ function market(prices = [100, 120, 125], extra: Record<string, number> = {}) {
 }
 
 describe('craft planner', () => {
+  it('counts both lines of one advanced hybrid modifier as one occupied slot', () => {
+    const item = [
+      'Item Class: Boots',
+      'Rarity: Rare',
+      'Snow Step',
+      'Rawhide Boots',
+      '--------',
+      'Item Level: 82',
+      '--------',
+      '{ Prefix Modifier "Hybrid" (Tier: 1) — Defence }',
+      '40(39-42)% increased Evasion Rating',
+      '+103(95-136) to Stun Threshold',
+    ].join('\n');
+    expect(prepare(item)).toMatchObject({ prefixes: 1, suffixes: 0 });
+  });
   it('excludes occupied groups, honours level, resolves RU and magic bases', () => {
     const plan = prepare(rare);
     expect([plan.prefixes, plan.suffixes]).toEqual([1, 2]);
@@ -158,21 +173,60 @@ describe('craft planner', () => {
     expect(fallback.steps?.[0]).toMatchObject({ orb: 'Сфера возвышения', id: 'exalted' });
   });
   it('compares the expected return with the minimum chance before recommending a step', async () => {
-    const { client } = market([3000, 3500, 4000]);
+    const { client, search } = market([3000, 3500, 4000]);
     const report = await craftReport(client, rare, 'Standard', 'online', {
       minChance: 50,
     });
     expect(report.verdict).toBe('stop');
     expect(report.reason).toContain('Шанс ниже');
-    const go = await craftReport(client, rare, 'Standard', 'online');
-    expect(go.verdict).toBe('go');
-    expect(go.estimate).toBeGreaterThan(0);
-    expect(go.expensive).toBe(go.chance);
+    expect(report.reasonCode).toBe('min_chance');
+    expect(search).not.toHaveBeenCalled();
+    const risky = await craftReport(client, rare, 'Standard', 'online');
+    expect(risky).toMatchObject({ verdict: 'risk', reasonCode: 'risk' });
+    expect(risky.estimate).toBeGreaterThan(0);
+    expect(risky.expensive).toBe(risky.chance);
+    expect(risky.expensive).toBeLessThan(0.5);
+  });
+  it('skips all remaining quotes if the unchanged item is already valuable enough', async () => {
+    const { client, search } = market();
+    const report = await craftReport(client, rare, 'Standard', 'online', {
+      threshold: 2,
+    });
+    expect(report).toMatchObject({
+      verdict: 'stop',
+      reasonCode: 'already_valuable',
+      market: [{ median: 2 }],
+    });
+    expect(report.estimate).toBeUndefined();
+    expect(report.expensive).toBeUndefined();
+    expect(search).toHaveBeenCalledTimes(1);
+  });
+  it('distinguishes a loss from a failed lookup and blocked equipment', async () => {
+    const { client } = market([4, 5, 6]);
+    const loss = await craftReport(client, rare, 'Standard', 'online', { threshold: 4 });
+    expect(loss).toMatchObject({ verdict: 'stop', reasonCode: 'not_profitable' });
+    expect(loss.estimate).toBeLessThan(0);
+    const { client: few } = market([4, 5]);
+    expect(await craftReport(few, rare, 'Standard', 'online')).toMatchObject({
+      verdict: 'unknown',
+      reasonCode: 'missing_prices',
+    });
+    expect(
+      await craftReport(client, rare + '\n--------\nОсквернено', 'Standard', 'online'),
+    ).toMatchObject({
+      verdict: 'stop',
+      reasonCode: 'blocked',
+    });
   });
   it('keeps odds, costs and steps available offline without fetching exchange, stats or prices', async () => {
     const client = { game: 'poe2' } as TradeClient;
     const local = await craftReport(client, rare, '', 'online', {}, undefined, true);
-    expect(local).toMatchObject({ verdict: 'unknown', maximum: 3, market: [] });
+    expect(local).toMatchObject({
+      verdict: 'unknown',
+      reasonCode: 'rate_limited',
+      maximum: 3,
+      market: [],
+    });
     expect(local.chance).toBeGreaterThan(0);
     expect(local.expensive).toBeUndefined();
     expect(local.steps).toHaveLength(3);

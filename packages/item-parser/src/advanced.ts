@@ -27,7 +27,7 @@ export function parseAnnotation(line: string): ModifierAnnotation | null {
   // Split the trailing tag list on the em dash the game uses as separator.
   const [head, tagPart] = splitOnDash(body);
   const group =
-    /^(Implicit|Explicit|Enchant(?:ment)?|Crafted|Fractured|Rune|Desecrated|Scourge) Modifier\b/i
+    /^(Implicit|Explicit|Enchant(?:ment)?|Crafted|Fractured|Rune|Desecrated|Scourge) (?:Prefix |Suffix )?Modifier\b/i
       .exec(head)?.[1]
       ?.toLowerCase();
   const groups: Record<string, ModifierType> = {
@@ -43,14 +43,15 @@ export function parseAnnotation(line: string): ModifierAnnotation | null {
   };
   const type = group ? groups[group] : undefined;
 
-  const affix: ModifierAnnotation['affix'] = /^Prefix\b/i.test(head)
+  const affixHead = head.replace(/^(?:Fractured|Crafted|Desecrated)\s+/i, '');
+  const affix: ModifierAnnotation['affix'] = /^Prefix\b/i.test(affixHead)
     ? 'prefix'
-    : /^Suffix\b/i.test(head)
+    : /^Suffix\b/i.test(affixHead)
       ? 'suffix'
       : 'unknown';
 
   const nameMatch = /"([^"]*)"/.exec(head);
-  const tierMatch = /\(Tier:\s*(\d+)\)/i.exec(head);
+  const tierMatch = /\(\s*Tier\s*:?\s*(\d+)\s*\)/i.exec(head);
 
   const tags =
     tagPart === null

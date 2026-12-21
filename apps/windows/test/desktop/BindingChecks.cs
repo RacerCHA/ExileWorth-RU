@@ -11,6 +11,7 @@ internal static class BindingChecks
 
     public static void Run()
     {
+        VerifyCopyInput();
         var old = DesktopPreferences.Default with { Shortcut = new(3, Keys.E) };
         var migrated = old.Hotkeys;
         Check(migrated.Error() == null && migrated.Primary == new InputBinding(BindingAction.Price, Keys.E, 3),
@@ -61,5 +62,45 @@ internal static class BindingChecks
         edges.Reset();
         Check(edges.Sample(2) == 0 && edges.Sample(0) == 0 && edges.Sample(2) == 2 && edges.Sample(2) == 0,
             "Re-activation, release and mouse edge detection failed.");
+    }
+
+    private static void VerifyCopyInput()
+    {
+        // Even a saved "advanced copy" preference must not pin PoE 2's tooltip.
+        foreach (var game in new[] { "poe1", "poe2" })
+        foreach (bool advanced in new[] { true, false })
+        {
+            (Keys Key, bool Up)[] expected = game == "poe1" && advanced
+                ? [(Keys.ControlKey, false), (Keys.Menu, false), (Keys.C, false),
+                   (Keys.C, true), (Keys.Menu, true), (Keys.ControlKey, true)]
+                : [(Keys.ControlKey, false), (Keys.C, false), (Keys.C, true), (Keys.ControlKey, true)];
+            for (int accepted = 0; accepted <= expected.Length; accepted++)
+            {
+                int calls = 0;
+                HashSet<Keys> pressed = [];
+                bool complete = GameHotkey.SendCopyKeys(game, advanced, events =>
+                {
+                    if (++calls == 1) Check(events.SequenceEqual(expected), "Wrong game copy chord.");
+                    else Check(calls == 2 && events.All(e => e.Up), "Never retry a partial copy.");
+                    int count = calls == 1 ? accepted : events.Length;
+                    foreach (var (key, up) in events.Take(count))
+                        Check(up ? pressed.Remove(key) : pressed.Add(key), "Unmatched keyboard event.");
+                    return count;
+                });
+                Check(complete == (accepted == expected.Length) && pressed.Count == 0,
+                    "A failed copy left keys down.");
+            }
+        }
+
+        foreach (var held in new[] { Keys.ControlKey, Keys.LControlKey, Keys.RControlKey, Keys.Menu,
+                     Keys.LMenu, Keys.RMenu, Keys.ShiftKey, Keys.LWin, Keys.RWin, Keys.C, Keys.E })
+        {
+            bool released = false;
+            Check(!GameHotkey.ReadyToCopy(Keys.E, _ => false, ref released) &&
+                !GameHotkey.ReadyToCopy(Keys.E, key => key == held, ref released) &&
+                !GameHotkey.ReadyToCopy(Keys.E, _ => false, ref released) &&
+                GameHotkey.ReadyToCopy(Keys.E, _ => false, ref released),
+                "A held key or stale release sample allowed copying early.");
+        }
     }
 }
