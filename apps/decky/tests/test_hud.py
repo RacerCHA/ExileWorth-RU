@@ -12,14 +12,14 @@ from chapoe_hud import Hud, _Panel, _clean, _func, I, P, S
 SAMPLE = {
     "title": "Кольцо с аметистом",
     "amount": "18",
-    "price": "18 Сфера возвышения",
-    "unit": "Сфера возвышения",
+    "price": "18 сфер возвышения",
+    "unit": "сфер возвышения",
     "priceIcon": "exalted",
     "badge": "ТОРГОВЛЯ GGG",
     "subtitle": "По предложениям GGG",
     "score": 72,
     "rows": [
-        {"label": "Локально", "value": "12–37 Сфера возвышения", "icon": "exalted"},
+        {"label": "Локально", "value": "12–37 сфер возвышения", "icon": "exalted"},
         {"label": "Подходит на 82%", "value": "Ледяной выстрел"},
         {"label": "Доля в лиге", "value": "4,64%"},
         {"label": "Билд в модели", "value": "+12% к цене"},
@@ -28,10 +28,10 @@ SAMPLE = {
     ],
     "offerLabel": "Объявления GGG · 7",
     "offers": [
-        {"label": "Продавец 1", "value": "16 Сфера возвышения", "icon": "exalted"},
-        {"label": "Продавец 2", "value": "18 Сфера возвышения", "icon": "exalted"},
-        {"label": "Продавец 3", "value": "1 Божественная сфера", "icon": "divine"},
-        {"label": "Продавец 4", "value": "1 Божественная сфера", "icon": "divine"},
+        {"label": "Продавец 1", "value": "16 сфер возвышения", "icon": "exalted"},
+        {"label": "Продавец 2", "value": "18 сфер возвышения", "icon": "exalted"},
+        {"label": "Продавец 3", "value": "1 божественная сфера", "icon": "divine"},
+        {"label": "Продавец 4", "value": "1 божественная сфера", "icon": "divine"},
     ],
     "footer": "R4 · скрыть · 10 с",
 }

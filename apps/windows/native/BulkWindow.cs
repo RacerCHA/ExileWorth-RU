@@ -303,7 +303,7 @@ internal sealed class BulkTable : ScrollList
                     area.X += gap;
                     area.Width = Math.Max(0, area.Width - gap);
                 }
-                WindowTheme.Text(g, value, font, area, ink, Align(i));
+                WindowTheme.Text(g, value, font, area, ink, Align(i) | TextFormatFlags.NoPadding);
             }
             Line(cell.Main, cell.MainId, WindowTheme.Sans(10f, FontStyle.Bold), color, 19);
             box.Y += this.Px(20);

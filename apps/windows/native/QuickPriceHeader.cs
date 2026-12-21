@@ -11,10 +11,10 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
 {
     private static string Price(double value) => value switch
     {
-        >= 10000 => value.ToString("N0"),
-        >= 100 => value.ToString("0.#"),
-        >= 1 => value.ToString("0.##"),
-        >= 0.0001 => value.ToString("0.####"),
+        >= 10000 => value.ToString("N0", WindowTheme.Russian),
+        >= 100 => value.ToString("0.#", WindowTheme.Russian),
+        >= 1 => value.ToString("0.##", WindowTheme.Russian),
+        >= 0.0001 => value.ToString("0.####", WindowTheme.Russian),
         _ => "<0,0001"
     };
     public string AmountNumber => Low is not > 0 ? "Нет цены"
@@ -112,7 +112,7 @@ internal sealed partial class PriceHeader
         string? currency = typical?.Currency ?? (q.Low > 0 ? "exalted" : null);
         int icon = currency is null ? 0 : this.Px(25);
         int amountWidth = TextRenderer.MeasureText(g, amount, ValueFont, Size.Empty, TextFormatFlags.NoPadding).Width;
-        string unit = currency is null ? "" : PriceArt.Unit(g, currency, MetaFont, w / 2 - icon - amountWidth - gap);
+        string unit = currency is null ? "" : PriceArt.Unit(g, currency, MetaFont, w / 2 - icon - amountWidth - gap, amount);
         int unitWidth = unit.Length > 0
             ? TextRenderer.MeasureText(g, unit, MetaFont, Size.Empty, TextFormatFlags.NoPadding).Width + this.Px(5) : 0;
         int priceWidth = Math.Min(w * 3 / 4, amountWidth + icon + unitWidth + this.Px(2));

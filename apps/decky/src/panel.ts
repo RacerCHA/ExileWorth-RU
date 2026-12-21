@@ -1,5 +1,10 @@
 import type { QuickEstimate } from './pricing';
-import { findMoney, localizeMoney, moneyInfo } from '../../windows/src/currencyArt';
+import {
+  countedMoney,
+  findMoney,
+  localizeMoney,
+  moneyInfo,
+} from '../../windows/src/currencyArt';
 
 export const bindings = ['R4', 'L4', 'R5', 'L5', 'L4 + R4', 'Выкл.'] as const;
 export type Binding = (typeof bindings)[number];
@@ -117,24 +122,26 @@ export function formatOffers(
   unitPrice: boolean,
 ): Row[] {
   return listings.slice(0, 10).map((listing, i) => {
-    const info = moneyInfo(listing.currency);
+    const amount = formatAmount(listing.amount);
     const label =
       unitPrice && listing.minimum
         ? 'От ' + number(listing.minimum) + ' шт.'
         : listing.accountName || 'Лот ' + (i + 1);
     return {
       label,
-      value: formatAmount(listing.amount) + ' ' + info.name,
-      icon: info.icon,
+      value: amount + ' ' + countedMoney(listing.currency, amount),
+      icon: moneyInfo(listing.currency).icon,
     };
   });
 }
 export function localRow(row: Row): Row {
   const match = /^(≈ )?([+–0-9.,-]+(?:\s[0-9.,–-]+)*)\s+(.+)$/.exec(row.value);
-  const info = moneyInfo(match?.[3] ?? findMoney(row.value) ?? '');
+  const currency = match?.[3] ?? findMoney(row.value) ?? '';
+  const info = moneyInfo(currency);
+  const amount = match?.[2]?.replace('.', ',');
   const value =
-    match && info.icon
-      ? (match[1] ?? '') + match[2]!.replace('.', ',') + ' ' + info.name
+    match && info.icon && amount
+      ? (match[1] ?? '') + amount + ' ' + countedMoney(currency, amount)
       : localizeMoney(row.value);
   return { ...row, label: localizeMoney(row.label), value, icon: info.icon };
 }
@@ -218,7 +225,8 @@ export function panel(view: View, config: Settings, fromPad: boolean): Panel {
   const stack = quantity && quantity > 1 ? ' · ' + number(quantity) + ' шт.' : '';
   const shown = trade?.price;
   const amount = shown?.amount || local;
-  const unit = moneyInfo(shown?.currency ?? 'exalted');
+  const currency = shown?.currency ?? 'exalted';
+  const unit = amount ? countedMoney(currency, amount) : '';
   const offers = trade?.offers ?? [];
   const offerLabel = trade
     ? (unitPrice ? 'GGG · цены за 1 шт.' : 'Объявления GGG') + ' · ' + number(trade.total)
@@ -303,11 +311,11 @@ export function panel(view: View, config: Settings, fromPad: boolean): Panel {
           : 'ПРЕДВАРИТЕЛЬНО';
   return {
     title: item.name,
-    price: amount ? amount + ' ' + unit.name : 'Нет цены',
+    price: amount ? amount + ' ' + unit : 'Нет цены',
     amount,
-    unit: amount ? unit.name : '',
+    unit,
     itemIcon: item.icon ?? '',
-    priceIcon: amount ? unit.icon : '',
+    priceIcon: amount ? moneyInfo(currency).icon : '',
     offers,
     offerLabel,
     badge,

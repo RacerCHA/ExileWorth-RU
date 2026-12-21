@@ -17,6 +17,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <InternalsVisibleTo Include="FormsCheck" />
+    <EmbeddedResource Include="../src/currency-forms.json" LogicalName="Money.forms" />
     <EmbeddedResource Include="../src/currency-names.json" LogicalName="Money.names" />
     <EmbeddedResource Include="../src/currency-png.json" LogicalName="Money.png" />
     <EmbeddedResource Include="CHApoeOverlay.ico" LogicalName="Brand.Overlay.ico" />

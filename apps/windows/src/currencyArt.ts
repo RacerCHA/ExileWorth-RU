@@ -1,3 +1,4 @@
+import forms from './currency-forms.json';
 import rows from './currency-names.json';
 import png from './currency-png.json';
 
@@ -37,4 +38,22 @@ export function findMoney(text: string): string | undefined {
       /(?<!\p{L})(возв\.|бож\.|хаос|алх\.|усил\.|превр\.|ваал|царей|удачи|отмены)(?!\p{L})/u,
     )?.[0]
   );
+}
+
+const counted = Object.entries(forms);
+const plural = new Intl.PluralRules('ru');
+/** Only amounts use inflection. Keep nominative labels in menus and search. */
+export function countedMoney(currency: string, amount: string) {
+  const name = moneyInfo(currency).name;
+  const number = amount.replace(/\s/g, '').match(/(\d+(?:[.,]\d+)?)$/)?.[1];
+  if (!number) return name;
+  const category = plural.select(Number(number.replace(',', '.')));
+  for (const [prefix, variants] of counted) {
+    if (name === prefix || name.startsWith(prefix + ' ')) {
+      const index =
+        category === 'one' ? 0 : category === 'few' ? 1 : category === 'many' ? 2 : 3;
+      return variants[index]! + name.slice(prefix.length);
+    }
+  }
+  return name;
 }

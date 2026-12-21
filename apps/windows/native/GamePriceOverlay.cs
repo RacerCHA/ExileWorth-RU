@@ -755,7 +755,7 @@ internal sealed class GamePriceOverlay : Form
         craftStatus.Text = craftLoading ? "Можно вернуться к цене. Расчёт продолжится в фоне."
             : confirm ? "Подтвердите только обычную сферу из плана."
             : craftSummary?.Steps is { Length: > 0 } ? (craftSummary.Local ? "Локально" : "Объявления") +
-                $" · После сферы снова вызовите оценку ({preferences().Hotkeys.Primary})."
+                $" · После сферы переоцените вещь ({preferences().Hotkeys.Items.First(b => b.Action == BindingAction.Pinned)})."
             : "Программа только оценивает улучшения и не меняет предмет в игре.";
     }
 

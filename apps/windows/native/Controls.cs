@@ -671,9 +671,9 @@ internal static class PriceArt
 
     // Use the Russian name whenever the measured line allows it without
     // shrinking or clipping the actual amount.
-    public static string Unit(Graphics g, string id, Font font, int width)
+    public static string Unit(Graphics g, string id, Font font, int width, string? amount = null)
     {
-        string name = CurrencyText.Name(id);
+        string name = amount == null ? CurrencyText.Name(id) : CurrencyText.Counted(id, amount);
         return TextRenderer.MeasureText(g, name, font, Size.Empty, TextFormatFlags.NoPadding).Width <= width
             ? name : CurrencyText.Short(id);
     }
@@ -890,7 +890,7 @@ internal sealed class ListingView : ScrollList
         const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.PreserveGraphicsClipping;
         WindowTheme.Text(g, amount, amountFont, price, WindowTheme.Foreground, flags);
         var unit = Rectangle.FromLTRB(price.Left + amountWidth + this.Px(4), bounds.Top, price.Right, bounds.Bottom);
-        if (unit.Width > 0) WindowTheme.Text(g, PriceArt.Unit(g, listing.Currency, unitFont, unit.Width),
+        if (unit.Width > 0) WindowTheme.Text(g, PriceArt.Unit(g, listing.Currency, unitFont, unit.Width, amount),
             unitFont, unit, WindowTheme.Secondary, flags);
 
         if (ShowLevel && !Exchange)
@@ -1729,7 +1729,7 @@ internal sealed partial class PriceHeader : Control
             var image = CurrencyIcons.Get(typical.Currency);
             int iconSpace = image is null ? 0 : icon + this.Px(6);
             int room = (Width - 2 * pad) / 2 - iconSpace - amountSize.Width - this.Px(4);
-            string unit = PriceArt.Unit(g, typical.Currency, unitFont, room);
+            string unit = PriceArt.Unit(g, typical.Currency, unitFont, room, amount);
             Size unitSize = TextRenderer.MeasureText(g, unit, unitFont, Size.Empty, TextFormatFlags.NoPadding);
             priceWidth = iconSpace + amountSize.Width + this.Px(4) + unitSize.Width;
             int right = Width - pad;

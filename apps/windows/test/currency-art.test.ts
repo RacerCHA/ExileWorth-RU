@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { EXALTED_ID } from '@vaaluation/trade-client';
-import { moneyInfo, currencyPng, localizeMoney, findMoney } from '../src/currencyArt';
+import {
+  countedMoney,
+  moneyInfo,
+  currencyPng,
+  localizeMoney,
+  findMoney,
+} from '../src/currencyArt';
 import rows from '../src/currency-names.json';
 import quickData from '../src/quick-data.json';
 
@@ -18,6 +24,13 @@ describe('Russian presentation for trade and exchange currencies', () => {
       expect(buf.toString('hex', 0, 8)).toBe('89504e470d0a1a0a');
       expect([buf.readUInt32BE(16), buf.readUInt32BE(20)]).toEqual([64, 64]);
     }
+  });
+  it('inflects the displayed unit, but keeps menu and search names unchanged', () => {
+    expect(countedMoney('exalted', '3–112')).toBe('сфер возвышения');
+    expect(countedMoney('div', '1,5')).toBe('божественной сферы');
+    expect(countedMoney('div', '1 002')).toBe('божественные сферы');
+    expect(countedMoney('chaos', '101')).toBe('сфера хаоса');
+    expect(moneyInfo('exalted').name).toBe('Сфера возвышения');
   });
   it('matches exact names including variants, without changing unknown items', () => {
     for (const alias of [EXALTED_ID, 'Exalted Orb', 'exalted', 'ВОЗВ.', 'ex']) {

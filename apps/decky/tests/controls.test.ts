@@ -82,12 +82,12 @@ describe('Deck controls', () => {
     );
     expect(card).toMatchObject({
       score: 72,
-      price: '12 Сфера возвышения',
+      price: '12 сфер возвышения',
       priceIcon: 'exalted',
       badge: 'ТОРГОВЛЯ GGG',
     });
     expect(card.rows.map((r) => r.value)).toEqual([
-      '3–30 Сфера возвышения',
+      '3–30 сфер возвышения',
       'Ледяной выстрел',
       '4,64%',
       '+12% к цене',
@@ -97,9 +97,26 @@ describe('Deck controls', () => {
     expect(card.rows[0]?.icon).toBe('exalted');
     expect(card.rows.at(-1)?.factor).toBe(true);
     expect(card.offers).toEqual([
-      { label: 'Test', value: '3 Божественная сфера', icon: 'divine' },
+      { label: 'Test', value: '3 божественные сферы', icon: 'divine' },
     ]);
     expect(card.offerLabel).toBe('Объявления GGG · 7');
+  });
+  it.each([
+    [21, 'сфера'],
+    [23, 'сферы'],
+    [111, 'сфер'],
+  ])('declines by the last displayed number in a range ending at %i', (high, word) => {
+    const card = panel(
+      {
+        item: { ...item, estimate: { ...item.estimate, high } },
+        status: '',
+        warning: false,
+      },
+      config,
+      true,
+    );
+    expect(card.price).toBe('3–' + high + ' ' + word + ' возвышения');
+    expect(card.unit).toBe(word + ' возвышения');
   });
   it('displays prices per unit, preserving minimum lots', () => {
     const offers = formatOffers(
@@ -109,7 +126,7 @@ describe('Deck controls', () => {
     expect(offers).toHaveLength(10);
     expect(offers[0]).toEqual({
       label: 'От 12 шт.',
-      value: '1,75 Сфера хаоса',
+      value: '1,75 сферы хаоса',
       icon: 'chaos',
     });
   });
@@ -190,7 +207,7 @@ describe('Deck runtime', () => {
     pad(down);
     await vi.advanceTimersByTimeAsync(0);
     expect(mock.show_hud).toHaveBeenLastCalledWith(
-      expect.objectContaining({ message: 'Лимит GGG', price: '3–30 Сфера возвышения' }),
+      expect.objectContaining({ message: 'Лимит GGG', price: '3–30 сфер возвышения' }),
     );
     await vi.advanceTimersByTimeAsync(10000);
     expect(app.visible).toBe(false);

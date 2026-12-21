@@ -83,7 +83,7 @@ describe('Decky pricing', () => {
     expect(result.rows[0]?.icon).toBe('divine');
     expect(result.rows[0]?.prices[0]).toMatchObject({
       icon: 'exalted',
-      value: '600 Сфера возвышения',
+      value: '600 сфер возвышения',
     });
     const preview = prices.importBulk(
       'WTS 100 Сфера хаоса = 4 Божественная сфера',
@@ -92,7 +92,7 @@ describe('Decky pricing', () => {
     );
     expect(preview.rows[0]?.prices[0]).toMatchObject({
       icon: 'divine',
-      value: '4 Божественная сфера',
+      value: '4 божественные сферы',
     });
     expect(
       (await prices.estimateItem(currency, league)).estimate.bulk?.length,
@@ -139,12 +139,12 @@ describe('Decky pricing', () => {
       expect(view).toMatchObject({
         title: 'Божественная сфера',
         itemIcon: 'divine',
-        price: '496 Сфера возвышения',
+        price: '496 сфер возвышения',
         priceIcon: 'exalted',
       });
       expect(view.subtitle).toContain('2 шт.');
       expect(view.offers).toEqual([
-        { label: 'От 3 шт.', value: '248 Сфера возвышения', icon: 'exalted' },
+        { label: 'От 3 шт.', value: '248 сфер возвышения', icon: 'exalted' },
       ]);
       expect(view.rows.some((r) => r.label === 'Локально · 1 шт.')).toBe(true);
       expect(exchange).toHaveBeenCalledTimes(1);

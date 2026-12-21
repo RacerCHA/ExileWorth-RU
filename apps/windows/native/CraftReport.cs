@@ -225,7 +225,7 @@ internal sealed class CraftReport : ScrollList
         int size = large ? 24 : 18, inset = S(size) + S(5);
         var font = WindowTheme.Mono(large ? 14f : 10f, FontStyle.Bold);
         int Measure(string text) => TextRenderer.MeasureText(g, text, font, Size.Empty, TextFormatFlags.NoPadding).Width;
-        string unit = PriceArt.Unit(g, "exalted", font, box.Width - inset - Measure(number + " "));
+        string unit = PriceArt.Unit(g, "exalted", font, box.Width - inset - Measure(number + " "), number);
         string text = number + " " + unit;
         // Narrow cells use the icon alone for units. The tooltip retains the name.
         if (Measure(text) + inset > box.Width) text = number;

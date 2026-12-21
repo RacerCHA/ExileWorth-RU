@@ -12,6 +12,8 @@ internal static class CurrencyText
     private static readonly Dictionary<string, Image> Images = new();
     private static readonly Dictionary<string, string> Png;
     private static readonly string[] Labels;
+    private static readonly Dictionary<string, string[]> Forms = Read<Dictionary<string, string[]>>("forms");
+    private static readonly Regex Ending = new(@"([0-9]{1,2})([.,][0-9]+)?$", RegexOptions.Compiled);
     private static readonly Regex Token = new(
         @"(?<![\p{L}_-])(?:exalted(?: orb)?|divine(?: orb)?|chaos(?: orb)?|regal(?: orb)?|vaal(?: orb)?|orb of (?:alchemy|augmentation|transmutation|chance)|alch|aug|transmute|div|ex|gcp|annul|chance)(?![\p{L}_-])",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled);
@@ -36,6 +38,20 @@ internal static class CurrencyText
     private static string Key(string value) => value.Trim().Replace('ё','е').Replace('Ё','Е');
     public static string Name(string id) => Names.TryGetValue(Key(id), out var e) ? e.Name : id;
     public static string Short(string id) => Names.TryGetValue(Key(id), out var e) ? e.Short : id;
+    // Amounts are already formatted for display. A range agrees with its last value.
+    public static string Counted(string id, string amount)
+    {
+        string name = Name(id);
+        var match = Ending.Match(amount.Replace("\u00a0", "").Replace(" ", "").Replace("\u202f", ""));
+        if (!match.Success) return name;
+        int n = int.Parse(match.Groups[1].Value);
+        int form = match.Groups[2].Success ? 3 : n is >= 11 and <= 14 ? 2 :
+            (n % 10) switch { 1 => 0, 2 or 3 or 4 => 1, _ => 2 };
+        foreach (var (prefix, words) in Forms)
+            if (name == prefix || name.StartsWith(prefix + " ", StringComparison.Ordinal))
+                return words[form] + name[prefix.Length..];
+        return name;
+    }
     public static string Localize(string text) => Token.Replace(text, m => Short(m.Value));
     public static string? Find(string text)
     {

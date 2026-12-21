@@ -203,12 +203,13 @@ internal static class WindowTheme
 
     public static string ShortCurrency(string currency) => CurrencyText.Short(currency);
 
+    public static readonly System.Globalization.CultureInfo Russian = System.Globalization.CultureInfo.GetCultureInfo("ru-RU");
     public static string Amount(double value) =>
-        value >= 100 ? value.ToString("#,0")
-        : value >= 10 ? value.ToString("0.#")
-        : value.ToString("0.##");
+        value >= 100 ? value.ToString("#,0", Russian)
+        : value >= 10 ? value.ToString("0.#", Russian)
+        : value.ToString("0.##", Russian);
 
-    public static string ExchangeAmount(double value) => value.ToString("G4");
+    public static string ExchangeAmount(double value) => value.ToString("G4", Russian);
 
     /// <summary>Native title bar whose caption matches the window, with Windows 11 rounding.</summary>
     public static void ApplyTitleBar(nint handle, Color caption)

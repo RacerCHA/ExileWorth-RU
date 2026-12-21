@@ -1,6 +1,11 @@
 import React from 'react';
 import { Focusable } from '@decky/ui';
-import { currencyPng, localizeMoney, moneyInfo } from '../../windows/src/currencyArt';
+import {
+  countedMoney,
+  currencyPng,
+  localizeMoney,
+  moneyInfo,
+} from '../../windows/src/currencyArt';
 import { number, panel, localRow, type Row } from './panel';
 import type { Runtime } from './runtime';
 
@@ -254,7 +259,10 @@ export function Craft({ plan }: { plan: NonNullable<Runtime['craft']> }) {
               iconLeft
               icon={moneyInfo('ex').icon}
               label={
-                'Шанс цены от ' + number(plan.threshold) + ' ' + moneyInfo('ex').name
+                'Шанс цены ≥ ' +
+                number(plan.threshold) +
+                ' ' +
+                countedMoney('ex', number(plan.threshold))
               }
               value={chance(plan.expensive)}
             />

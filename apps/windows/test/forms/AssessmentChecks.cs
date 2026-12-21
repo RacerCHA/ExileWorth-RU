@@ -11,6 +11,11 @@ internal static class AssessmentChecks
         foreach (var id in new [] { "ex", "Exalted Orb", MarketPage.ExaltedId, "возв." })
             if (CurrencyText.Name(id) != "Сфера возвышения" || CurrencyIcons.Get(id) is not { Width: > 0 })
                 throw new Exception($"Missing offline exchange presentation for {id}.");
+        if (CurrencyText.Counted("divine", "1,5") != "божественной сферы" ||
+            CurrencyText.Counted("exalted", "3–112") != "сфер возвышения" ||
+            CurrencyText.Counted("ex", "32") != "сферы возвышения" ||
+            CurrencyText.Counted("chaos", "101") != "сфера хаоса")
+            throw new Exception("Wrong currency forms for the amount.");
         if (CurrencyText.Localize("4 div / 3 chaos") != "4 бож. / 3 хаос" ||
             CurrencyText.Find("7 возв.") != "возв." || CurrencyText.Short("div") != "бож.")
             throw new Exception("Currency aliases or localized units failed.");
