@@ -93,7 +93,7 @@ internal static class FormsCheck
             using var output = File.Create(Path.Combine(AppContext.BaseDirectory, name));
             input.CopyTo(output);
         }
-        using (var bulkWorker = new Worker()) BulkChecks.Verify(bulkWorker, Render);
+        using (var bulkWorker = new Worker()) BulkChecks.Verify(bulkWorker, Render, overlay);
         using var worker = new Worker();
         var preview = Task.Run(() => worker.SendAsync<ItemPreview>(
             new { action = "preview", game = "poe2", text = copy, options = state.Options })).GetAwaiter().GetResult();

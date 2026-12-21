@@ -144,7 +144,7 @@ internal sealed class BulkWindow : Form
         try
         {
             string text = command is "save" or "preview" ? input.Text : "";
-            var result = await worker.SendAsync<BulkResult>(new { action = "bulk", game = "poe2", preferred = league, command, text });
+            var result = await worker.SendAsync<BulkResult>(new { action = "bulk", game = "poe2", preferred = league, command, text }, TimeSpan.FromSeconds(10));
             if (IsDisposed) return;
             stored = result.Stored;
             Changed |= writing;

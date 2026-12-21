@@ -3,7 +3,7 @@ using ExileWorth.Windows;
 
 internal static class BulkChecks
 {
-    public static void Verify(Worker worker, Action<Control, string> render)
+    public static void Verify(Worker worker, Action<Control, string> render, GamePriceOverlay owner)
     {
         string league = "Тестовая лига " + Guid.NewGuid().ToString("N")[..6];
         string theme = WindowTheme.ThemeName;
@@ -39,6 +39,10 @@ internal static class BulkChecks
         async Task Exercise()
         {
             await WaitForReply("initial list");
+            owner.FocusLost();
+            await Task.Delay(180);
+            if (!owner.Visible || !form.Visible || !owner.HasKeyboardFocus)
+                throw new Exception("The modal dialog hid its price overlay.");
             if (input.TextLength != 0 || !input.Multiline || save.Enabled || clear.Enabled || !Find("Открыть TFT").Visible)
                 throw new Exception("Unexpected initial bulk state.");
             const string sample = "WTS 100 Chaos Orb = 4 div\r\nWTB 25 Сфера хаоса по 12 ex\r\n100 chaos";
@@ -94,7 +98,8 @@ internal static class BulkChecks
             catch (Exception error) { failure = error; }
             finally { form.DialogResult = DialogResult.OK; }
         };
-        form.ShowDialog();
+        owner.ShowBulkDialog(form);
+        if (!owner.Visible) throw new Exception("Lost the overlay after closing bulk prices.");
         WindowTheme.ApplyTheme(theme);
         if (failure != null) throw new Exception("Bulk dialog check failed", failure);
     }

@@ -9,7 +9,8 @@ internal sealed partial class PriceWindow
         var scope = craftLeague ?? preferred;
         if (string.IsNullOrEmpty(scope)) return;
         using var dialog = new BulkWindow(worker, scope);
-        dialog.ShowDialog(overlay.Visible ? overlay : this);
+        if (overlay.Visible) overlay.ShowBulkDialog(dialog);
+        else dialog.ShowDialog(this);
         if (!dialog.Changed || busy || quitting || IsDisposed || game != "poe2" || scope != (craftLeague ?? preferred)) return;
         if (hasItem && copiedItem is not null && quickEstimate?.Basis == "exchange" && exchange is null)
             _ = RunAsync(() => CheckAsync(copiedItem, null, localOnly: true));

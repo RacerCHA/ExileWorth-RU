@@ -24,7 +24,18 @@ internal sealed class GamePriceOverlay : Form
 
     private const int StripHeight = 66;
     private const int LeaguePickerWidth = 250;
-    public bool HasKeyboardFocus => IsHandleCreated && GetForegroundWindow() == Handle;
+    private bool bulkOpen;
+    public bool HasKeyboardFocus => bulkOpen || (IsHandleCreated && GetForegroundWindow() == Handle);
+
+    internal void ShowBulkDialog(BulkWindow dialog)
+    {
+        if (bulkOpen || IsDisposed) return;
+        // A modal window has its own HWND. Treat it as part of this overlay
+        // while it owns keyboard focus, including when a confirmation opens.
+        bulkOpen = true;
+        try { dialog.ShowDialog(this); }
+        finally { bulkOpen = false; }
+    }
 
     private readonly Func<DesktopPreferences> preferences;
     private readonly Action<League> selectLeague;
@@ -221,7 +232,7 @@ internal sealed class GamePriceOverlay : Form
 
     public void FocusLost()
     {
-        if (!Visible) return;
+        if (bulkOpen || !Visible) return;
         if (!pinned && GetForegroundWindow() == 0)
         {
             RecheckFocusAsync();
@@ -304,15 +315,15 @@ internal sealed class GamePriceOverlay : Form
             // Dismissing first would turn a toggle-off into an immediate reopen.
             bool bound = message == 0x0207 && preferences().Hotkeys.Items.Any(item =>
                 item.Key == Keys.MButton && item.Modifiers == ButtonReader.Modifiers);
-            if (!inside && !pinned && !bound) BeginInvoke(() => { if (Visible && !pinned) Hide(); });
+            if (!inside && !pinned && !bound && !bulkOpen) BeginInvoke(() => { if (Visible && !pinned && !bulkOpen) Hide(); });
         }
         return CallNextHookEx(0, code, message, data);
     }
 
     private nint ObserveEscape(int code, nint message, nint data)
     {
-        if (code >= 0 && message == 0x0100 && Marshal.ReadInt32(data) == (int)Keys.Escape && IsHandleCreated && !pinned && !(HasKeyboardFocus && modifiers.Editing))
-            BeginInvoke(() => { if (Visible && !pinned) Hide(); });
+        if (code >= 0 && !bulkOpen && message == 0x0100 && Marshal.ReadInt32(data) == (int)Keys.Escape && IsHandleCreated && !pinned && !(HasKeyboardFocus && modifiers.Editing))
+            BeginInvoke(() => { if (Visible && !pinned && !bulkOpen) Hide(); });
         return CallNextHookEx(0, code, message, data);
     }
 
