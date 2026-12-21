@@ -1,0 +1,39 @@
+namespace ExileWorth.Windows;
+
+internal sealed partial class PriceWindow
+{
+    // Keyboard, mouse and controller share the same focus checks, copy and request queue.
+    private void HandleBinding(InputBinding binding)
+    {
+        if (IsDisposed || Disposing || quitting) return;
+        nint target = GameHotkey.ForegroundGame();
+        if (target == 0) return;
+        if (GameHotkey.DetectGame(target) is { } detected && detected != game)
+        {
+            _ = SelectGame(detected);
+            if (detected != game) return;
+        }
+
+        // A controller user can start with one button, without opening a blank panel.
+        // Subsequent presses hide/show the existing result without another API request.
+        if (binding.Action == BindingAction.Toggle &&
+            (binding.Pad == PadButton.None || overlay.Visible || hasItem || rewardSummary != null || busy))
+        {
+            overlay.TogglePrice(target, preferences.NearCursor);
+            return;
+        }
+
+        if (binding.Action == BindingAction.Pinned) overlay.PinPrice();
+        if (waitingForPrice)
+        {
+            nextCapture = (target, binding.Key);
+            worker.Interrupt(superseded: true);
+        }
+        else if (busy || (CooldownSeconds > 0 && !overlay.Visible))
+        {
+            overlay.Open(target, preferences.NearCursor);
+            Render();
+        }
+        else _ = CaptureAsync(target, binding.Key);
+    }
+}

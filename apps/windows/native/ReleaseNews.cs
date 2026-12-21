@@ -61,8 +61,8 @@ internal sealed class ReleaseNews : Panel
     }
 
     private readonly Label binding = Ui.Label("", WindowTheme.Sans(10, FontStyle.Bold), WindowTheme.Foreground, true);
-    public void SetShortcut(Shortcut shortcut) =>
-        binding.Text = $"Ваше сочетание — {shortcut}    ·    По умолчанию — {Shortcut.Default}";
+    public void SetShortcut(InputBinding shortcut) =>
+        binding.Text = $"Оценка — {shortcut}    ·    По умолчанию — {Shortcut.Default}";
 
     public ReleaseNews()
     {
@@ -112,8 +112,8 @@ internal sealed class ReleaseNews : Panel
             [Ui.Eyebrow("Список наблюдения · PoE 1 и PoE 2"),
              .. watch.Steps.Select((step, i) => Line($"{i+1}.  {step}")), Line(watch.Live)]));
         content.Add(Ui.Section("Настройки Windows", null, binding,
-            Line("Ctrl + Alt + E открывает закреплённый оверлей. Если сочетание занято обычной оценкой, используйте Alt + Shift + E. Ctrl + Shift + Пробел скрывает и возвращает оверлей."),
-            Line($"Меняйте сочетание в «Настройки → Клавиши оценки». Кнопка «Сбросить» вернёт {Shortcut.Default}."),
+            Line("По умолчанию Ctrl + Alt + E открывает закреплённый оверлей. Ctrl + Shift + Пробел или View / Back на геймпаде переключают видимость."),
+            Line($"Измените кнопки в разделе «Настройки → Управление». Кнопка «Сбросить» вернёт {Shortcut.Default}."),
             Line(notes.Display)));
         Controls.Add(content);
     }

@@ -8,16 +8,18 @@ internal static class Program
     [STAThread]
     private static void Main(string[] args)
     {
-        ApplicationConfiguration.Initialize();
+        if (args is not ["--checks-only"]) ApplicationConfiguration.Initialize();
         if (args is ["--focus-fixture"])
         {
             Application.Run(new Form { Text = "Game focus fixture" });
             return;
         }
         VerifyShortcutDefaults();
+        BindingChecks.Run();
         VerifyRussianWhispers();
         VerifyRussianLevelUp();
         WatchTimingChecks.Run();
+        OverlayPlacementChecks.Run();
         foreach (var header in new[] {
             "Класс предмета: Кольца\r\nРедкость: Редкий",
             "Класс предметов: Кольца",
@@ -168,6 +170,11 @@ internal static class Program
         if (!sagaPanel.Partial || sagaPanel.Priced != 3 || !sagaPanel.Text.StartsWith("★ ЛУЧШЕЕ ИЗ ВИДИМЫХ   1× Uhtred's Saga")
             || !sagaPanel.Text.Contains("Возможно, Medved's Saga") || sagaPanel.Text.Contains("Artificer's Orb"))
             throw new InvalidOperationException("Saga scan correction or ambiguity handling failed.");
+        if (args is ["--checks-only"])
+        {
+            Console.WriteLine("PASS: shortcuts, input bindings, Russian logs, watch timing, overlay placement and reward parsing.");
+            return;
+        }
         if (args.Length >= 3 && args[0] == "--capture")
         {
             Environment.ExitCode = CaptureDesktop(args[1], args[2], args.Skip(3).ToArray()).GetAwaiter().GetResult();
@@ -377,8 +384,9 @@ internal static class Program
                     var tradeBounds = FindButton(overlay, "Сделки")!.Current.BoundingRectangle;
                     Click(new Point((int)(tradeBounds.Left + tradeBounds.Width / 2), (int)(tradeBounds.Top + tradeBounds.Height / 2)));
                     await Until(() => FindButton(overlay, "В убежище") is not null, "Trades after a price check");
-                    AssertAnchored();
-                    Console.WriteLine("PASS: Price shortcut uses the inventory and Trades returns to the logo.");
+                    Assert(GetWindowRect(overlay, out var manualTrades) && manualTrades.Left > movedLogo.X,
+                        "Manual tab changes must not snap the price panel back to the launcher.");
+                    Console.WriteLine("PASS: Price shortcut uses the inventory and manual tabs keep that position.");
                     InvokeButton(overlay, "Скрыть оверлей");
                     await Until(() => !IsWindowVisible(overlay), "close button hides the Trades panel");
                     // Once closed it is an ordinary overlay again: it stays hidden.
@@ -435,8 +443,12 @@ internal static class Program
                     "visible compact overlay");
                 await Until(() => copies >= 1, "game copy chord");
                 Assert(!IsWindowVisible(desktop), "Game shortcut showed the desktop window.");
-                Assert(GetWindowRect(overlay, out var bounds) && bounds.Bottom - bounds.Top <= 440,
-                    "Game overlay was not compact.");
+                var work = Screen.FromHandle(overlay).WorkingArea;
+                int defaultHeight = (int)(860 * GetDpiForWindow(overlay) / 96);
+                Assert(GetWindowRect(overlay, out var bounds) &&
+                    work.Contains(Rectangle.FromLTRB(bounds.Left, bounds.Top, bounds.Right, bounds.Bottom)) &&
+                    bounds.Bottom - bounds.Top == Math.Min(defaultHeight, work.Height),
+                    "The initial panel must use double height, limited to the display working area.");
                 Assert(copies == 1, "Expected exactly one copy.");
                 Assert(GetForegroundWindow() == game.Handle, "Overlay stole game focus.");
                 Assert(Clipboard.GetText() == item, "Clipboard did not contain the captured item.");
@@ -477,6 +489,16 @@ internal static class Program
                 Assert(IsWindowVisible(overlay), "A click inside the overlay closed it.");
                 Assert(GetForegroundWindow() == game.Handle, "A click inside the overlay took game focus.");
 
+                var craft = FindButton(overlay, "Крафт")?.Current.BoundingRectangle
+                    ?? throw new InvalidOperationException("Missing Craft tab.");
+                Click(new Point((int)(craft.Left + craft.Width / 2), (int)(craft.Top + craft.Height / 2)));
+                await Until(() => FindButton(overlay, "Рассчитать крафт") != null, "Craft page");
+                Assert(GetForegroundWindow() == game.Handle && GetWindowRect(overlay, out var craftBounds) && craftBounds.Equals(bounds),
+                    "Changing tabs moved the panel or stole game focus.");
+                var prices = FindButton(overlay, "Цена")!.Current.BoundingRectangle;
+                Click(new Point((int)(prices.Left + prices.Width / 2), (int)(prices.Top + prices.Height / 2)));
+                await Until(() => FindButton(overlay, "Поиск") != null, "Price page after Craft");
+
                 // Only clicking a numeric input may activate the panel. Actual typing
                 // must reach that input, and Enter must return focus to the game.
                 var minimum = AutomationElement.FromHandle(overlay).FindFirst(TreeScope.Descendants,
@@ -508,6 +530,8 @@ internal static class Program
                 SendChord(Keys.E);
                 await Until(() => copies >= 2, "second game copy chord");
                 await Until(() => IsWindowVisible(overlay), "overlay for the pending lookup");
+                Assert(GetWindowRect(overlay, out var secondBounds) && secondBounds.Equals(bounds),
+                    "A second lookup followed the cursor instead of restoring the saved placement.");
                 Click(GameBackground(game.Handle));
                 await Until(() => !IsWindowVisible(overlay), "overlay dismissed during a pending lookup");
                 await Task.Delay(3500); // Longer than the fixture's delayed answer.
@@ -525,7 +549,7 @@ internal static class Program
                 int Scale(int points) => (int)Math.Round(points * GetDpiForWindow(overlay) / 96.0);
                 var list = new WindowPoint { X = Scale(8), Y = Scale(66) + Scale(30) + Scale(4) };
                 Assert(ClientToScreen(overlay, ref list), "Could not find the Trades list on screen.");
-                int chip = Math.Min(Scale(72), (Scale(430) - Scale(12) - Scale(8) - 2 * Scale(10) - 5 * Scale(4)) / 6);
+                int chip = Math.Min(Scale(72), (bounds.Right - bounds.Left - Scale(12) - Scale(8) - 2 * Scale(10) - 5 * Scale(4)) / 6);
                 Click(new Point(list.X + Scale(10) + 4 * (chip + Scale(4)) + chip / 2, list.Y + Scale(50)));
                 await Task.Delay(250);
                 Click(new Point(list.X + Scale(40), list.Y + Scale(72 - 4 + 2 * 24 + 10)));
@@ -919,17 +943,18 @@ internal static class Program
         System.Windows.Rect BoundsOf(string name) =>
             FindButton(overlay, name)?.Current.BoundingRectangle ?? throw new Exception($"Missing {name}");
         var trades = BoundsOf("Сделки");
+        var craft = BoundsOf("Крафт");
         var first = BoundsOf("Path of Exile 1");
         var second = BoundsOf("Path of Exile 2");
         var close = BoundsOf("Скрыть оверлей");
         var league = BoundsOf("Лига");
         double scale = GetDpiForWindow(overlay) / 96.0;
         Assert(first.Width >= 40 * scale && second.Width >= 40 * scale &&
-            trades.Right <= first.Left && first.Right <= second.Left && second.Right <= close.Left,
-            "The overlay game selectors are clipped or overlap another control.");
-        Assert(league.Top >= Math.Max(first.Bottom, second.Bottom) &&
+            trades.Right <= craft.Left && craft.Right <= close.Left && first.Right <= second.Left,
+            "The overlay tabs or game selectors are clipped or overlap another control.");
+        Assert(first.Top >= craft.Bottom && league.Left >= second.Right &&
             (game != "poe2" || league.Width >= 140 * scale),
-            "The league dropdown must have its own row and fit Conquerors of Wraeclast.");
+            "The league dropdown and game selectors must fit the second row.");
     }
 
     /// <summary>The sellers chip is named for its choice, e.g. "Продавцы: Мгновенный выкуп".</summary>

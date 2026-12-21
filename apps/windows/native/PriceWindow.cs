@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace ExileWorth.Windows;
 
-internal sealed class PriceWindow : Form
+internal sealed partial class PriceWindow : Form
 {
     private readonly FlatButton league = new(ButtonKind.Secondary, "Лига ▾") { AccessibleName = "Лига" };
     private readonly ContextMenuStrip leagueMenu = WindowTheme.Menu();
@@ -74,7 +74,7 @@ internal sealed class PriceWindow : Form
     private int total;
     private Uri? tradeUrl;
     private bool quitting, busy, hasItem, waitingForPrice;
-    private (nint Game, bool Pin)? nextCapture;
+    private (nint Game, Keys Trigger)? nextCapture;
     private string? pendingGame;
     // Started from the Windows Run key: live in the tray until opened.
     private bool startHidden;
@@ -113,7 +113,7 @@ internal sealed class PriceWindow : Form
         this.startHidden = startHidden;
         knownClients = startHidden ? [] : GameHotkey.RunningClients();
         preferences = DesktopPreferences.Load();
-        news.SetShortcut(preferences.Shortcut);
+        news.SetShortcut(preferences.Hotkeys.Primary);
         game = preferences.GameId;
         preferred = ReadLeague(game);
 
@@ -151,6 +151,7 @@ internal sealed class PriceWindow : Form
         // The price page marked the game before the overlay existed; mark it there too, so a Trades popup
         // opened by a whisper (before any price check) shows the right game.
         overlay.ShowGame(game);
+        overlay.CraftRequested += () => _ = CalculateCraftAsync();
         overlay.RewardsScrolled += target =>
         {
             int revision = overlay.ComparisonRevision;
@@ -334,7 +335,7 @@ internal sealed class PriceWindow : Form
         top.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         var titles = Ui.Stack();
         titles.Add(Ui.Label("Оценка", WindowTheme.Display(18f), WindowTheme.Foreground)).Margin = Padding.Empty;
-        titles.Add(Ui.Label($"Наведите на предмет и нажмите {preferences.Shortcut}.", WindowTheme.Sans(9f), WindowTheme.Muted, wrap: true))
+        titles.Add(Ui.Label($"Наведите на предмет и нажмите {preferences.Hotkeys.Primary}.", WindowTheme.Sans(9f), WindowTheme.Muted, wrap: true))
             .Name = "shortcutHint";
         top.Controls.Add(titles, 0, 0);
         // Game switch beside the league, so PoE 1 / PoE 2 is always in view.
@@ -519,7 +520,7 @@ internal sealed class PriceWindow : Form
             0 => running ? "Оверлей готов" : "Ожидание игры",
             _ => $"Ошибка клавиш {error}",
         };
-        statusMeta.Text = error == 0 ? hotkey?.Unavailable ?? $"{preferences.Shortcut} при наведении" : "Смените в настройках";
+        statusMeta.Text = hotkey?.Unavailable ?? $"{preferences.Hotkeys.Primary} при наведении";
     }
 
     /// <summary>
@@ -681,19 +682,20 @@ internal sealed class PriceWindow : Form
     {
         updated.Save();
         bool themeChanged = updated.Theme != preferences.Theme;
+        if (preferences.Options != updated.Options || preferences.Poe2ListingStatus != updated.Poe2ListingStatus) ResetCraft();
         preferences = updated;
-        hotkey?.SetShortcut(updated.Shortcut);
-        news.SetShortcut(updated.Shortcut);
+        hotkey?.SetBindings(updated.Hotkeys);
+        news.SetShortcut(updated.Hotkeys.Primary);
         if (themeChanged) WindowTheme.ApplyTheme(updated.Theme);
         if (pricePage.Controls.Find("shortcutHint", true).FirstOrDefault() is Label hint)
-            hint.Text = $"Наведите на предмет и нажмите {updated.Shortcut}.";
+            hint.Text = $"Наведите на предмет и нажмите {updated.Hotkeys.Primary}.";
         UpdateGameStatus();
         if (!hasItem && !busy) ShowShortcutHint();
     }
 
     private void ShowShortcutHint()
     {
-        statusText = $"Наведите на предмет и нажмите {preferences.Shortcut} или скопируйте его и выберите «Из буфера».";
+        statusText = $"Наведите на предмет и нажмите {preferences.Hotkeys.Primary} или скопируйте его и выберите «Из буфера».";
         Render();
     }
 
@@ -734,7 +736,7 @@ internal sealed class PriceWindow : Form
             tray.ShowBalloonTip(6_000, $"ExileWorth обновлён до {Program.Version}", "Настройки и сочетание клавиш сохранены.", ToolTipIcon.Info);
         }
         WindowTheme.ApplyTitleBar(Handle, WindowTheme.Background);
-        hotkey = new GameHotkey(Handle, preferences.Shortcut, active =>
+        hotkey = new GameHotkey(Handle, preferences.Hotkeys, HandleBinding, active =>
         {
             if (active == 0)
             {
@@ -774,39 +776,7 @@ internal sealed class PriceWindow : Form
             m.Result = 0;
             return;
         }
-        if (m.Msg == GameHotkey.Message && (m.WParam == GameHotkey.Id || m.WParam == GameHotkey.PinnedId || m.WParam == GameHotkey.ToggleId))
-        {
-            nint game = GameHotkey.ForegroundGame();
-            if (game != 0)
-            {
-                // The shortcut can beat the foreground notification.
-                if (GameHotkey.DetectGame(game) is { } detected && detected != this.game)
-                {
-                    _ = SelectGame(detected);
-                    if (detected != this.game) { base.WndProc(ref m); return; }
-                }
-                if (m.WParam == GameHotkey.ToggleId)
-                {
-                    overlay.TogglePrice(game, preferences.NearCursor);
-                    return;
-                }
-                bool pinOnOpen = m.WParam == GameHotkey.PinnedId;
-                if (pinOnOpen) overlay.PinPrice();
-                // Reopen the countdown without replacing the pending check.
-                // With the panel already visible a new item can supersede it.
-                if (waitingForPrice)
-                {
-                    nextCapture = (game, pinOnOpen);
-                    worker.Interrupt(superseded: true);
-                }
-                else if (busy || (CooldownSeconds > 0 && !overlay.Visible))
-                {
-                    overlay.Open(game, preferences.NearCursor);
-                    Render();
-                }
-                else _ = CaptureAsync(game, pinOnOpen);
-            }
-        }
+        if (m.Msg == GameHotkey.Message && hotkey?.HandleKey(m.WParam, m.LParam) == true) return;
         base.WndProc(ref m);
     }
 
@@ -1024,6 +994,7 @@ internal sealed class PriceWindow : Form
 
     private void ClearPrice(bool capturing = false)
     {
+        ResetCraft();
         if (!capturing) rewardPages.Reset();
         rewardSummary = null;
         copiedItem = itemName = null;
@@ -1039,7 +1010,7 @@ internal sealed class PriceWindow : Form
         currentListings = [];
     }
 
-    private Task CaptureAsync(nint game, bool pinOnOpen = false) => RunAsync(async () =>
+    private Task CaptureAsync(nint game, Keys trigger) => RunAsync(async () =>
     {
         statusText = "Копирование предмета из Path of Exile…";
         ClearPrice(capturing: true);
@@ -1047,7 +1018,7 @@ internal sealed class PriceWindow : Form
         string? text;
         try
         {
-            text = await GameHotkey.CopyItemAsync(game, pinOnOpen ? Keys.E : preferences.Shortcut.Key, preferences.AdvancedItemCopy != true);
+            text = await GameHotkey.CopyItemAsync(game, trigger, preferences.AdvancedItemCopy != true && !(this.game == "poe2" && preferences.Options?.RequiresTiers == true));
             if (this.game == "poe2" && text is not null && Runeshapes.NeedsScan(text))
             {
                 statusText = "Распознавание наград экспедиции…";
@@ -1112,7 +1083,7 @@ internal sealed class PriceWindow : Form
                 // The engine parses the copied item before contacting the API and
                 // retains it, so Search can retry even if the first lookup failed.
                 if (copiedItem is not null) hasItem = true;
-                statusText = $"Готово. Наведите на предмет и снова нажмите {preferences.Shortcut}.";
+                statusText = $"Готово. Наведите на предмет и снова нажмите {preferences.Hotkeys.Primary}.";
                 cooldownTimer.Start();
             }
             else
@@ -1132,7 +1103,7 @@ internal sealed class PriceWindow : Form
             {
                 nextCapture = null;
                 if (GameHotkey.ForegroundGame() == next.Game)
-                    _ = CaptureAsync(next.Game, next.Pin);
+                    _ = CaptureAsync(next.Game, next.Trigger);
             }
             if (!IsDisposed)
             {
@@ -1218,6 +1189,7 @@ internal sealed class PriceWindow : Form
         tradeUrl = null;
         if (text is not null)
         {
+            ResetCraft();
             copiedItem = text;
             hasItem = false;
             itemName = null;
@@ -1236,7 +1208,7 @@ internal sealed class PriceWindow : Form
         {
             waitingForPrice = true;
             worker.Interrupt(superseded: false);
-            result = await worker.SendAsync<PriceResult>(new { action = "check", progress = true, preferred, text, enabled, minimums, currency = listingCurrency, game, status = ListingStatus },
+            result = await worker.SendAsync<PriceResult>(new { action = "check", progress = true, preferred, text, enabled, minimums, currency = listingCurrency, game, status = ListingStatus, options = preferences.Options },
                 progress: message => {
                     if (IsDisposed || nextCapture != null) return;
                     statusText = message.Length == 0 ? "Проверка объявлений…" : message + " · Проверка объявлений…";
@@ -1286,6 +1258,12 @@ internal sealed class PriceWindow : Form
         statusText = result.Total == 0
             ? filters.HasProperties ? "Нет совпадений. Измените фильтры ⚙ и нажмите «Поиск»." : $"Нет совпадений в {scope}. Снимите фильтры или выберите «Все валюты»."
             : $"Показано {result.Listings.Length} из {result.Total:N0} · от дешёвых к дорогим · {scope}";
+        if (result.MissingTiers)
+        {
+            const string warning = "Свойства без тира пропущены · ";
+            meta = warning + meta;
+            statusText = warning + statusText;
+        }
         if (result.SkippedRolls > 0)
         {
             string warning = $"Не учтено свойств: {result.SkippedRolls} · ";
@@ -1310,6 +1288,7 @@ internal sealed class PriceWindow : Form
 
     private void SetLeagues(League[] available, string? selected)
     {
+        craftLeague = selected;
         pages.SetLeagues(available, selected);
         overlay.SetLeagues(available, selected);
         var current = available.FirstOrDefault(entry => entry.Id == selected);
@@ -1385,6 +1364,7 @@ internal sealed class PriceWindow : Form
     {
         if (busy) return;
         if (rewardSummary is not null) ClearPrice();
+        ResetCraft();
         preferred = entry.Id;
         try
         {

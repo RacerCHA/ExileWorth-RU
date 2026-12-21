@@ -16,7 +16,8 @@
     "format:check": "prettier --check .",
     "app:install": "bash scripts/build-local-app.sh",
     "release": "bash scripts/release.sh",
-    "package:windows": "node scripts/package-windows.mjs"
+    "package:windows": "node scripts/package-windows.mjs",
+    "installer:windows": "node scripts/installer-windows.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.30.0",

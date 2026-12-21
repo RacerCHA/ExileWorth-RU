@@ -10,11 +10,13 @@
     <AssemblyName>PathOfExile_x64</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Include="../../native/OverlayPlacement.cs" Link="OverlayPlacement.cs" />
     <Compile Include="../../native/WatchTiming.cs" Link="WatchTiming.cs" />
     <Compile Include="../../native/League.cs" Link="League.cs" />
     <Compile Include="../../native/BannerCharacter.cs" Link="BannerCharacter.cs" />
     <Compile Include="../../native/TradeLogFilter.cs" Link="TradeLogFilter.cs" />
     <Compile Include="../../native/Runeshapes.cs" Link="Runeshapes.cs" />
+    <Compile Include="../../native/BindingProfile.cs" Link="BindingProfile.cs" />
     <Compile Include="../../native/DesktopPreferences.cs" Link="DesktopPreferences.cs" />
   </ItemGroup>
 </Project>

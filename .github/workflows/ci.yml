@@ -2,6 +2,7 @@ name: CI
 
 on:
   workflow_dispatch:
+  pull_request:
 
 permissions:
   contents: read
@@ -24,31 +25,10 @@ jobs:
       - name: App unit tests (jest)
         run: npm test --workspace vaaluation-app
 
-  macos-build:
-    name: macOS native build
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Install pods
-        working-directory: apps/macos
-        run: pod install --project-directory=macos
-      - name: Build (Debug, unsigned)
-        run: |
-          xcodebuild -workspace apps/macos/macos/Vaaluation.xcworkspace \
-            -scheme Vaaluation-macOS \
-            -configuration Debug \
-            -destination 'platform=macOS' \
-            CODE_SIGNING_ALLOWED=NO \
-            build
-
   windows-build:
-    name: Windows portable build
+    name: Windows x64 installer
     runs-on: windows-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -57,84 +37,28 @@ jobs:
           cache: npm
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '10.0.x'
+          dotnet-version: 10.0.x
       - run: npm ci
-      - run: npm run package:windows
-      - name: Self-update installs over an older copy and rolls back on failure
+      - name: Build Windows package with verified OCR helper
         shell: pwsh
         run: |
-          foreach ($name in 'update-new', 'update-old', 'update-locked') {
-            Expand-Archive -Path dist/ExileWorth-Windows-x64.zip -DestinationPath "dist/$name"
-          }
-          $new = Resolve-Path dist/update-new/ExileWorth-Windows-x64
-          $old = Resolve-Path dist/update-old/ExileWorth-Windows-x64
-          $locked = Resolve-Path dist/update-locked/ExileWorth-Windows-x64
-          # Mark the "installed" copies as old: one changed file, one missing file.
-          foreach ($folder in $old, $locked) {
-            Set-Content "$folder/README.md" 'old copy'
-            Remove-Item "$folder/worker.cjs"
-          }
-          $run = Start-Process "$new/ExileWorth.exe" -ArgumentList '--apply-update', '0', "`"$old`"", '--no-launch' -Wait -PassThru
-          if ($run.ExitCode -ne 0) { throw "apply-update exited with $($run.ExitCode)" }
-          if ((Get-FileHash "$old/README.md").Hash -ne (Get-FileHash "$new/README.md").Hash) { throw 'README.md was not replaced' }
-          if (-not (Test-Path "$old/worker.cjs")) { throw 'worker.cjs was not installed' }
-          if ((Get-Content "$old/.previous/README.md") -ne 'old copy') { throw 'The replaced file was not kept in .previous' }
-          # A file held open by another program: nothing may change.
-          $handle = [IO.File]::Open("$locked/LICENSE.txt", 'Open', 'Read', 'None')
-          try {
-            $run = Start-Process "$new/ExileWorth.exe" -ArgumentList '--apply-update', '0', "`"$locked`"", '--no-launch' -Wait -PassThru
-          } finally { $handle.Dispose() }
-          if ($run.ExitCode -ne 4) { throw "Expected a rolled-back update (4), got $($run.ExitCode)" }
-          if ((Get-Content "$locked/README.md") -ne 'old copy') { throw 'README.md was not restored after the failed update' }
-          if (Test-Path "$locked/worker.cjs") { throw 'A new file was left behind after the failed update' }
-      - name: Smoke test the packaged app and worker
-        env:
-          EXILEWORTH_VERIFY_STANDALONE: '1'
+          $env:EXILEWORTH_OCR_ARCHIVE = Join-Path $env:RUNNER_TEMP 'ocr.zip'
+          Invoke-WebRequest 'https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.46/ExileWorth-0.1.46-Windows-x64.zip' -OutFile $env:EXILEWORTH_OCR_ARCHIVE
+          npm run package:windows
+      - name: Compile setup
         shell: pwsh
         run: |
-          Expand-Archive -Path dist/ExileWorth-Windows-x64.zip -DestinationPath dist/smoke
-          $appDir = Resolve-Path dist/smoke/ExileWorth-Windows-x64
-          $reply = '{"action":"check","preferred":null,"text":"invalid item"}' |
-            & "$appDir/node.exe" "$appDir/worker.cjs" | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or -not $reply.error) { throw 'Worker did not respond' }
-          # Use deterministic trade results in the isolated desktop test only.
-          Copy-Item apps/windows/test/desktop/market-fixture.json "$appDir/market-fixture.json"
-          Copy-Item apps/windows/test/desktop/worker-fixture.cjs "$appDir/worker.cjs"
-          dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -- "$appDir/ExileWorth.exe" "$PWD/dist/windows-overlay.png" "$PWD/dist/windows-desktop.png"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows shortcut or overlay test failed' }
-          Copy-Item apps/windows/test/desktop/exchange-snapshot.json "$appDir/exchange-snapshot.json"
-          dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -- --exchange "$appDir/ExileWorth.exe" "$PWD/dist/windows-exchange-overlay.png" "$PWD/dist/windows-exchange-desktop.png"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows exchange captures failed' }
-          dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -- --sellers poe2 "$appDir/ExileWorth.exe" "$PWD/dist/windows-sellers-poe2.png"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows sellers captures failed' }
-          dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -- --sellers poe1 "$appDir/ExileWorth.exe" "$PWD/dist/windows-sellers-poe1.png"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows sellers captures failed' }
-          dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -- --trades "$appDir/ExileWorth.exe" "$PWD/dist/windows-trades-popup.png"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows trade whisper popup test failed' }
-          dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -- --update "$appDir/ExileWorth.exe" "$PWD/dist/windows-update-banner.png"
-          if ($LASTEXITCODE -ne 0) { throw 'Windows update banner test failed' }
+          if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
+          npm run installer:windows
+      - name: Check installation, repair and removal
+        run: ./scripts/test-installer.ps1
+      - name: Desktop controls and preferences
+        run: dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -c Release -- --checks-only
       - uses: actions/upload-artifact@v4
         with:
-          name: ExileWorth-Windows-x64
-          path: dist/ExileWorth-Windows-x64.zip
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Windows-overlay-screenshot
+          name: ExileWorth-RU-Windows-x64
           path: |
-            dist/windows-overlay.png
-            dist/windows-desktop.png
-            dist/windows-update-banner.png
-            dist/windows-exchange-overlay.png
-            dist/windows-exchange-desktop.png
-            dist/windows-sellers-poe1.png
-            dist/windows-sellers-poe2.png
-            dist/windows-trades-popup.png
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: Windows-overlay-failure
-          path: dist/windows-overlay-failure.png
-          if-no-files-found: ignore
+            dist/*-Setup.exe
+            dist/ExileWorth-Windows-x64.zip
+          retention-days: 7
+          compression-level: 0

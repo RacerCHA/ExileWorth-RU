@@ -6,72 +6,112 @@ namespace ExileWorth.Windows;
 internal sealed class GameHotkey : IDisposable
 {
     public const int Message = 0x0312;
-    public const int Id = 1;
-    public const int PinnedId = 2, ToggleId = 3;
-    private bool pinRegistered, toggleRegistered;
-    public string? Unavailable { get; private set; }
-    private void ReleaseKeys()
-    {
-        if (registered) UnregisterHotKey(window, Id);
-        if (pinRegistered) UnregisterHotKey(window, PinnedId);
-        if (toggleRegistered) UnregisterHotKey(window, ToggleId);
-        registered = pinRegistered = toggleRegistered = false;
-    }
     private readonly nint window;
     private readonly WinEvent callback;
     private readonly nint hook;
     private readonly Action<nint> focusChanged;
-    private readonly System.Windows.Forms.Timer focusCheck;
-    private bool registered;
-    // Keep the last failure visible when the player switches back to Settings.
-    public int RegistrationError { get; private set; }
-    private Shortcut shortcut;
+    private readonly Action<InputBinding> pressed;
+    private readonly System.Windows.Forms.Timer focusCheck = new() { Interval = 500 };
+    private const int PollMs = 12;
+    private readonly System.Windows.Forms.Timer buttonCheck = new() { Interval = PollMs };
+    private readonly ButtonReader buttons = new();
+    private readonly Dictionary<int, InputBinding> registered = [];
+    private BindingProfile profile;
+    private bool readMouse, readPads;
     private nint activeGame;
 
-    public GameHotkey(nint window, Shortcut shortcut, Action<nint> focusChanged)
+    // Keep the last failure visible when the player switches back to Settings.
+    public int RegistrationError { get; private set; }
+    public string? Unavailable { get; private set; }
+
+    public GameHotkey(nint window, BindingProfile profile, Action<InputBinding> pressed, Action<nint> focusChanged)
     {
         this.window = window;
-        this.shortcut = shortcut;
+        this.profile = profile;
+        this.pressed = pressed;
         this.focusChanged = focusChanged;
         callback = (_, _, _, _, _, _, _) => Sync();
         hook = SetWinEventHook(3, 3, 0, callback, 0, 0, 0);
-        // Check once at startup and recover if Windows misses a focus event.
-        focusCheck = new() { Interval = 500 };
         focusCheck.Tick += (_, _) => Sync();
+        buttonCheck.Tick += (_, _) => CheckButtons();
         focusCheck.Start();
         Sync();
+    }
+
+    private void ReleaseKeys()
+    {
+        foreach (int id in registered.Keys) UnregisterHotKey(window, id);
+        registered.Clear();
+        buttonCheck.Stop();
+        buttonCheck.Interval = PollMs;
+        buttons.Reset();
     }
 
     private void Sync()
     {
         nint front = ForegroundGame();
-        bool eligible = front != 0;
-        // A direct switch between two running games never loses eligibility.
         if (activeGame != front)
         {
+            ReleaseKeys();
             activeGame = front;
             focusChanged(front);
         }
-        if (!eligible) { ReleaseKeys(); return; }
-        if (!registered)
+        if (front == 0) return;
+        RegistrationError = 0;
+        Unavailable = null;
+        readMouse = readPads = false;
+        for (int i = 0; i < profile.Items.Length; i++)
         {
-            registered = RegisterHotKey(window, Id, 0x4000 | shortcut.Modifiers, (uint)shortcut.Key);
-            RegistrationError = registered ? 0 : Marshal.GetLastPInvokeError();
+            var item = profile.Items[i];
+            if (item.IsMouse) { readMouse = true; continue; }
+            if (!item.IsKeyboard) { readPads = true; continue; }
+            int id = i + 1;
+            if (registered.ContainsKey(id)) continue;
+            if (RegisterHotKey(window, id, 0x4000 | item.Modifiers, (uint)item.Key))
+                registered.Add(id, item);
+            else if (Unavailable is null)
+            {
+                RegistrationError = Marshal.GetLastPInvokeError();
+                Unavailable = $"Занято: {item}";
+            }
         }
-        var pin = shortcut == new Shortcut(3, Keys.E) ? new Shortcut(5, Keys.E) : new Shortcut(3, Keys.E);
-        if (!pinRegistered) pinRegistered = RegisterHotKey(window, PinnedId, 0x4000 | pin.Modifiers, (uint)pin.Key);
-        if (!toggleRegistered) toggleRegistered = RegisterHotKey(window, ToggleId, 0x4006, (uint)Keys.Space);
-        Unavailable = !pinRegistered ? $"Занято: {pin}" : !toggleRegistered ? "Занято: Ctrl + Shift + Space" : null;
+        buttonCheck.Enabled = readMouse || readPads;
     }
 
-    public void SetShortcut(Shortcut value)
+    public void SetBindings(BindingProfile value)
     {
-        if (shortcut == value) return;
+        if (profile == value) return;
         ReleaseKeys();
-        registered = false;
         RegistrationError = 0;
-        shortcut = value;
+        Unavailable = null;
+        profile = value;
         Sync();
+    }
+
+    public bool HandleKey(nint id, nint data)
+    {
+        // Ignore queued WM_HOTKEY messages from a previous assignment.
+        if (!registered.TryGetValue((int)id, out var item) || item.Key != (Keys)((data >> 16) & 0xffff)
+            || item.Modifiers != ((uint)data & 0xf)) return false;
+        if (activeGame != 0 && GetForegroundWindow() == activeGame) pressed(item);
+        return true;
+    }
+
+    private void CheckButtons()
+    {
+        if (activeGame == 0 || GetForegroundWindow() != activeGame) { buttons.Reset(); return; }
+        var mouse = readMouse ? buttons.Mouse() : default;
+        uint pads = readPads ? buttons.Gamepads() : 0;
+        // Avoid waking the UI thread every frame when no controller is attached.
+        buttonCheck.Interval = readMouse || buttons.HasController ? PollMs : 250;
+        if (mouse.Key == Keys.None && pads == 0) return;
+        foreach (var item in profile.Items)
+        {
+            if ((pads & (uint)item.Pad) == 0 &&
+                !(item.IsMouse && item.Key == mouse.Key && item.Modifiers == mouse.Modifiers)) continue;
+            pressed(item);
+            break;
+        }
     }
 
     // Include the start time so a recycled PID also counts as a fresh game.
@@ -267,7 +307,7 @@ internal sealed class GameHotkey : IDisposable
         Data = new InputData { Keyboard = new KeyboardInput { Scan = character, Flags = up ? 6u : 4u } }
     };
 
-    private static bool Down(Keys key) => GetAsyncKeyState((int)key) < 0;
+    private static bool Down(Keys key) => ButtonReader.Down(key);
 
     private static Input Key(Keys key, bool up) => new()
     {
@@ -280,6 +320,7 @@ internal sealed class GameHotkey : IDisposable
         focusCheck.Dispose();
         if (hook != 0) UnhookWinEvent(hook);
         ReleaseKeys();
+        buttonCheck.Dispose();
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -302,7 +343,6 @@ internal sealed class GameHotkey : IDisposable
     [DllImport("user32.dll")] private static extern bool UnregisterHotKey(nint hwnd, int id);
     [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint hwnd, out uint pid);
-    [DllImport("user32.dll")] private static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] private static extern uint GetClipboardSequenceNumber();
     [DllImport("user32.dll")] private static extern uint SendInput(uint count, [In] Input[] input, int size);
 }

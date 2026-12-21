@@ -18,6 +18,7 @@ import {
   type TradeClient,
   type PriceRequest,
 } from '@vaaluation/trade-client';
+import { pricePreset, type PriceOptions } from './preferences';
 import { windowsFilters, type WindowsFilter } from './filters';
 
 /** Currencies the listing filter may restrict prices to. */
@@ -42,6 +43,7 @@ export class PriceCheckEngine {
     minimums?: Readonly<Record<string, number>>,
     status?: unknown,
     check?: PriceRequest,
+    options?: PriceOptions,
   ) {
     const listingStatus = isListingStatus(status)
       ? status
@@ -91,8 +93,18 @@ export class PriceCheckEngine {
       this.client.getBaseTypeIndex(),
     ]);
     const game = this.client.game;
-    if (text !== null || this.filters.length === 0)
-      this.filters = windowsFilters(item, stats);
+    let strict = false;
+    let missingTiers = false;
+    if (text !== null || this.filters.length === 0) {
+      const preset = pricePreset(
+        item,
+        windowsFilters(item, stats),
+        game === 'poe2' && !enabled ? options : undefined,
+      );
+      this.filters = preset.rows;
+      strict = preset.strict;
+      missingTiers = preset.missingTiers;
+    }
     const requested = enabled === null ? null : new Set(enabled);
     let filters = this.filters;
     if (requested !== null) {
@@ -146,7 +158,7 @@ export class PriceCheckEngine {
     // Relax only automatic searches; honor a manually chosen filter set exactly.
     for (
       let attempt = 0;
-      enabled === null && search.total === 0 && attempt < 2;
+      !strict && enabled === null && search.total === 0 && attempt < 2;
       attempt++
     ) {
       const next = relaxWeakest(filters);
@@ -180,6 +192,7 @@ export class PriceCheckEngine {
       listings,
       typical: await this.typical(selected, listings),
       itemName,
+      missingTiers,
       skippedRolls: skippedRussianRolls(item, filters),
       filters: filters.map(
         ({

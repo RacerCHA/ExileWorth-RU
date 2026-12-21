@@ -109,6 +109,10 @@ try {
     join(root, 'packages/item-parser/src/data/EE2-LICENSE.txt'),
     join(bundle, 'EE2-LICENSE.txt'),
   );
+  await copyFile(
+    join(root, 'apps/windows/REPOE-LICENSE.txt'),
+    join(bundle, 'REPOE-LICENSE.txt'),
+  );
   await copyFile(join(root, 'LICENSE'), join(bundle, 'LICENSE.txt'));
   const output = join(root, 'dist');
   await mkdir(output, { recursive: true });

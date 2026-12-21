@@ -7,13 +7,21 @@ namespace ExileWorth.Windows;
 internal sealed record Shortcut(uint Modifiers, Keys Key)
 {
     public static readonly Shortcut Default = new(1, Keys.E);
-    // 1 = Alt, 2 = Ctrl; 3 = Ctrl + Alt; 6 = Ctrl + Shift; 5 = Alt + Shift; 7 = all three.
-    // Shift alone is never offered: it would fire while typing capitals in chat.
-    public static readonly uint[] ModifierOptions = [2, 1, 3, 6, 5, 7];
-    public static readonly Keys[] KeyOptions = [
-        ..Enumerable.Range((int)Keys.A, 26).Select(key => (Keys)key).Where(key => key != Keys.C),
-        ..Enumerable.Range((int)Keys.F1, 12).Select(key => (Keys)key),
-    ];
+    // RegisterHotKey modifier bits. Keep Windows shortcuts, copy commands and the primary
+    // mouse buttons free. Shift on its own with a key is an explicit opt-in.
+    public static bool IsAllowed(uint modifiers, Keys key)
+    {
+        if (modifiers > 7 || key == Keys.C && (modifiers & 2) != 0 ||
+            key is Keys.F4 or Keys.Space && (modifiers & 1) != 0) return false;
+        return key is >= Keys.A and <= Keys.Z or >= Keys.D0 and <= Keys.D9
+            or >= Keys.F1 and <= Keys.F24 or >= Keys.NumPad0 and <= Keys.Divide
+            or Keys.Space or Keys.Insert or Keys.Home or Keys.End or Keys.PageUp or Keys.PageDown
+            or Keys.Left or Keys.Right or Keys.Up or Keys.Down or Keys.Pause or Keys.Scroll
+            or Keys.Oemtilde or Keys.OemMinus or Keys.Oemplus or Keys.OemOpenBrackets
+            or Keys.OemCloseBrackets or Keys.OemPipe or Keys.OemSemicolon or Keys.OemQuotes
+            or Keys.Oemcomma or Keys.OemPeriod or Keys.OemQuestion
+            or Keys.MButton or Keys.XButton1 or Keys.XButton2;
+    }
 
     public static string FormatModifiers(uint value) => value switch
     {
@@ -21,25 +29,47 @@ internal sealed record Shortcut(uint Modifiers, Keys Key)
         2 => "Ctrl",
         3 => "Ctrl + Alt",
         6 => "Ctrl + Shift",
+        4 => "Shift",
         5 => "Alt + Shift",
         _ => "Ctrl + Alt + Shift",
     };
 
-    /// <summary>Alt + F4 closes the game, so it can never be the price-check shortcut.</summary>
-    public static bool IsAllowed(uint modifiers, Keys key) =>
-        ModifierOptions.Contains(modifiers) && KeyOptions.Contains(key) && !(modifiers == 1 && key == Keys.F4);
-
     public bool IsAllowed() => IsAllowed(Modifiers, Key);
 
-    public override string ToString() => $"{FormatModifiers(Modifiers)} + {Key}";
+    public override string ToString()
+    {
+        string key = Key switch
+        {
+            Keys.MButton => "Средняя кнопка",
+            Keys.XButton1 => "Мышь 4",
+            Keys.XButton2 => "Мышь 5",
+            Keys.Space => "Пробел",
+            >= Keys.D0 and <= Keys.D9 => ((int)Key - (int)Keys.D0).ToString(),
+            _ => Key.ToString()
+        };
+        return Modifiers == 0 ? key : $"{FormatModifiers(Modifiers)} + {key}";
+    }
+}
+
+internal sealed record PriceOptions(
+    string Normal = "smart", string Magic = "smart", string Rare = "smart", string Unique = "smart",
+    int Tier = 5, int Tolerance = 0, string Goal = "auto", int Budget = 10,
+    int Threshold = 50, int TopTiers = 2, int MaxSteps = 3, int MinChance = 0)
+{
+    [JsonIgnore]
+    public bool RequiresTiers => new[] { Normal, Magic, Rare, Unique }.Any(mode => mode is "atLeast" or "atMost");
 }
 
 internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, string? ThanksMessage = null,
     string[]? QuickReplies = null, string? Theme = null, bool? AdvancedItemCopy = null,
     bool? StartupPromptAnswered = null, int ShortcutDefaultsVersion = 0, string? Game = null,
     string? ListingStatus = null, bool? UpdateChecks = null, bool? TradePopup = null,
-    bool? UsageCount = null, string? Poe2ListingStatus = null)
+    bool? UsageCount = null, string? Poe2ListingStatus = null, BindingProfile? Bindings = null, PriceOptions? Options = null)
 {
+    [JsonIgnore]
+    public BindingProfile Hotkeys => Bindings is not null && Bindings.Error() is null
+        ? Bindings : BindingProfile.Defaults(Shortcut);
+
     /// <summary>A buy request opens the Trades panel in game unless turned off in Settings.</summary>
     [JsonIgnore]
     public bool OpensTradesOnWhisper => TradePopup != false;
@@ -95,14 +125,14 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
 
     // Records compare arrays by reference; compare the replies by content.
     public bool Equals(DesktopPreferences? other) =>
-        other is not null && Shortcut == other.Shortcut && NearCursor == other.NearCursor &&
+        other is not null && Options == other.Options && Bindings == other.Bindings && Shortcut == other.Shortcut && NearCursor == other.NearCursor &&
         ThanksMessage == other.ThanksMessage && Theme == other.Theme && AdvancedItemCopy == other.AdvancedItemCopy &&
         StartupPromptAnswered == other.StartupPromptAnswered && ShortcutDefaultsVersion == other.ShortcutDefaultsVersion &&
         GameId == other.GameId && ListingStatus == other.ListingStatus && UpdateChecks == other.UpdateChecks &&
         TradePopup == other.TradePopup && UsageCount == other.UsageCount && Poe2ListingStatus == other.Poe2ListingStatus &&
         Replies.SequenceEqual(other.Replies);
 
-    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Shortcut, NearCursor, ThanksMessage, Theme, AdvancedItemCopy, StartupPromptAnswered, ShortcutDefaultsVersion, GameId), ListingStatus, UpdateChecks, TradePopup, UsageCount, Poe2ListingStatus);
+    public override int GetHashCode() => HashCode.Combine(HashCode.Combine(Shortcut, NearCursor, ThanksMessage, Theme, AdvancedItemCopy, StartupPromptAnswered, ShortcutDefaultsVersion, GameId), ListingStatus, UpdateChecks, TradePopup, UsageCount, Poe2ListingStatus, HashCode.Combine(Bindings, Options));
     [JsonIgnore]
     public string Thanks => string.IsNullOrWhiteSpace(ThanksMessage) ? DefaultThanks : ThanksMessage.Trim();
 
@@ -113,6 +143,11 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
 
     internal static DesktopPreferences Upgrade(DesktopPreferences saved)
     {
+        // A newly reserved shortcut must not discard the rest of the user's profile.
+        if (saved.Shortcut?.IsAllowed() != true)
+            saved = saved with { Shortcut = Shortcut.Default };
+        if (saved.Bindings?.Error() != null)
+            saved = saved with { Bindings = null };
         if (saved.AdvancedItemCopy is null)
             saved = saved with
             {
@@ -135,10 +170,7 @@ internal sealed record DesktopPreferences(Shortcut Shortcut, bool NearCursor, st
         try
         {
             var saved = JsonSerializer.Deserialize<DesktopPreferences>(File.ReadAllText(FilePath));
-            if (saved?.Shortcut is { } shortcut && shortcut.IsAllowed())
-            {
-                return Upgrade(saved);
-            }
+            if (saved is not null) return Upgrade(saved);
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or JsonException) { }
         return Default;

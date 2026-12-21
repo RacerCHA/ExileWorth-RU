@@ -3,7 +3,7 @@ using Microsoft.Win32;
 
 namespace ExileWorth.Windows;
 
-internal sealed class DesktopPages : IDisposable
+internal sealed partial class DesktopPages : IDisposable
 {
     private const string RepositoryUrl = "https://github.com/wild-butterfly/ExileWorth";
 
@@ -232,47 +232,9 @@ internal sealed class DesktopPages : IDisposable
         stack.MaximumSize = new Size(760, 0);
         stack.Padding = new Padding(0, 0, 12, 0);
 
-        // Shortcut.
-        var modifier = new FlatButton(ButtonKind.Secondary);
-        var key = new FlatButton(ButtonKind.Secondary);
-        var modifierMenu = WindowTheme.Menu();
-        var keyMenu = WindowTheme.Menu();
-        keyMenu.MaximumSize = new Size(0, 420);
-        var reset = new FlatButton(ButtonKind.Ghost, "Сбросить");
-        void ShowShortcut()
-        {
-            modifier.Text = $"{Shortcut.FormatModifiers(current.Shortcut.Modifiers)}  ▾";
-            key.Text = $"{current.Shortcut.Key}  ▾";
-            foreach (ToolStripMenuItem item in modifierMenu.Items)
-            {
-                item.Checked = Equals(item.Tag, current.Shortcut.Modifiers);
-                item.Enabled = Shortcut.IsAllowed((uint)item.Tag!, current.Shortcut.Key);
-            }
-            foreach (ToolStripMenuItem item in keyMenu.Items)
-            {
-                item.Checked = Equals(item.Tag, current.Shortcut.Key);
-                item.Enabled = Shortcut.IsAllowed(current.Shortcut.Modifiers, (Keys)item.Tag!);
-            }
-            reset.Enabled = current.Shortcut != Shortcut.Default;
-        }
-        foreach (uint option in Shortcut.ModifierOptions)
-            modifierMenu.Items.Add(new ToolStripMenuItem(Shortcut.FormatModifiers(option), null,
-                (_, _) => Apply(current with { Shortcut = current.Shortcut with { Modifiers = option } }, ShowShortcut)) { Tag = option });
-        foreach (Keys option in Shortcut.KeyOptions)
-            keyMenu.Items.Add(new ToolStripMenuItem(option.ToString(), null,
-                (_, _) => Apply(current with { Shortcut = current.Shortcut with { Key = option } }, ShowShortcut)) { Tag = option });
-        modifier.Click += (_, _) => modifierMenu.Show(modifier, new Point(0, modifier.Height + 4));
-        key.Click += (_, _) => keyMenu.Show(key, new Point(0, key.Height + 4));
-        reset.Click += (_, _) => Apply(current with { Shortcut = Shortcut.Default }, ShowShortcut);
-        ShowShortcut();
-        var plus = Ui.Label("+", WindowTheme.Sans(10f), WindowTheme.Faint);
-        plus.Anchor = AnchorStyles.None;
-        plus.Margin = new Padding(0, 0, 8, 0);
-        stack.Add(Ui.Section("Клавиши оценки",
-            "Наведите указатель на предмет в активном окне Path of Exile и нажмите сочетание. " +
-            $"ExileWorth скопирует предмет один раз. По умолчанию используется {Shortcut.Default}. При совпадении с командой игры выберите другое сочетание.",
-            Ui.Row(modifier, plus, key, reset),
-            Ui.Label("Ctrl + Alt + E открывает закреплённый оверлей. Если сочетание занято обычной оценкой, используйте Alt + Shift + E. Ctrl + Shift + Пробел скрывает и возвращает оверлей.", WindowTheme.Sans(9), WindowTheme.Secondary, wrap: true)));
+        stack.Add(BindingEditor.Build(() => current, Apply));
+
+        AddPriceSettings(stack);
 
         // Trade replies.
         var thanksField = new TextField(DesktopPreferences.DefaultThanks) { Width = 420 };
@@ -421,7 +383,7 @@ internal sealed class DesktopPages : IDisposable
         var tradePopup = new Toggle { Checked = current.OpensTradesOnWhisper, AccessibleName = "Открывать «Сделки» при отправке и получении запросов" };
         tradePopup.CheckedChanged += (_, _) => Apply(current with { TradePopup = tradePopup.Checked });
         stack.Add(Ui.Section("Игровой оверлей", null,
-            SwitchRow(nearCursor, "Открывать у указателя", "Если отключено, панель открывается в правом верхнем углу игры."),
+            SwitchRow(nearCursor, "При первом открытии размещать у указателя", "Затем размер и положение сохраняются. Тяните за нижние углы. Дважды щёлкните по заголовку для сброса."),
             SwitchRow(tradePopup, "Открывать «Сделки» при отправке и получении запросов",
                 "Панель с кнопками приглашения, обмена и ответа появляется справа вверху и остаётся открытой до закрытия вручную. " +
                 "Перетащите панель, чтобы сохранить новое положение."),
@@ -478,7 +440,7 @@ internal sealed class DesktopPages : IDisposable
         stack.Add(Ui.Section("Копирование предмета",
             "Обычное копирование использует Ctrl + C. Если подробное описание закрепляет подсказку, измените клавишу её закрепления в игре или включите обычное копирование.",
             SwitchRow(advancedCopy, "Копировать подробное описание",
-                "Ctrl + Alt + C копирует расширенные сведения о свойствах. Если Alt закрепляет подсказки в игре, подсказка останется на экране.")));
+                "Ctrl + Alt + C копирует расширенные сведения о свойствах. При фильтрации по тиру в PoE 2 включается автоматически. Если Alt закрепляет подсказки в игре, подсказка останется на экране.")));
 
         // Updates.
         var updateText = Ui.Label("", WindowTheme.Sans(9.5f), WindowTheme.Body, wrap: true);
@@ -569,9 +531,9 @@ internal sealed class DesktopPages : IDisposable
         try
         {
             save(next);
-            bool shortcutChanged = next.Shortcut != current.Shortcut;
+            bool shortcutChanged = next.Hotkeys.Primary != current.Hotkeys.Primary;
             current = next;
-            ShowFeedback(shortcutChanged ? $"Сохранено. Для оценки нажмите {next.Shortcut} в активном окне Path of Exile." : "Сохранено.");
+            ShowFeedback(shortcutChanged ? $"Сохранено. Для оценки нажмите {next.Hotkeys.Primary} в активном окне Path of Exile." : "Сохранено.");
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
