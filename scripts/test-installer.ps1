@@ -78,9 +78,35 @@ try {
             if (Test-Path -LiteralPath $path) { throw "Legacy file left behind: $path" }
         }
         if ((Get-ItemPropertyValue $arp 'DisplayName') -ne 'CHApoe Overlay') { throw 'Legacy app not upgraded' }
-        $shell = New-Object -ComObject WScript.Shell
+        # WScript.Shell's TargetPath can lose non-ANSI characters on an
+        # English runner. Ask Windows for the actual UTF-16 shell link target.
+        Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+using System.Runtime.InteropServices.ComTypes;
+using System.Text;
+public static class UnicodeShortcut {
+    [ComImport, Guid("000214F9-0000-0000-C000-000000000046")]
+    [InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IShellLinkW {
+        void GetPath([Out, MarshalAs(UnmanagedType.LPWStr)] StringBuilder path,
+            int capacity, IntPtr findData, uint flags);
+    }
+    public static string Read(string path) {
+        var clsid = new Guid("00021401-0000-0000-C000-000000000046");
+        var link = Activator.CreateInstance(Type.GetTypeFromCLSID(clsid));
+        try {
+            ((IPersistFile)link).Load(path, 0);
+            var buffer = new StringBuilder(32768);
+            ((IShellLinkW)link).GetPath(buffer, buffer.Capacity, IntPtr.Zero, 0);
+            return buffer.ToString();
+        } finally { Marshal.FinalReleaseComObject(link); }
+    }
+}
+'@
         foreach ($path in @($desktop, $start)) {
-            $target = [IO.Path]::GetFullPath($shell.CreateShortcut($path).TargetPath)
+            $target = [IO.Path]::GetFullPath([UnicodeShortcut]::Read($path))
+            if (!(Test-Path -LiteralPath $target -PathType Leaf)) { throw "Shortcut target missing: $target" }
             if ($target -ne $installed) { throw "Wrong shortcut target: $path -> $target" }
         }
         if ((Read-StartupValue 'CHApoe Overlay') -ne ('"' + $installed + '" --tray') -or
