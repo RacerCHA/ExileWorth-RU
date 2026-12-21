@@ -1,0 +1,74 @@
+name: Daily PoE 2 prices and build popularity
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: daily-price-data
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: pricing-data
+          path: feed
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Check collectors
+        run: node --test scripts/test-collect-*.mjs
+      - name: Read current public market and ladder aggregates
+        shell: bash
+        run: |
+          market=0
+          builds=0
+          node scripts/collect-market.mjs feed/market.json || market=$?
+          node scripts/collect-builds.mjs feed/builds.json || builds=$?
+          if (( market )); then echo "::warning::Could not refresh market data. Keeping the last verified snapshot."; fi
+          if (( builds )); then echo "::warning::Could not refresh ladder data. Keeping the previous sample and its original date."; fi
+          if (( market && builds )); then exit 1; fi
+          node scripts/check-daily.mjs feed | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-prices
+          path: |
+            feed/builds.json
+            feed/market.json
+          if-no-files-found: error
+          retention-days: 2
+
+  publish:
+    needs: collect
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: pricing-data
+      - uses: actions/download-artifact@v4
+        with:
+          name: verified-prices
+      - name: Publish only changed data
+        run: |
+          git add -- builds.json market.json
+          if git diff --cached --quiet; then echo 'Data already current.'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Refresh PoE 2 market and build aggregates"
+          git push origin HEAD:refs/heads/pricing-data

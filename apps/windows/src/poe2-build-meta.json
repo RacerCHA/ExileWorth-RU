@@ -43,6 +43,9 @@
       "skill": "Infernal Cry",
       "classPct": 1.4,
       "skillPct": 65
-    }
+    },
+    { "class": "Tactician", "skill": "Engage", "classPct": 1.7, "skillPct": 50 },
+    { "class": "Shaman", "skill": "Sunder", "classPct": 1.6, "skillPct": 39 },
+    { "class": "Ritualist", "skill": "Radiance", "classPct": 1.4, "skillPct": 26 }
   ]
 }
