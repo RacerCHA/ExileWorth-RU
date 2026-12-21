@@ -1,139 +1,139 @@
 namespace ExileWorth.Windows;
 
-/// <summary>
-/// Currency art from the trade catalogue or the PoE 2 exchange fallback, loaded on demand
-/// (as on macOS) so the app never redistributes the game's artwork.
-/// </summary>
+/// <summary>Original item art, fetched from the game's CDN independently of trade searches.</summary>
 internal static class CurrencyIcons
 {
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(15) };
     private static readonly Dictionary<string, Image> Images = [];
+    private static readonly Queue<string> InsertionOrder = [];
     private static readonly HashSet<string> Pending = [];
-    private static Dictionary<string, string>? urls;
-    private static Task? loading;
-    private static string? activeGame;
-    private static readonly Dictionary<string, DateTime> RetryAfter = [];
+    private static readonly SemaphoreSlim Slots = new(4);
+    private static readonly Dictionary<string, long> RetryAfter = [];
     private static readonly Dictionary<string, long> CatalogRetryAfter = [];
+    private static readonly Dictionary<string, Dictionary<string, string>> Catalogs = [];
+    private static readonly Dictionary<string, Task> Loading = [];
+    private static string? activeGame;
+
+    internal static ItemArtCache Cache { get; set; } = CreateCache();
+    internal static int PendingCount => Pending.Count;
 
     /// <summary>Raised on the UI thread whenever another icon becomes available.</summary>
     public static event Action? Changed;
 
-    static CurrencyIcons()
+    private static ItemArtCache CreateCache()
     {
-        Http.DefaultRequestHeaders.UserAgent.ParseAdd(
+        var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        {
+            Timeout = TimeSpan.FromSeconds(12),
+            MaxResponseContentBufferSize = ItemArtCache.Limit
+        };
+        http.DefaultRequestHeaders.UserAgent.ParseAdd(
             $"CHApoe-Overlay/{Application.ProductVersion.Split('+')[0]} (+https://github.com/RacerCHA/ExileWorth-RU)");
+        return new ItemArtCache(ItemArtCache.DefaultDirectory, http);
     }
 
-    public static Image? Get(string id)
+    private static string? Lookup(string id)
     {
-        return (urls is not null && urls.TryGetValue(id, out var url) ? GetUrl(url) : null) ?? CurrencyText.Icon(id);
+        if (activeGame == null) return null;
+        // Never substitute a PoE 2 image in a PoE 1 search, even for the same trade id.
+        var catalog = Catalogs.GetValueOrDefault(activeGame);
+        if (activeGame == "poe2")
+        {
+            string? indexed = CurrencyText.IconUrl(id);
+            if (indexed != null && !RetryAfter.ContainsKey(indexed)) return indexed;
+            return catalog?.GetValueOrDefault(CurrencyText.IconKey(id) ?? id) ?? indexed;
+        }
+        return catalog?.GetValueOrDefault(id);
     }
+
+    public static Image? Get(string id) => GetUrl(Lookup(id));
 
     /// <summary>An icon by its approved CDN URL (market items carry their own URLs).</summary>
     public static Image? GetUrl(string? url)
     {
         if (string.IsNullOrEmpty(url)) return null;
         if (Images.TryGetValue(url, out var image)) return image;
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
-            (uri.Host is "web.poecdn.com" or "web2.poecdn.com" or "web3.poecdn.com" || IsExchangeArt(uri)))
-            _ = DownloadAsync(url, IsExchangeArt(uri));
+        if (Pending.Count < 48 && !Pending.Contains(url) && ItemArtCache.Allowed(url) &&
+            RetryAfter.GetValueOrDefault(url) <= Environment.TickCount64)
+        {
+            Pending.Add(url);
+            _ = LoadImageAsync(url);
+        }
         return null;
     }
 
-    /// <summary>Switch the displayed game without making a trade request.</summary>
+    /// <summary>Prime common currencies without a request to the trade API.</summary>
     public static void SelectGame(string game)
     {
         if (activeGame == game) return;
         activeGame = game;
-        urls = null;
-        loading = null;
+        if (game == "poe2")
+            foreach (var id in new[] { "exalted", "divine", "chaos", "regal", "alch", "aug" }) Get(id);
         Changed?.Invoke();
     }
 
-    /// <summary>Wait for actual listings before spending any budget on artwork.</summary>
+    // A CDN outage is not a reason to spend the player's trade quota. Only ask
+    // for a live catalogue when a listing actually needs an unknown currency.
     public static Task LoadAsync(Worker worker, string game, IEnumerable<string>? warm = null)
     {
         SelectGame(game);
-        if (CatalogRetryAfter.GetValueOrDefault(game) > Environment.TickCount64 || warm?.ToArray() is not { Length: > 0 } ids)
-            return Task.CompletedTask;
-        if (urls is not null)
-        {
-            foreach (var id in ids) Get(id);
-            return Task.CompletedTask;
-        }
-        return loading ??= LoadCatalogAsync(worker, game, ids);
+        if (warm?.Distinct().ToArray() is not { Length: > 0 } ids) return Task.CompletedTask;
+        foreach (var id in ids) Get(id);
+        if (Catalogs.ContainsKey(game) || CatalogRetryAfter.GetValueOrDefault(game) > Environment.TickCount64 ||
+            ids.All(id => Lookup(id) != null)) return Task.CompletedTask;
+        if (Loading.TryGetValue(game, out var task)) return task;
+        return Loading[game] = LoadCatalogAsync(worker, game, ids);
     }
 
     private static async Task LoadCatalogAsync(Worker worker, string game, string[] warm)
     {
+        // Register the in-flight task before the worker can complete synchronously.
+        await Task.Yield();
         try
         {
             var catalog = await worker.SendAsync<Dictionary<string, string>>(new { action = "icons", game });
-            if (game != activeGame) return;
-            urls = catalog
-                .Where(entry => Uri.TryCreate(entry.Value, UriKind.Absolute, out var uri) &&
-                    uri.Scheme == Uri.UriSchemeHttps && uri.Host == "web.poecdn.com")
+            Catalogs[game] = catalog.Where(entry => ItemArtCache.Allowed(entry.Value))
                 .ToDictionary(entry => entry.Key, entry => entry.Value);
+            if (game != activeGame) return;
             foreach (var id in warm) Get(id);
             Changed?.Invoke();
         }
         catch (Exception error)
         {
-            // Text labels are usable without artwork. Don't retry on every item.
             var delay = (error as TradeException)?.RetryAfterMs ?? 0;
             CatalogRetryAfter[game] = Environment.TickCount64 + (long)Math.Max(60_000, delay);
         }
-        finally { if (activeGame == game) loading = null; }
+        finally { Loading.Remove(game); }
     }
 
-    private static bool IsExchangeArt(Uri uri) =>
-        uri.Host == "assets.poe.ninja" && uri.IsDefaultPort && uri.UserInfo.Length == 0 &&
-        uri.AbsolutePath.StartsWith("/poe2/items/", StringComparison.Ordinal) &&
-        uri.AbsolutePath.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
-
-    // GDI+ cannot read WebP. Use the Windows Imaging Component for these icons.
-    private static Bitmap DecodeWebP(Stream stream)
+    private static async Task LoadImageAsync(string url)
     {
-        var frame = System.Windows.Media.Imaging.BitmapFrame.Create(stream,
-            System.Windows.Media.Imaging.BitmapCreateOptions.None,
-            System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
-        var pixels = new System.Windows.Media.Imaging.FormatConvertedBitmap(frame,
-            System.Windows.Media.PixelFormats.Pbgra32, null, 0);
-        var bitmap = new Bitmap(pixels.PixelWidth, pixels.PixelHeight, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+        // Everything except the disk/network/decode work stays on the UI thread.
+        await Task.Yield();
+        await Slots.WaitAsync();
         try
         {
-            var data = bitmap.LockBits(new Rectangle(Point.Empty, bitmap.Size),
-                System.Drawing.Imaging.ImageLockMode.WriteOnly, bitmap.PixelFormat);
-            try { pixels.CopyPixels(System.Windows.Int32Rect.Empty, data.Scan0, data.Stride * data.Height, data.Stride); }
-            finally { bitmap.UnlockBits(data); }
-            return bitmap;
-        }
-        catch { bitmap.Dispose(); throw; }
-    }
-
-    private static async Task DownloadAsync(string url, bool webP)
-    {
-        if (RetryAfter.GetValueOrDefault(url) > DateTime.UtcNow || !Pending.Add(url)) return;
-        try
-        {
-            byte[] bytes = await Http.GetByteArrayAsync(url);
-            using var stream = new MemoryStream(bytes);
-            if (webP) Images[url] = DecodeWebP(stream);
-            else
+            var image = await Task.Run(() => Cache.LoadAsync(url));
+            if (image == null)
             {
-                using var source = Image.FromStream(stream);
-                Images[url] = new Bitmap(source);
+                RetryAfter[url] = Environment.TickCount64 + 60_000;
+                return;
             }
+            // Controls may retain a reference to an evicted image until the next repaint.
+            if (Images.Count >= 384) Images.Remove(InsertionOrder.Dequeue());
+            InsertionOrder.Enqueue(url);
+            Images[url] = image;
             RetryAfter.Remove(url);
-            Changed?.Invoke();
         }
         catch (Exception)
         {
-            RetryAfter[url] = DateTime.UtcNow.AddSeconds(30);
+            RetryAfter[url] = Environment.TickCount64 + 60_000;
+            return;
         }
         finally
         {
+            Slots.Release();
             Pending.Remove(url);
         }
+        Changed?.Invoke();
     }
 }

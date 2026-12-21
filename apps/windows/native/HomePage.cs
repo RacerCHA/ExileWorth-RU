@@ -684,6 +684,17 @@ internal sealed class HomePage : Panel
                 error.Text = result == null ? message.Text : "";
                 if (result != null) ShowPrice(result);
             }
+            void RefreshIcons()
+            {
+                if (current == null || form.IsDisposed) return;
+                var currency = items.Find(i => i.Url == current.Url)?.TargetCurrency ?? current.Currency;
+                priceImage.Image = CurrencyIcons.Get(current.Currency);
+                priceImage.Visible = current.Price != null && priceImage.Image != null;
+                targetImage.Image = CurrencyIcons.Get(currency);
+                targetImage.Visible = targetImage.Image != null;
+            }
+            CurrencyIcons.Changed += RefreshIcons;
+            form.Disposed += (_, _) => CurrencyIcons.Changed -= RefreshIcons;
             void ShowPrice(WatchItem value)
             {
                 current = value;
@@ -691,10 +702,7 @@ internal sealed class HomePage : Panel
                 var quote = value.Price == null ? "Нет объявлений" : $"Минимальная цена · {value.Price} {WindowTheme.ShortCurrency(value.Currency)}";
                 var currency = items.Find(i => i.Url == value.Url)?.TargetCurrency ?? value.Currency;
                 price.Text = quote;
-                priceImage.Image = CurrencyIcons.Get(value.Currency);
-                priceImage.Visible = value.Price != null && priceImage.Image != null;
-                targetImage.Image = CurrencyIcons.Get(currency);
-                targetImage.Visible = targetImage.Image != null;
+                RefreshIcons();
                 currencyLabel.Text = CurrencyText.Name(currency);
             }
             void Display(WatchItem? value)

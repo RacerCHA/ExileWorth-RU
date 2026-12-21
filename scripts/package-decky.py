@@ -16,7 +16,7 @@ target = ROOT / 'dist' / f'CHApoe-Overlay-{version}-Decky.zip'
 target.parent.mkdir(exist_ok=True)
 runtime = [
     'main.py', 'py_modules/chapoe_capture.py', 'py_modules/chapoe_pad.py',
-    'py_modules/chapoe_hud.py', 'py_modules/chapoe_update.py', 'plugin.json', 'dist/index.js',
+    'py_modules/chapoe_hud.py', 'py_modules/chapoe_icons.py', 'py_modules/chapoe_update.py', 'plugin.json', 'dist/index.js',
 ]
 files = {path: (DECK / path).read_bytes() for path in runtime}
 files['package.json'] = json.dumps({k: package[k] for k in ('name', 'version', 'type')}).encode()
@@ -26,7 +26,7 @@ for dest, source in {
     'licenses/decky-api.txt': 'node_modules/@decky/api/LICENSE',
     'licenses/noble-hashes.txt': 'node_modules/@noble/hashes/LICENSE',
     'README.md': 'docs/DECKY.md',
-    'py_modules/currency-png.json': 'apps/windows/src/currency-png.json',
+    'py_modules/item-icons.json': 'apps/windows/src/item-icons.json',
     'GEAR_VALUE.md': 'docs/GEAR_VALUE.md',
 }.items():
     files[dest] = (ROOT / source).read_bytes()

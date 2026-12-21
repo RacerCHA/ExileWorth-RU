@@ -1,13 +1,20 @@
 """Price HUD smoke checks. X11 verification runs only on the CI virtual display."""
+import asyncio
+import base64
 import ctypes as C
+import json
 import ctypes.util
 import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import AsyncMock, Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "py_modules"))
 from chapoe_hud import Hud, _Panel, _clean, _func, I, P, S
+
+# A 1 x 1 PNG used only to exercise Cairo, never a shipped fallback.
+PIXEL = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="
 
 SAMPLE = {
     "title": "Кольцо с аметистом",
@@ -51,6 +58,39 @@ class HUD(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(sample["itemIcon"], "")
         self.assertTrue(sample["rows"][-1][3])
 
+    async def test_updates_only_the_current_result(self):
+        ready = asyncio.Event()
+        async def wait(key):
+            await ready.wait()
+            return PIXEL
+        icons = Mock(cached=Mock(return_value=None), get=AsyncMock(side_effect=wait))
+        hud = Hud(icons=icons)
+        child = Mock(returncode=None)
+        child.wait = AsyncMock(return_value=0)
+        child.stdin.drain = AsyncMock()
+        child.stdout.readline = AsyncMock(return_value=b"ok\n")
+        hud._child = child
+        try:
+            self.assertTrue(await hud.show({**SAMPLE, "images": {"divine": "do not trust"}}))
+            self.assertIsNone(json.loads(child.stdin.write.call_args.args[0])["images"]["divine"])
+            self.assertEqual(child.stdin.write.call_count, 1)
+            other = {"title": "Другая вещь", "itemIcon": "exalted"}
+            await hud.show(other)
+            ready.set()
+            await asyncio.wait_for(hud._loading, 1)
+            updated = json.loads(child.stdin.write.call_args.args[0])
+            self.assertEqual(updated["title"], other["title"])
+            self.assertEqual(updated["images"], {"exalted": PIXEL})
+            self.assertEqual(child.stdin.write.call_count, 3)
+            ready.clear()
+            await hud.show(SAMPLE)
+            await hud.hide()
+            ready.set()
+            await asyncio.sleep(0)
+            self.assertEqual(child.stdin.write.call_count, 4)
+        finally:
+            await hud.hide()
+
     @unittest.skipUnless(ctypes.util.find_library("cairo"), "No system Cairo")
     def test_transparent_panel(self):
         lib = C.CDLL(ctypes.util.find_library("cairo"))
@@ -63,7 +103,8 @@ class HUD(unittest.IsolatedAsyncioTestCase):
             return C.c_uint32.from_address(ptr + (y * w + x) * 4).value >> 24
 
         try:
-            self.assertIn("divine", panel.icons)
+            self.assertEqual(panel.icons, {})
+            panel.icons = {"divine": base64.b64decode(PIXEL), "exalted": base64.b64decode(PIXEL)}
             panel.paint(surface, w, h, _clean(SAMPLE))
             self.assertGreater(alpha(1160, 410), 245)
             self.assertEqual(alpha(640, 410), 0)

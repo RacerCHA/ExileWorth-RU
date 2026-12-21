@@ -194,10 +194,9 @@ internal sealed class FlatButton : Button
         int x = bounds.Left + (bounds.Width - total) / 2;
         if (image is not null)
         {
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             var target = new Rectangle(x, bounds.Top + (bounds.Height - iconSize) / 2, iconSize, iconSize);
-            if (Enabled) g.DrawImage(image, target);
-            else ControlPaint.DrawImageDisabled(g, image, target.X, target.Y, Parent?.BackColor ?? WindowTheme.Background);
+            // DrawImageDisabled uses the PNG's native dimensions and clips large CDN icons.
+            PriceArt.DrawFitted(g, image, target);
             x += iconSize + gap;
         }
         if (measured.Width > 0)
@@ -678,13 +677,25 @@ internal static class PriceArt
             ? name : CurrencyText.Short(id);
     }
 
-    public static Rectangle WithIcon(Control control, Graphics g, string? id, Rectangle box, int size = 18)
+    // The trade site serves both square currency and tall or wide equipment art.
+    public static void DrawFitted(Graphics g, Image image, Rectangle box)
+    {
+        if (box.Width <= 0 || box.Height <= 0) return;
+        double scale = Math.Min((double)box.Width / image.Width, (double)box.Height / image.Height);
+        int width = Math.Max(1, (int)Math.Round(image.Width * scale));
+        int height = Math.Max(1, (int)Math.Round(image.Height * scale));
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+        g.DrawImage(image, box.Left + (box.Width - width) / 2, box.Top + (box.Height - height) / 2, width, height);
+    }
+
+    public static Rectangle WithIcon(Control control, Graphics g, string? id, Rectangle box, int size = 18, string? matchedUrl = null)
     {
         int side = Math.Min(control.Px(size), box.Height);
         int space = side + control.Px(5);
-        if (side <= 0 || box.Width <= space || id is null || CurrencyIcons.Get(id) is not { } image) return box;
-        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-        g.DrawImage(image, new Rectangle(box.Left, box.Top + (box.Height - side) / 2, side, side));
+        if (side <= 0 || box.Width <= space || id is null) return box;
+        var image = matchedUrl == null ? CurrencyIcons.Get(id) : CurrencyIcons.GetUrl(matchedUrl);
+        if (image == null) return box;
+        DrawFitted(g, image, new Rectangle(box.Left, box.Top + (box.Height - side) / 2, side, side));
         return Rectangle.FromLTRB(box.Left + space, box.Top, box.Right, box.Bottom);
     }
 }
@@ -1508,10 +1519,7 @@ internal sealed class CurrencyPicker : Control
             int icon = this.Px(18);
             var iconBox = new Rectangle(row.Left + this.Px(8), row.Top + (row.Height - icon) / 2, icon, icon);
             if (id is not null && CurrencyIcons.Get(id) is { } image)
-            {
-                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                g.DrawImage(image, iconBox);
-            }
+                PriceArt.DrawFitted(g, image, iconBox);
             else if (id is null)
                 WindowTheme.Text(g, "∗", WindowTheme.Sans(10f), iconBox, WindowTheme.Muted, TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter);
             var text = Rectangle.FromLTRB(iconBox.Right + this.Px(8), row.Top, row.Right - this.Px(8), row.Bottom);
@@ -1642,6 +1650,7 @@ internal static class Ui
 internal sealed partial class PriceHeader : Control
 {
     private string title = "CHApoe Overlay";
+    private string? iconName, matchedIconUrl;
     private string meta = "";
     private TypicalPrice? typical;
     private int total;
@@ -1681,9 +1690,12 @@ internal sealed partial class PriceHeader : Control
         }
     }
 
-    public void Show(string title, string meta, TypicalPrice? typical, int total, bool exchange = false, QuickEstimate? estimate = null)
+    public void Show(string title, string meta, TypicalPrice? typical, int total, bool exchange = false, QuickEstimate? estimate = null,
+        string? iconName = null, string? matchedIconUrl = null)
     {
         this.title = CurrencyText.Name(title);
+        this.iconName = iconName ?? title;
+        this.matchedIconUrl = matchedIconUrl;
         this.meta = CurrencyText.Localize(meta);
         this.typical = typical;
         this.total = total;
@@ -1738,8 +1750,7 @@ internal sealed partial class PriceHeader : Control
             int x = right - priceWidth;
             if (image is not null)
             {
-                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
-                g.DrawImage(image, new Rectangle(x, top + (amountSize.Height - icon) / 2, icon, icon));
+                PriceArt.DrawFitted(g, image, new Rectangle(x, top + (amountSize.Height - icon) / 2, icon, icon));
                 x += iconSpace;
             }
             TextRenderer.DrawText(g, amount, big, new Point(x, top), WindowTheme.Foreground, TextFormatFlags.NoPadding);
@@ -1764,7 +1775,7 @@ internal sealed partial class PriceHeader : Control
         var titleFont = TitleFont;
         int titleTop = this.Px(compact ? 8 : 4);
         var titleBox = new Rectangle(pad, titleTop, Math.Max(0, Width - pad * 2 - priceWidth), Line(titleFont) + this.Px(2));
-        WindowTheme.Text(g, title, titleFont, PriceArt.WithIcon(this, g, title, titleBox, compact ? 20 : 26), WindowTheme.Foreground, TextFormatFlags.Top | TextFormatFlags.NoPadding);
+        WindowTheme.Text(g, title, titleFont, PriceArt.WithIcon(this, g, iconName, titleBox, compact ? 20 : 26, matchedIconUrl), WindowTheme.Foreground, TextFormatFlags.Top | TextFormatFlags.NoPadding);
         var metaBox = new Rectangle(pad, titleBox.Bottom + this.Px(1), titleBox.Width, Math.Max(0, Height - titleBox.Bottom - this.Px(1)));
         // The compact panel has room for one line; the desktop card may wrap to two.
         TextRenderer.DrawText(g, meta, MetaFont, metaBox, WindowTheme.Secondary,

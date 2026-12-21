@@ -9,6 +9,7 @@ import base64
 import ctypes as C
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -21,7 +22,7 @@ def _clean(value):
     if not isinstance(value, dict):
         raise ValueError("Invalid HUD")
     def icon(key):
-        return key if isinstance(key, str) and len(key) <= 32 and key.replace("-", "").isalnum() else ""
+        return key if isinstance(key, str) and re.fullmatch("[a-z0-9-]{1,64}", key) else ""
 
     def rows(name, limit):
         raw = value.get(name)
@@ -46,7 +47,9 @@ def _clean(value):
 
 
 class Hud:
-    def __init__(self, display=":0"):
+    def __init__(self, display=":0", icons=None):
+        self._icons = icons
+        self._loading = None
         self._display = display
         self._lock = asyncio.Lock()
         self._child = None
@@ -54,7 +57,7 @@ class Hud:
     async def show(self, data):
         async with self._lock:
             try:
-                payload = json.dumps(_clean(data), ensure_ascii=False).encode() + b"\n"
+                panel = _clean(data)
                 child = self._child
                 if child is None or child.returncode is not None:
                     # Decky itself can be frozen using PyInstaller. Do not pass
@@ -71,20 +74,65 @@ class Hud:
                         stderr=asyncio.subprocess.DEVNULL, env=env,
                     )
                     self._child = child
-                child.stdin.write(payload)
-                await asyncio.wait_for(child.stdin.drain(), 2)
-                if await asyncio.wait_for(child.stdout.readline(), 3) == b"ok\n":
+                if self._loading:
+                    self._loading.cancel()
+                    self._loading = None
+                keys = [panel["itemIcon"], panel["priceIcon"]] + [
+                    row[2] for row in panel["rows"] + panel["offers"]
+                ]
+                keys = list(dict.fromkeys(filter(bool, keys)))
+                # Only this backend supplies PNG bytes. Ignore any caller-supplied art.
+                panel["images"] = {key: self._icons.cached(key) for key in keys} if self._icons else {}
+                if await self._send(child, panel):
+                    if self._icons and any(not png for png in panel["images"].values()):
+                        self._loading = asyncio.create_task(self._fill(child, panel))
                     return True
             except (OSError, ValueError, RuntimeError, asyncio.TimeoutError):
                 pass
             await self._stop()
             return False
 
+    @staticmethod
+    async def _send(child, panel):
+        child.stdin.write(json.dumps(panel, ensure_ascii=False).encode() + b"\n")
+        await asyncio.wait_for(child.stdin.drain(), 2)
+        return await asyncio.wait_for(child.stdout.readline(), 3) == b"ok\n"
+
+    async def _fill(self, child, panel):
+        # The first frame always arrives immediately. Repaint only the active
+        # child as images arrive, never reopen a closed or superseded result.
+        images = panel["images"]
+        tasks = {asyncio.create_task(self._icons.get(key)): key
+                 for key, value in images.items() if not value}
+        try:
+            while tasks:
+                done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                changed = False
+                for task in done:
+                    key = tasks.pop(task)
+                    if png := task.result():
+                        images[key] = png
+                        changed = True
+                if changed:
+                    async with self._lock:
+                        if child is not self._child or self._loading is not asyncio.current_task():
+                            return
+                        if not await self._send(child, panel):
+                            return
+        except (OSError, ValueError, RuntimeError, asyncio.TimeoutError):
+            pass
+        finally:
+            for task in tasks:
+                task.cancel()
+
     async def hide(self):
         async with self._lock:
             await self._stop()
 
     async def _stop(self):
+        if self._loading:
+            self._loading.cancel()
+            self._loading = None
         child, self._child = self._child, None
         if child is None:
             return
@@ -174,24 +222,13 @@ class _Screen:
         self.panel = _Panel(self.lib)
 
     def update(self, data):
+        self.panel.icons = {key: base64.b64decode(value, validate=True)
+                            for key, value in data.pop("images", {}).items() if value}
         self.panel.paint(self.surface, self.width, self.height, data)
         self.sync(self.display, 0)
 
 
 _ReadPNG = C.CFUNCTYPE(I, P, P, U)
-
-
-def _icons():
-    # The HUD accepts only identifiers. PNG bytes come from the packaged
-    # dictionary, or the same source file for local development and tests.
-    path = Path(__file__).with_name("currency-png.json")
-    if not path.is_file():
-        path = Path(__file__).resolve().parents[2] / "windows/src/currency-png.json"
-    try:
-        table = json.loads(path.read_text(encoding="utf-8"))
-        return {key: base64.b64decode(value, validate=True) for key, value in table.items()}
-    except (OSError, ValueError, TypeError, AttributeError):
-        return {}
 
 
 class _Panel:
@@ -214,7 +251,7 @@ class _Panel:
         }
         self.c = {key: _func(cairo, "cairo_" + key, *spec) for key, spec in signatures.items()}
 
-        self.icons = _icons()
+        self.icons = {}
 
     def _icon(self, ctx, key, x, y, size):
         png = self.icons.get(key)
@@ -238,8 +275,10 @@ class _Panel:
             if c["surface_status"](icon):
                 return 0
             c["save"](ctx)
-            c["translate"](ctx, x, y)
-            c["scale"](ctx, size / c["image_surface_get_width"](icon), size / c["image_surface_get_height"](icon))
+            width, height = c["image_surface_get_width"](icon), c["image_surface_get_height"](icon)
+            scale = size / max(width, height)
+            c["translate"](ctx, x + (size - width * scale) / 2, y + (size - height * scale) / 2)
+            c["scale"](ctx, scale, scale)
             c["set_source_surface"](ctx, icon, 0, 0)
             c["paint"](ctx)
             c["restore"](ctx)
@@ -343,7 +382,7 @@ class _Panel:
         def line(row, y0):
             label, amount, icon, _, left = row
             indent = self._icon(ctx, icon, 18, y0 + 1, 21) if left else 0
-            tail = 25 if icon and not left else 0
+            tail = 25 if icon in self.icons and not left else 0
             used = text(amount, end, y0 + 18, 14, white, 290 - tail, True, True)
             if tail:
                 self._icon(ctx, icon, end - used - tail, y0 + 1, 21)

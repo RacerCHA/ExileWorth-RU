@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { moneyInfo } from '../../windows/src/currencyArt';
 import { TradeClient } from '@vaaluation/trade-client';
 import { panel, settings } from '../src/panel';
 import data from '../../windows/src/quick-data.json';
@@ -48,6 +49,20 @@ function fixture() {
 }
 
 describe('Decky pricing', () => {
+  it('selects equipment art from the exact base or unique, not a generated rare name', async () => {
+    const { request, prices } = fixture();
+    const rare = await prices.estimateItem(bow, league);
+    expect(rare.icon).toBeTruthy();
+    expect(rare.icon).toEqual(moneyInfo('Crude Bow').icon);
+    const unique = await prices.estimateItem(
+      "Item Class: Rings\nRarity: Unique\nThief's Torment\nEmerald Ring\n--------\nItem Level: 82",
+      league,
+    );
+    expect(unique.icon).toBeTruthy();
+    expect(unique.icon).toEqual(moneyInfo("Thief's Torment").icon);
+    expect(unique.icon).not.toEqual(moneyInfo('Emerald Ring').icon);
+    expect(request).not.toHaveBeenCalled();
+  });
   it('immediately explains the model and separates fit from sample share', async () => {
     const { request, prices } = fixture();
     const { estimate: q } = await prices.estimateItem(bow, league);

@@ -39,6 +39,7 @@ internal sealed partial class PriceWindow
         if (IsDisposed || quitting || nextCapture != null) return;
         quickEstimate = preview.Estimate;
         itemName = CurrencyText.Name(preview.ItemName);
+        itemIconName = preview.IconName;
         hasItem = true;
         previewEquipment = preview.Equipment;
         currentFilters = preview.Filters;

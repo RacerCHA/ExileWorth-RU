@@ -121,7 +121,7 @@ internal sealed partial class PriceHeader
         Draw(typical is null ? q.Label : "Типичная цена", MetaFont, WindowTheme.Secondary, h, w - right, right, true);
         y += h;
         var titleBox = new Rectangle(pad, y, Math.Max(0, w - priceWidth - gap), TopHeight);
-        WindowTheme.Text(g, title, TitleFont, PriceArt.WithIcon(this, g, title, titleBox, 21), WindowTheme.Foreground, flags);
+        WindowTheme.Text(g, title, TitleFont, PriceArt.WithIcon(this, g, iconName, titleBox, 21, matchedIconUrl), WindowTheme.Foreground, flags);
         var price = PriceArt.WithIcon(this, g, currency, new Rectangle(pad + w - priceWidth, y, priceWidth, TopHeight), 20);
         var ink = typical != null ? WindowTheme.UpText : q.Low is not > 0 ? WindowTheme.Muted
             : q.Basis == "materials" ? WindowTheme.Gold : WindowTheme.AccentSoftText;

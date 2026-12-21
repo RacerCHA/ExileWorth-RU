@@ -1,8 +1,77 @@
 import { describe, expect, it } from 'vitest';
 import { TradeClient, type FetchLike } from '@vaaluation/trade-client';
-import { PriceCheckEngine } from '../src/engine';
+import { parseItemText } from '@vaaluation/item-parser';
+import { PriceCheckEngine, matchedItemIcon } from '../src/engine';
 
 describe('Windows price check', () => {
+  it('only accepts official art of an exact match when the search is broader', () => {
+    const ring = parseItemText(
+      'Item Class: Rings\nRarity: Rare\nDoom Arc\nEmerald Ring\n--------\nItem Level: 80',
+    );
+    const unique = parseItemText(
+      "Item Class: Rings\nRarity: Unique\nThief's Torment\nEmerald Ring\n--------\nItem Level: 80",
+    );
+    if (!ring.ok || !unique.ok) throw Error('Bad test items');
+    const row = (
+      rarity: string,
+      baseType = 'Emerald Ring',
+      name = "Thief's Torment",
+      icon = '/gen/image/abc/123/ring.png',
+    ) => ({
+      id: '1',
+      listing: { indexed: '', account: { name: 'Example' } },
+      item: { rarity, baseType, name, icon },
+    });
+    const unsafe = row(
+      'Rare',
+      'Emerald Ring',
+      'A',
+      'https://example.com/gen/image/fake.png',
+    );
+    expect(
+      matchedItemIcon(ring.item, [row('Rare', 'Iron Ring'), row('Unique'), unsafe]),
+    ).toBeUndefined();
+    expect(
+      matchedItemIcon(unique.item, [
+        row('Rare'),
+        row('Unique', 'Emerald Ring', 'Other'),
+        row('Unique', 'Iron Ring'),
+      ]),
+    ).toBeUndefined();
+    const url = 'https://web.poecdn.com/gen/image/abc/123/ring.png';
+    expect(matchedItemIcon(ring.item, [unsafe, row('Magic')])).toBe(url);
+    expect(matchedItemIcon(unique.item, [row('Unique')])).toBe(url);
+  });
+
+  it('keeps PoE 2 artwork independent of generated titles, state suffixes and seller data', () => {
+    const engine = new PriceCheckEngine(
+      new TradeClient({
+        game: 'poe2',
+        userAgent: 'test',
+        fetch: async () => {
+          throw new Error('preview must stay offline');
+        },
+      }),
+    );
+    const ring = engine.preview(
+      'Класс предмета: Кольца\nРедкость: Редкий\nГнев ветра\nКольцо с аметистом\n--------\nУровень предмета: 82',
+    );
+    expect(ring).toMatchObject({ itemName: 'Гнев ветра', iconName: 'Amethyst Ring' });
+    const magic = engine.preview(
+      'Item Class: Rings\nRarity: Magic\nHale Iron Ring of the Fox\n--------\nItem Level: 80',
+    );
+    expect(magic.iconName).toBe('Iron Ring');
+    const unique = engine.preview(
+      'Класс предмета: Кольца\nРедкость: Уникальный\nВоровская мука\nКольцо с изумрудом\n--------\nУровень предмета: 82\n--------\nОсквернено',
+    );
+    expect(unique.itemName).toContain('Воровская мука');
+    expect(unique.iconName).toBe("Thief's Torment");
+    const orb = engine.preview(
+      'Класс предмета: Валюта\nРедкость: Валюта\nСовершенная сфера возвышения',
+    );
+    expect(orb.iconName).toBe('Perfect Exalted Orb');
+  });
+
   it('prices a copied item in Covens when the saved league is gone', async () => {
     const calls: string[] = [];
     const fetch: FetchLike = async (url, init) => {
@@ -83,6 +152,7 @@ describe('Windows price check', () => {
       null,
     );
     expect(result.selected).toBe('Covens');
+    expect(result.iconName).toBeUndefined();
     expect(result.listings).toMatchObject([{ amount: 42, currency: 'chaos' }]);
     expect(result.tradeUrl).toBe(
       'https://www.pathofexile.com/trade/search/Covens/test-query',

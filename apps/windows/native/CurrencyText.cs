@@ -8,9 +8,10 @@ namespace ExileWorth.Windows;
 internal static class CurrencyText
 {
     private sealed record Entry(string Name, string Short, string Icon);
+    // A trade id may match a different item's English name ignoring case.
+    private static readonly Dictionary<string, Entry> Trades = new(StringComparer.Ordinal);
     private static readonly Dictionary<string, Entry> Names = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly Dictionary<string, Image> Images = new();
-    private static readonly Dictionary<string, string> Png;
+    private static readonly Dictionary<string, string> Icons;
     private static readonly string[] Labels;
     private static readonly Dictionary<string, string[]> Forms = Read<Dictionary<string, string[]>>("forms");
     private static readonly Regex Ending = new(@"([0-9]{1,2})([.,][0-9]+)?$", RegexOptions.Compiled);
@@ -25,19 +26,21 @@ internal static class CurrencyText
     static CurrencyText()
     {
         var rows = Read<string[][]>("names");
-        Labels = rows.Select(row => row[0]).Distinct().OrderByDescending(s => s.Length).ToArray();
+        Labels = rows.Where(row => row.Length >= 5).Select(row => row[0]).Distinct().OrderByDescending(s => s.Length).ToArray();
         foreach (var row in rows)
         {
             var entry = new Entry(row[0], row[1], row[2]);
+            if (row.Length >= 6 && row[5].Length > 0) Trades[row[5]] = entry;
             Names[Key(row[0])] = entry;
             foreach (var key in row.Skip(3))
                 if (key.Length > 0) Names[Key(key)] = entry;
         }
-        Png = Read<Dictionary<string, string>>("png");
+        Icons = Read<Dictionary<string, string>>("icons");
     }
     private static string Key(string value) => value.Trim().Replace('ё','е').Replace('Ё','Е');
-    public static string Name(string id) => Names.TryGetValue(Key(id), out var e) ? e.Name : id;
-    public static string Short(string id) => Names.TryGetValue(Key(id), out var e) ? e.Short : id;
+    private static Entry? Resolve(string id) => Trades.GetValueOrDefault(id.Trim()) ?? Names.GetValueOrDefault(Key(id));
+    public static string Name(string id) => Resolve(id)?.Name ?? id;
+    public static string Short(string id) => Resolve(id)?.Short ?? id;
     // Amounts are already formatted for display. A range agrees with its last value.
     public static string Counted(string id, string amount)
     {
@@ -68,13 +71,11 @@ internal static class CurrencyText
         }
         return null;
     }
-    public static Image? Icon(string id)
+    public static string? IconKey(string id)
     {
-        if (!Names.TryGetValue(Key(id), out var entry)) return null;
-        if (Images.TryGetValue(entry.Icon, out var cached)) return cached;
-        if (!Png.TryGetValue(entry.Icon, out var encoded)) return null;
-        using var stream = new MemoryStream(Convert.FromBase64String(encoded));
-        using var source = Image.FromStream(stream);
-        return Images[entry.Icon] = new Bitmap(source);
+        if (Icons.ContainsKey(id)) return id;
+        return Resolve(id) is { Icon.Length: > 0 } entry ? entry.Icon : null;
     }
+    public static string? IconUrl(string id) =>
+        IconKey(id) is { } key ? Icons.GetValueOrDefault(key) : null;
 }

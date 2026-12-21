@@ -87,6 +87,7 @@ describe('Windows price check on Path of Exile 2', () => {
       calls.slice(warmed).filter((path) => /data\/(items|stats)/.test(path)),
     ).toEqual([]);
     expect(result.selected).toBe('Vaal Ascent');
+    expect(result.iconName).toBe('Sapphire Ring');
     expect(result.tradeUrl).toBe(
       'https://www.pathofexile.com/trade2/search/poe2/Vaal%20Ascent/q2',
     );
@@ -107,6 +108,7 @@ describe('Windows price check on Path of Exile 2', () => {
     // prices cannot drag the result down; the seller filter can be changed.
     expect(result.status).toBe('securable');
     const inPerson = await engine.check(null, null, null, undefined, undefined, 'online');
+    expect(inPerson.iconName).toBe(result.iconName);
     expect(inPerson.status).toBe('online');
     const both = await engine.check(null, null, null, undefined, undefined, 'available');
     expect(both.status).toBe('available');

@@ -7,6 +7,8 @@ internal sealed class WatchAlert : Form
     private readonly PictureBox art = new() { SizeMode = PictureBoxSizeMode.Zoom };
     private readonly string? icon;
     private readonly string itemName;
+    private readonly string currency;
+    private readonly PictureBox priceIcon = new() { SizeMode = PictureBoxSizeMode.Zoom };
 
     protected override bool ShowWithoutActivation => true;
     protected override CreateParams CreateParams
@@ -49,8 +51,10 @@ internal sealed class WatchAlert : Form
         Controls.Add(art);
         Line(itemName, 75, 41, 288, WindowTheme.Foreground, 11, true);
         Line(string.IsNullOrWhiteSpace(item.Seller) ? "Продавец неизвестен" : item.Seller, 75, 65, 288, WindowTheme.Secondary);
-        Controls.Add(new PictureBox { Location = new Point(15, 96), Size = new Size(20, 20),
-            SizeMode = PictureBoxSizeMode.Zoom, Image = CurrencyIcons.Get(item.Currency), AccessibleName = CurrencyText.Name(item.Currency) });
+        currency = item.Currency;
+        priceIcon.SetBounds(15, 96, 20, 20);
+        priceIcon.AccessibleName = CurrencyText.Name(currency);
+        Controls.Add(priceIcon);
         Line($"{item.Price} {WindowTheme.ShortCurrency(item.Currency)}", 40, 95, 181, WindowTheme.Foreground, 11, true);
         Line($"Цель {item.Target} {WindowTheme.ShortCurrency(item.Currency)}", 15, 116, 206, WindowTheme.Secondary);
         var dismiss = new FlatButton(ButtonKind.Chip, "×") { Location = new Point(336, 9), AccessibleName = "Закрыть уведомление" };
@@ -72,7 +76,11 @@ internal sealed class WatchAlert : Form
         Location = new Point(area.Right - Width - this.Px(18), area.Top + this.Px(18));
     }
 
-    private void LoadArt() => art.Image = CurrencyIcons.GetUrl(icon) ?? CurrencyIcons.Get(itemName);
+    private void LoadArt()
+    {
+        art.Image = CurrencyIcons.GetUrl(icon) ?? CurrencyIcons.Get(itemName);
+        priceIcon.Image = CurrencyIcons.Get(currency);
+    }
 
     protected override void Dispose(bool disposing)
     {

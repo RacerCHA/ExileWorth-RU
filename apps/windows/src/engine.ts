@@ -25,9 +25,36 @@ import {
 import previewStats from './poe2-preview.json';
 import { pricePreset, type PriceOptions } from './preferences';
 import { windowsFilters, type WindowsFilter } from './filters';
+import { itemIconName } from './gearValue';
 
 /** Currencies the listing filter may restrict prices to. */
 const LISTING_CURRENCIES = new Set(['alch', 'chaos', 'divine', 'exalted']);
+
+// Edited filters can match an entirely different item. Reuse an existing
+// response only when it carries the exact artwork identity of the copy.
+export function matchedItemIcon(item: ParsedItem, rows: readonly FetchResult[]) {
+  if (item.kind !== 'equipment') return;
+  const unique = item.rarity === 'unique';
+  const base = unique ? item.baseType : itemIconName(item);
+  if (!base || (unique && (!item.identified || !item.name))) return;
+  for (const { item: hit } of rows) {
+    if (hit.baseType !== base) continue;
+    const rarity = hit.rarity?.toLowerCase();
+    if (
+      unique
+        ? rarity !== 'unique' || hit.name !== item.name
+        : !rarity || !['normal', 'magic', 'rare'].includes(rarity)
+    )
+      continue;
+    const url = itemIcon(hit.icon);
+    if (
+      url &&
+      url.length <= 2048 &&
+      /^https:\/\/web\.poecdn\.com\/gen\/image\/(?:[\w=-]+\/)*[\w-]+\.png$/.test(url)
+    )
+      return url;
+  }
+}
 
 function displayFilters(filters: WindowsFilter[]) {
   return filters.map(
@@ -85,13 +112,15 @@ export class PriceCheckEngine {
     if (!parsed.ok) throw new Error(parsed.message);
     const item = parsed.item;
     const itemName = (item.displayName ?? item.name) + itemStateSuffix(item, 'ru');
+    const iconName = this.client.game === 'poe2' ? itemIconName(item) : undefined;
     if (this.client.game !== 'poe2' || item.kind !== 'equipment')
-      return { itemName, filters: [], equipment: false };
+      return { itemName, iconName, filters: [], equipment: false };
     const stats =
       this.liveIndex ?? (offlineIndex ??= new StatIndex(previewStats, { game: 'poe2' }));
     const preset = pricePreset(item, windowsFilters(item, stats), options ?? {});
     return {
       itemName,
+      iconName,
       equipment: true,
       filters: displayFilters(preset.rows),
       tierFallback: preset.tierFallback,
@@ -127,6 +156,7 @@ export class PriceCheckEngine {
       throw new Error(this.item?.message ?? 'Сначала скопируйте предмет.');
     const { item } = this.item;
     const displayName = item.displayName ?? item.name;
+    const iconName = this.client.game === 'poe2' ? itemIconName(item) : undefined;
     const { leagues, selected } = await this.leagues(preferred);
     if (selected === null) throw new Error('Нет доступных торговых лиг для ПК.');
     const exchange = await this.client.quoteExchangeItem(item, selected, check);
@@ -137,6 +167,7 @@ export class PriceCheckEngine {
         leagues,
         selected,
         itemName: displayName,
+        iconName,
         exchange,
         filters: [],
         total: exchange.offers.length,
@@ -210,6 +241,7 @@ export class PriceCheckEngine {
     const itemName = displayName + itemStateSuffix(item, 'ru');
     const details = {
       itemName,
+      iconName,
       missingTiers: enabled === null && this.missingTiers,
       tierFallback: enabled === null && this.tierFallback,
       tierEmpty: enabled === null && this.tierEmpty,
@@ -295,6 +327,7 @@ export class PriceCheckEngine {
       listings,
       typical: await this.typical(selected, listings),
       ...details,
+      matchedIconUrl: game === 'poe2' ? matchedItemIcon(item, fetched) : undefined,
       filters: displayFilters(filters),
       watch: first && {
         url: tradeSearchUrl(selected, search.id, game),

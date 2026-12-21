@@ -8,6 +8,7 @@ import {
 } from '@vaaluation/trade-client';
 import { PriceCheckEngine } from '../../windows/src/engine';
 import { QuickPrice } from '../../windows/src/quickPrice';
+import { itemIconName } from '../../windows/src/gearValue';
 import {
   QuickMarket,
   startLeague,
@@ -151,7 +152,7 @@ export function createPricing(
       const info = moneyInfo(item.name);
       return {
         name: info.icon ? info.name : (item.displayName ?? russianItemName(item.name)),
-        icon: info.icon,
+        icon: moneyInfo(itemIconName(item)).icon,
         estimate,
       };
     },

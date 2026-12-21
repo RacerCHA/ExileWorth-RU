@@ -8,7 +8,7 @@ internal sealed record PriceView(
     string Title, string Meta, IReadOnlyList<Listing> Listings, IReadOnlyList<Modifier> Filters,
     TypicalPrice? Typical, int Total, string? Currency, bool Busy, bool HasItem, Uri? TradeUrl, int CooldownSeconds = 0, bool Exchange = false,
     string ExchangeUnit = "chaos", string Status = "securable", string Game = "poe1", string? Rewards = null, string? LimitExplanation = null,
-    bool Equipment = true, QuickEstimate? Estimate = null, bool AwaitingSearch = false);
+    bool Equipment = true, QuickEstimate? Estimate = null, bool AwaitingSearch = false, string? IconName = null, string? MatchedIconUrl = null);
 
 /// <summary>
 /// The compact in-game panel. It opens without focus; clicking a minimum input
@@ -106,7 +106,19 @@ internal sealed class GamePriceOverlay : Form
         Dock = DockStyle.Fill, AutoEllipsis = true, Font = WindowTheme.Sans(8f),
         ForeColor = WindowTheme.Dim, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false,
     };
-    private readonly Label craftItem = new()
+    private sealed class CraftItemLabel : Label
+    {
+        public string? IconName { get; set; }
+        public string? MatchedIconUrl { get; set; }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var text = PriceArt.WithIcon(this, e.Graphics, IconName, ClientRectangle, 32, MatchedIconUrl);
+            WindowTheme.Text(e.Graphics, Text, Font, text, ForeColor, TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
+        }
+    }
+
+    private readonly CraftItemLabel craftItem = new()
     {
         Dock = DockStyle.Fill, AutoEllipsis = true, Font = WindowTheme.Display(12f),
         ForeColor = WindowTheme.Foreground, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false,
@@ -577,7 +589,7 @@ internal sealed class GamePriceOverlay : Form
             {
                 int y = rewards.GetPositionFromCharIndex(index).Y;
                 if (y + side > 0 && y < rewardIcons.Height && CurrencyIcons.Get(item) is { } icon)
-                    e.Graphics.DrawImage(icon, new Rectangle(0, y, side, side));
+                    PriceArt.DrawFitted(e.Graphics, icon, new Rectangle(0, y, side, side));
             }
         };
         listings.RowClicked += (index, _) => CopyWhisper(listings.Listings[index]);
@@ -799,6 +811,7 @@ internal sealed class GamePriceOverlay : Form
     private void ShowCurrency()
     {
         if (rewardIcons.Visible) rewardIcons.Invalidate();
+        craftItem.Invalidate();
         var entry = CurrencyFilters.First(option => option.Id == selectedCurrency);
         currency.Icon = entry.Id is null ? null : CurrencyIcons.Get(entry.Id);
         currency.AccessibleName = $"Валюта цены · {entry.Label}";
@@ -1071,13 +1084,21 @@ internal sealed class GamePriceOverlay : Form
         busy = view.Busy;
         cooldownSeconds = view.CooldownSeconds;
         hasItem = view.HasItem;
-        header.Show(view.Title, view.Meta, view.Typical, view.Total, view.Exchange, view.Estimate);
+        header.Show(view.Title, view.Meta, view.Typical, view.Total, view.Exchange, view.Estimate, view.IconName, view.MatchedIconUrl);
         craftAvailable = view.Game == "poe2" && view.Equipment && view.HasItem && !view.Exchange && view.Rewards is null;
         // A new capture briefly clears the view. Keep the active craft tab
         // through that phase, but return to Price for currencies and rewards.
         if (craftTab.Selected && !craftAvailable && !view.Busy && (view.HasItem || view.Rewards is not null || view.Game != "poe2"))
             SelectTab(priceTab);
         craftItem.Text = craftAvailable ? view.Title : "Крафт предмета";
+        string? craftIcon = craftAvailable ? view.IconName : null;
+        string? matchedUrl = craftAvailable ? view.MatchedIconUrl : null;
+        if (craftItem.IconName != craftIcon || craftItem.MatchedIconUrl != matchedUrl)
+        {
+            craftItem.IconName = craftIcon;
+            craftItem.MatchedIconUrl = matchedUrl;
+            craftItem.Invalidate();
+        }
         rewardIcons.Visible = rewards.Visible = view.Rewards is not null;
         listings.Visible = view.Rewards is null;
         string rewardText = view.Rewards is null ? "" : PriceArt.RewardText(view.Rewards);

@@ -209,6 +209,7 @@ internal sealed class MarketPage : UserControl
         table.SortChanged += ApplyFilter;
         CurrencyIcons.Changed += table.Invalidate;
         CurrencyIcons.Changed += categories.Invalidate;
+        CurrencyIcons.Changed += RepaintUnits;
         BuildUnitMenu();
     }
 
@@ -367,13 +368,30 @@ internal sealed class MarketPage : UserControl
         (id == Base ? CurrencyIcons.GetUrl(data?.BaseIcon) : CurrencyIcons.GetUrl(data?.Rows.FirstOrDefault(row => row.Id == id)?.Icon))
         ?? CurrencyIcons.Get(id);
 
+    private void RepaintUnits()
+    {
+        if (!unitMenu.Visible) return;
+        unitMenu.Invalidate();
+        foreach (var item in unitMenu.Items.OfType<ToolStripMenuItem>())
+            if (item.HasDropDownItems && item.DropDown.Visible) item.DropDown.Invalidate();
+    }
+
     private void BuildUnitMenu()
     {
         while (unitMenu.Items.Count > 0) unitMenu.Items[0].Dispose();
         unitMenu.ShowImageMargin = true;
         void Add(ToolStripItemCollection items, string id, string label)
         {
-            var option = new ToolStripMenuItem(label) { Tag = id, Image = CurrencyText.Icon(id), Checked = id == unit };
+            var option = new ToolStripMenuItem(label) { Tag = id, Checked = id == unit };
+            // Only visible entries should start CDN requests, especially in the long submenu.
+            if (id != "auto") option.Paint += (_, _) =>
+            {
+                if (option.Owner is { } menu && option.Bounds.IntersectsWith(menu.ClientRectangle))
+                {
+                    var image = UnitIcon(id);
+                    if (image != option.Image) option.Image = image;
+                }
+            };
             option.Click += (_, _) => SetUnit(id, label);
             items.Add(option);
         }
@@ -395,7 +413,7 @@ internal sealed class MarketPage : UserControl
             unitMenu.Items.Add(new ToolStripSeparator());
             var more = new ToolStripMenuItem("Другая валюта");
             more.DropDown = WindowTheme.Menu();
-            ((ContextMenuStrip)more.DropDown).ShowImageMargin = false;
+            ((ContextMenuStrip)more.DropDown).ShowImageMargin = true;
             more.DropDown.MaximumSize = new Size(0, this.Px(460));
             foreach (var row in others) Add(more.DropDownItems, row.Id, row.Label);
             unitMenu.Items.Add(more);
@@ -466,6 +484,7 @@ internal sealed class MarketPage : UserControl
         {
             CurrencyIcons.Changed -= table.Invalidate;
             CurrencyIcons.Changed -= categories.Invalidate;
+            CurrencyIcons.Changed -= RepaintUnits;
             unitMenu.Dispose();
             worker.Dispose();
         }
@@ -657,7 +676,7 @@ internal sealed class MarketTable : ScrollList
         if ((CurrencyIcons.GetUrl(row.Icon) ?? CurrencyIcons.Get(row.Id) ?? CurrencyIcons.Get(row.Name)) is { } image)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(image, Rectangle.Inflate(tile, -this.Px(2), -this.Px(2)));
+            PriceArt.DrawFitted(g, image, Rectangle.Inflate(tile, -this.Px(2), -this.Px(2)));
         }
         else WindowTheme.Text(g, row.Label[..Math.Min(2, row.Label.Length)].ToUpperInvariant(), WindowTheme.Mono(9f),
             tile, WindowTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
@@ -673,7 +692,7 @@ internal sealed class MarketTable : ScrollList
             string text = MarketPage.Amount(amount);
             if (unitImage is not null)
             {
-                g.DrawImage(unitImage, new Rectangle(price.Right - unitSize, price.Top + (price.Height - unitSize) / 2, unitSize, unitSize));
+                PriceArt.DrawFitted(g, unitImage, new Rectangle(price.Right - unitSize, price.Top + (price.Height - unitSize) / 2, unitSize, unitSize));
             }
             else text += unitId == baseId ? " " + CurrencyText.Short(baseShort) : unitId == MarketPage.DivineId ? " бож." : "";
             WindowTheme.Text(g, text, WindowTheme.Mono(10f, FontStyle.Bold), amountBox, WindowTheme.Foreground,
@@ -923,7 +942,7 @@ internal sealed class ItemHeader : Control
         if ((CurrencyIcons.GetUrl(row.Icon) ?? CurrencyIcons.Get(row.Id) ?? CurrencyIcons.Get(row.Name)) is { } image)
         {
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.DrawImage(image, Rectangle.Inflate(tile, -this.Px(6), -this.Px(6)));
+            PriceArt.DrawFitted(g, image, Rectangle.Inflate(tile, -this.Px(6), -this.Px(6)));
         }
         else WindowTheme.Text(g, row.Label[..Math.Min(2, row.Label.Length)].ToUpperInvariant(), WindowTheme.Mono(12f),
             tile, WindowTheme.Muted, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
@@ -940,7 +959,7 @@ internal sealed class ItemHeader : Control
             int top = (Height - size.Height) / 2 - this.Px(6);
             TextRenderer.DrawText(g, text, big, new Point(x, top), WindowTheme.Foreground, TextFormatFlags.NoPadding);
             if (unitImage is not null)
-                g.DrawImage(unitImage, new Rectangle(Width - unitSize, top + (size.Height - unitSize) / 2, unitSize, unitSize));
+                PriceArt.DrawFitted(g, unitImage, new Rectangle(Width - unitSize, top + (size.Height - unitSize) / 2, unitSize, unitSize));
             string caption = unitName;
             var small = WindowTheme.Sans(8.5f);
             Size captionSize = TextRenderer.MeasureText(caption, small);

@@ -9,8 +9,11 @@ internal static class AssessmentChecks
         Listing[] offers, Action<Control, string> render)
     {
         foreach (var id in new [] { "ex", "Exalted Orb", MarketPage.ExaltedId, "возв." })
-            if (CurrencyText.Name(id) != "Сфера возвышения" || CurrencyIcons.Get(id) is not { Width: > 0 })
-                throw new Exception($"Missing offline exchange presentation for {id}.");
+            if (CurrencyText.Name(id) != "Сфера возвышения" || CurrencyText.IconUrl(id)?.EndsWith("/CurrencyAddModToRare.png") != true)
+                throw new Exception($"Missing official PNG URL for {id}.");
+        if (CurrencyText.Name("Temporalis") != "Темпоралис" || !CurrencyText.Name("temporalis").Contains("Ключ") ||
+            CurrencyText.IconUrl("temporalis") == CurrencyText.IconUrl("Temporalis"))
+            throw new Exception("Trade id incorrectly shadowed unique armour.");
         if (CurrencyText.Counted("divine", "1,5") != "божественной сферы" ||
             CurrencyText.Counted("exalted", "3–112") != "сфер возвышения" ||
             CurrencyText.Counted("ex", "32") != "сферы возвышения" ||

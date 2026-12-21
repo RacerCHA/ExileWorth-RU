@@ -70,6 +70,8 @@ jobs:
           $env:EXILEWORTH_OCR_ARCHIVE = Join-Path $env:RUNNER_TEMP 'ocr.zip'
           Invoke-WebRequest 'https://github.com/wild-butterfly/ExileWorth/releases/download/v0.1.46/ExileWorth-0.1.46-Windows-x64.zip' -OutFile $env:EXILEWORTH_OCR_ARCHIVE
           npm run package:windows
+      - name: Warm original GGG icons for screenshots if CDN is available
+        run: node scripts/test-icon-cache.mjs
       - name: Render price, craft and settings with fixture data
         run: dotnet run --project apps/windows/test/forms/FormsCheck.csproj -c Release
       - uses: actions/upload-artifact@v4
@@ -83,16 +85,16 @@ jobs:
         run: |
           if (!(Test-Path "${env:ProgramFiles(x86)}\NSIS\makensis.exe")) { choco install nsis -y --no-progress }
           npm run installer:windows
-      - name: Verify Russian setup text, upgrade from 0.2.2 and 0.4.1, repair and removal
+      - name: Verify Russian setup text, upgrade from 0.2.2 and 0.4.2, repair and removal
         shell: pwsh
         run: |
           $legacy = Join-Path $env:RUNNER_TEMP 'ExileWorth-RU-0.2.2-Setup.exe'
           Invoke-WebRequest 'https://github.com/RacerCHA/ExileWorth-RU/releases/download/v0.2.2/ExileWorth-RU-0.2.2-Setup.exe' -OutFile $legacy
           if ((Get-FileHash $legacy -Algorithm SHA256).Hash -ne '68558a78f75e1b8279d281deb3aac45905534be72bf5e5fa5c8e5964f1db0bed') { throw 'Unexpected legacy installer' }
-          $previous = Join-Path $env:RUNNER_TEMP 'CHApoe-Overlay-0.4.1-Setup.exe'
-          Invoke-WebRequest 'https://github.com/RacerCHA/ExileWorth-RU/releases/download/v0.4.1/CHApoe-Overlay-0.4.1-Setup.exe' -OutFile $previous
-          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne 'c43190a79e91e780d53b6595434b275c5e8fc7bf6506cbca31360dcf9fc1422b') { throw 'Unexpected 0.4.1 installer' }
-          ./scripts/test-installer.ps1 -LegacyInstaller $legacy -PreviousInstaller $previous -PreviousVersion 0.4.1
+          $previous = Join-Path $env:RUNNER_TEMP 'CHApoe-Overlay-0.4.2-Setup.exe'
+          Invoke-WebRequest 'https://github.com/RacerCHA/ExileWorth-RU/releases/download/v0.4.2/CHApoe-Overlay-0.4.2-Setup.exe' -OutFile $previous
+          if ((Get-FileHash $previous -Algorithm SHA256).Hash -ne '23ea6968b66f7876349f01c1fc134ebc496dcbaedb7d90e0faf8eac0ac8ee508') { throw 'Unexpected 0.4.2 installer' }
+          ./scripts/test-installer.ps1 -LegacyInstaller $legacy -PreviousInstaller $previous -PreviousVersion 0.4.2
       - name: Desktop controls and preferences
         run: dotnet run --project apps/windows/test/desktop/DesktopTest.csproj -c Release -- --checks-only
       - uses: actions/upload-artifact@v4

@@ -214,6 +214,13 @@ internal sealed class BulkTable : ScrollList
     {
         AccessibleRole = AccessibleRole.Table;
         AccessibleName = "Оптовые цены и биржа";
+        CurrencyIcons.Changed += Invalidate;
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) CurrencyIcons.Changed -= Invalidate;
+        base.Dispose(disposing);
     }
 
     public void ShowRows(BulkRow[] values, string placeholder)
@@ -299,7 +306,7 @@ internal sealed class BulkTable : ScrollList
                     int size = this.Px(pixels), gap = size + this.Px(4);
                     int width = TextRenderer.MeasureText(g, value, font, Size.Empty, TextFormatFlags.NoPadding).Width;
                     int x = i == 0 ? area.Left : Math.Max(area.Left, area.Right - width - gap);
-                    g.DrawImage(icon, x, area.Top + (area.Height - size) / 2, size, size);
+                    PriceArt.DrawFitted(g, icon, new Rectangle(x, area.Top + (area.Height - size) / 2, size, size));
                     area.X += gap;
                     area.Width = Math.Max(0, area.Width - gap);
                 }

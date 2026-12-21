@@ -1,29 +1,45 @@
 import forms from './currency-forms.json';
 import rows from './currency-names.json';
-import png from './currency-png.json';
+import icons from './item-icons.json';
 
-export const currencyPng: Record<string, string> = png;
+export const itemIcons: Record<string, string> = icons;
 interface MoneyInfo {
   name: string;
   short: string;
   icon: string;
 }
 const index = new Map<string, MoneyInfo>();
+// Trade ids are case-sensitive. For example "temporalis" is a key and
+// "Temporalis" is the unique body armour it references.
+const trades = new Map<string, MoneyInfo>();
 const key = (s: string) => s.trim().toLowerCase().replace(/ё/g, 'е');
 for (const row of rows) {
   const [name, short, icon] = row as [string, string, string, ...string[]];
   const info = { name, short, icon };
+  if (row[5]) trades.set(row[5], info);
   for (const text of [name, ...row.slice(3)]) if (text) index.set(key(text), info);
 }
 export function moneyInfo(token: string): MoneyInfo {
-  return index.get(key(token)) ?? { name: token, short: token, icon: '' };
+  if (token.startsWith('ggg-') && Object.hasOwn(itemIcons, token))
+    return { name: '', short: '', icon: token };
+  return (
+    trades.get(token.trim()) ??
+    index.get(key(token)) ?? { name: token, short: token, icon: '' }
+  );
 }
 const tokens =
   /(?<![\p{L}_-])(?:exalted(?: orb)?|divine(?: orb)?|chaos(?: orb)?|regal(?: orb)?|vaal(?: orb)?|orb of (?:alchemy|augmentation|transmutation|chance)|alch|aug|transmute|div|ex|gcp|annul|chance)(?![\p{L}_-])/giu;
 export function localizeMoney(text: string) {
   return text.replace(tokens, (part) => moneyInfo(part).short);
 }
-const labels = [...new Set(rows.map(([label]) => label!).filter(Boolean))]
+const labels = [
+  ...new Set(
+    rows
+      .filter((row) => row.length >= 5)
+      .map(([label]) => label!)
+      .filter(Boolean),
+  ),
+]
   .sort((a, b) => b.length - a.length)
   .map((label) => ({ label, normal: key(label) }));
 export function findMoney(text: string): string | undefined {

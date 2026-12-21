@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 from chapoe_hud import Hud
+from chapoe_icons import IconStore
 from chapoe_pad import Pad
 
 
@@ -68,7 +69,8 @@ async def _child(helper, mode, timeout):
 
 class Plugin:
     def __init__(self):
-        self._hud = Hud()
+        self._icons = IconStore()
+        self._hud = Hud(icons=self._icons)
         self._pad = Pad()
         self._lock = asyncio.Lock()
         self._busy = False
@@ -94,6 +96,7 @@ class Plugin:
     async def _unload(self):
         await self.stop_pad()
         await self._hud.hide()
+        self._icons.close()
 
     async def _uninstall(self):
         await self._unload()
@@ -129,6 +132,9 @@ class Plugin:
 
     async def clipboard_item(self):
         return await _request("clipboard")
+
+    async def item_icon(self, key: str):
+        return await self._icons.get(key)
 
     async def show_hud(self, data: dict) -> bool:
         return await self._hud.show(data)

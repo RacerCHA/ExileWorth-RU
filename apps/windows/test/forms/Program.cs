@@ -44,6 +44,7 @@ internal static class FormsCheck
         form.Controls.Add(pages.Settings);
         pages.Settings.Dock = DockStyle.Fill;
         form.Show();
+        IconChecks.Verify();
         var controls = Children(pages.Settings).ToArray();
         foreach (string key in new[] { "Редкие", "Порог тира", "Какие свойства", "Проверять цену сразу на GGG", "Желаемое свойство", "Бюджет на расчёт" })
             if (!controls.Any(c => c.AccessibleName == key && c.Visible && c.Width > 20))
@@ -101,7 +102,7 @@ internal static class FormsCheck
         if (!preview.Equipment || rows.Length != 5 || rows.Any(f=>!f.Enabled))
             throw new Exception("Missing equipment or automatic checkmarks.");
         var price = new PriceView(preview.ItemName, "Пример для проверки интерфейса", listings, preview.Filters,
-            new TypicalPrice(5,"exalted",5,"exalted"),10,null,false,true,null,Game:"poe2");
+            new TypicalPrice(5,"exalted",5,"exalted"),10,null,false,true,null,Game:"poe2", IconName:preview.IconName);
         overlay.Present(price, "");
         Render(overlay, "price");
         if (preview.Estimate?.Score is null || preview.Estimate.Low is not > 0 || preview.WaitForSearch(null) || !preview.WaitForSearch(new(AutoCompare:false))) throw new Exception("No quick gear preview");
@@ -115,12 +116,12 @@ internal static class FormsCheck
         Render(overlay, "quick-listings");
         var bow = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
             text = "Item Class: Bows\nRarity: Rare\nDoom Arc\nCrude Bow\n--------\nItem Level: 82\n--------\n+4 to Level of all Projectile Skills\n15% increased Attack Speed\n120% increased Physical Damage" })).GetAwaiter().GetResult();
-        overlay.Present(quick with { Title = bow.ItemName, Filters = bow.Filters, Estimate = bow.Estimate }, "«Поиск» уточнит цену по текущим предложениям.");
+        overlay.Present(quick with { Title = bow.ItemName, IconName = bow.IconName, Filters = bow.Filters, Estimate = bow.Estimate }, "«Поиск» уточнит цену по текущим предложениям.");
         Render(overlay, "quick-build");
         if (bow.Estimate is not { Score: > 0, Factors: { Length: > 0 } factors } ||
             factors.Sum(f => f.Points) != bow.Estimate.Score)
             throw new Exception("Inconsistent build score breakdown.");
-        overlay.Present(price with { Title = bow.ItemName, Filters = bow.Filters, Estimate = bow.Estimate }, "");
+        overlay.Present(price with { Title = bow.ItemName, IconName = bow.IconName, Filters = bow.Filters, Estimate = bow.Estimate }, "");
         var liveRows = Children(overlay).OfType<ListingView>().Single(c => c.Visible);
         AssessmentChecks.Verify(overlay, liveRows, bow.Estimate, listings, Render);
         if (!overlay.ItemTabVisible) throw new Exception("Open price tab is not eligible for a repeat press.");
@@ -128,7 +129,7 @@ internal static class FormsCheck
         if (overlay.Visible || overlay.ItemTabVisible) throw new Exception("Repeat price action did not hide the overlay.");
         overlay.Show();
         const string rewards = "★ ЛУЧШЕЕ   1× Perfect Chaos Orb  ·  80 ex всего\n3× Greater Resolve Rune  ·  21 ex всего";
-        overlay.Present(price with { Title = "Комбинации рун", Rewards = rewards, Typical = null, Filters = [], Listings = [] }, "");
+        overlay.Present(price with { Title = "Комбинации рун", IconName = null, Rewards = rewards, Typical = null, Filters = [], Listings = [] }, "");
         string ranking = Children(overlay).OfType<RichTextBox>().Single(c=>c.Visible).Text;
         if (overlay.ItemTabVisible || !ranking.Contains("Совершенная сфера хаоса") ||
             !ranking.Contains("Большая руна решительности") || !ranking.Contains("80 возв. всего"))
@@ -141,13 +142,29 @@ internal static class FormsCheck
         var quote = stack.Estimate?.Basis == "exchange" ? stack.Estimate :
             new QuickEstimate("exchange", "Биржа GGG · тест", "Цена по объёму сделок", "high", 620, 620, 310, Quantity: 2, Sample: 1200, DivineRate: 310, ChaosRate: 11);
         if (quote.Quantity != 2 || Math.Abs((quote.Low ?? 0) - 2 * (quote.Unit ?? -1)) > 0.01) throw new Exception("Bad stack price");
-        overlay.Present(quick with { Title = stack.ItemName, Filters = [], Estimate = quote, Equipment = false }, "«Поиск» уточнит цену по текущим предложениям.");
+        overlay.Present(quick with { Title = stack.ItemName, IconName = stack.IconName, Filters = [], Estimate = quote, Equipment = false }, "«Поиск» уточнит цену по текущим предложениям.");
         Render(overlay, "quick-exchange");
         var paused = quote with { Bulk = [new("Купят TFT · 5", "1500 ex"), new("Продажа TFT · 10", "3300 ex")] };
-        overlay.Present(quick with { Title = stack.ItemName, Filters = [], Estimate = paused, Equipment = false, CooldownSeconds = 120 }, "Торговля на паузе · 2:00");
+        overlay.Present(quick with { Title = stack.ItemName, IconName = stack.IconName, Filters = [], Estimate = paused, Equipment = false, CooldownSeconds = 120 }, "Торговля на паузе · 2:00");
         if (Children(overlay).OfType<ListingView>().Single(l=>l.Visible).Preview != paused)
             throw new Exception("Cooldown hid the local estimate.");
         Render(overlay, "quick-bulk");
+        const string uniqueText = "Класс предмета: Кольца\nРедкость: Уникальный\nВоровская мука\nКольцо с изумрудом\n--------\nУровень предмета: 82\n--------\n+18% к сопротивлению всем стихиям";
+        var unique = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
+            text = uniqueText })).GetAwaiter().GetResult();
+        if (unique.IconName != "Thief's Torment" || CurrencyText.IconUrl(unique.IconName)?.EndsWith("/ThiefsTorment.png") != true ||
+            CurrencyText.IconUrl(unique.IconName) == CurrencyText.IconUrl("Emerald Ring"))
+            throw new Exception("Unique art replaced by a base image.");
+        Listing[] examples = [
+            new(3, "exalted", "Продавец 1", 82, "online"),
+            new(1, "chaos", "Продавец 2", 82, "online"),
+            new(5, "regal", "Продавец 3", 82, "online"),
+            new(2, "vaal", "Продавец 4", 82, "online"),
+            new(1, "divine", "Продавец 5", 82, "online")
+        ];
+        overlay.Present(price with { Title = unique.ItemName, IconName = unique.IconName, Filters = unique.Filters,
+            Estimate = unique.Estimate, Listings = examples, Total = examples.Length, Typical = new TypicalPrice(3,"exalted",3,"exalted") }, "");
+        Render(overlay, "original-icons");
         const string detailed = "Класс предмета: Кольца\nРедкость: Редкий\nГнев ветра\nКольцо с аметистом\n--------\nУровень предмета: 82\n--------\n" +
             "{ Префикс «Здоровый» (Уровень: 2) — Здоровье }\n+82 к максимуму здоровья\n" +
             "{ Суффикс «Огня» (Уровень: 3) — Огонь }\n+31% к сопротивлению огню\n" +

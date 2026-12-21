@@ -1,6 +1,7 @@
 import { fingerprint } from './fingerprint';
-import type { EquipmentItem, Modifier } from '@vaaluation/shared-types';
+import type { EquipmentItem, Modifier, ParsedItem } from '@vaaluation/shared-types';
 import catalog from './craft-data.json';
+import variants from './item-variants.json';
 import { gearDemand, itemSlot, leagueId, type GearExplanation } from './gearDemand';
 import { inspectCraft } from './craft';
 import { gearModel } from './gearModel';
@@ -163,6 +164,17 @@ function canonical(item: EquipmentItem): string | null {
     if (match) return match;
   }
   return null;
+}
+
+/** Use the copied item identity, never an arbitrary seller's or a generated rare name. */
+export function itemIconName(item: ParsedItem): string {
+  if (item.kind === 'equipment') {
+    if (item.rarity !== 'unique') return canonical(item) ?? item.baseType;
+    const key = item.name + '|' + item.baseType;
+    if (Object.hasOwn(variants, key)) return variants[key as keyof typeof variants];
+  }
+  if (item.kind === 'map' && item.rarity !== 'unique') return item.baseType;
+  return item.name;
 }
 
 export function gearProfile(

@@ -1,11 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { callable } from '@decky/api';
 import { Focusable } from '@decky/ui';
-import {
-  countedMoney,
-  currencyPng,
-  localizeMoney,
-  moneyInfo,
-} from '../../windows/src/currencyArt';
+import { countedMoney, localizeMoney, moneyInfo } from '../../windows/src/currencyArt';
 import { number, panel, localRow, type Row } from './panel';
 import type { Runtime } from './runtime';
 
@@ -38,15 +34,45 @@ const section: React.CSSProperties = {
   fontWeight: 650,
 };
 
+// Resolve only a catalogue key through the same bounded cache as the HUD.
+const lookup = callable<[key: string], string | null>('item_icon');
+const pending = new Map<string, Promise<string | null>>();
+function loadIcon(key: string) {
+  let request = pending.get(key);
+  if (!request) {
+    request = lookup(key)
+      .catch(() => null)
+      .finally(() => pending.delete(key));
+    pending.set(key, request);
+  }
+  return request;
+}
+
 export function Icon({ id, size = 19 }: { id?: string | undefined; size?: number }) {
-  if (!id || !Object.hasOwn(currencyPng, id)) return null;
+  const [image, setImage] = useState<{ key: string; png: string }>();
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void loadIcon(id).then((png) => {
+      if (active && png) setImage({ key: id, png });
+    });
+    return () => {
+      active = false;
+    };
+  }, [id]);
+  if (!image || image.key !== id) return null;
   return (
     <img
       alt=""
       width={size}
       height={size}
-      style={{ verticalAlign: 'middle', flexShrink: 0, marginRight: 4 }}
-      src={'data:image/png;base64,' + currencyPng[id]}
+      style={{
+        objectFit: 'contain',
+        verticalAlign: 'middle',
+        flexShrink: 0,
+        marginRight: 4,
+      }}
+      src={'data:image/png;base64,' + image.png}
     />
   );
 }

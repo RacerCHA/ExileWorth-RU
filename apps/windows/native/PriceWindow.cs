@@ -70,6 +70,7 @@ internal sealed partial class PriceWindow : Form
     private string leagueName = "";
     private string statusText = "";
     private string? itemName;
+    private string? itemIconName, matchedIconUrl;
     private string meta = "";
     private TypicalPrice? typical;
     private ExchangeQuote? exchange;
@@ -498,7 +499,7 @@ internal sealed partial class PriceWindow : Form
         foreach (ToolStripMenuItem item in currencyMenu.Items)
         {
             item.Checked = Equals(item.Tag, listingCurrency);
-            if (item.Tag is string id && item.Image is null) item.Image = CurrencyIcons.Get(id);
+            if (item.Tag is string id) item.Image = CurrencyIcons.Get(id);
         }
     }
 
@@ -924,6 +925,7 @@ internal sealed partial class PriceWindow : Form
                     GameHotkey.ForegroundGame() != target || overlay.CombiningPages) return;
                 var rates = prices.IsCompletedSuccessfully ? prices.Result : null;
                 itemName = "Комбинации рун";
+                itemIconName = matchedIconUrl = null;
                 meta = "Проверка строк…";
                 var rank = Runeshapes.Rank(provisional, rates?.Rows.Select(r => (r.Name, r.Chaos)) ?? [],
                     new Dictionary<string, Runeshapes.Quote?>(), false);
@@ -983,6 +985,7 @@ internal sealed partial class PriceWindow : Form
             Render();
         }
         itemName = "Комбинации рун";
+        itemIconName = matchedIconUrl = null;
         statusText = rewardMarket == null ? "Загрузка курсов…" : "Проверка предложений…";
         ShowRanking(false);
         if (scrollRevision == null) overlay.Open(target, false);
@@ -1040,7 +1043,7 @@ internal sealed partial class PriceWindow : Form
         ResetCraft();
         if (!capturing) rewardPages.Reset();
         rewardSummary = null;
-        copiedItem = itemName = null;
+        copiedItem = itemName = itemIconName = matchedIconUrl = null;
         quickEstimate = null;
         awaitingSearch = previewEquipment = false;
         hasItem = false;
@@ -1147,6 +1150,7 @@ internal sealed partial class PriceWindow : Form
                 if (error is TradeException { Code: "not_searchable" } && copiedItem is not null)
                 {
                     itemName = "Не удалось оценить предмет";
+                    itemIconName = matchedIconUrl = null;
                     meta = "";
                 }
                 statusText = error.Message;
@@ -1194,7 +1198,7 @@ internal sealed partial class PriceWindow : Form
         int seconds = CooldownSeconds;
         string message = seconds > 0 ? CooldownMessage(seconds) : statusText;
         string title = itemName ?? (busy ? "Проверка цен…" : hasItem ? "Неизвестный предмет" : "Выберите предмет");
-        hero.Show(title, rewardSummary is not null || (exchange is not null || awaitingSearch && meta.Length > 0) && seconds == 0 ? meta : message, typical, total, exchange is not null, quickEstimate);
+        hero.Show(title, rewardSummary is not null || (exchange is not null || awaitingSearch && meta.Length > 0) && seconds == 0 ? meta : message, typical, total, exchange is not null, quickEstimate, itemIconName, matchedIconUrl);
         int rowHeight = Math.Max(this.Px(112), hero.MeasuredHeight + this.Px(32));
         if (heroRow.Height != rowHeight) heroRow.Height = rowHeight;
         listings.Exchange = exchange is not null;
@@ -1218,7 +1222,7 @@ internal sealed partial class PriceWindow : Form
             overlay.Present(new PriceView(itemName ?? "CHApoe Overlay", meta.Length > 0 ? meta : message, currentListings,
                 currentFilters, typical, total, listingCurrency, busy, hasItem, tradeUrl, seconds, exchange is not null,
                 exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary, seconds > 0 ? LimitExplanation : null,
-                Equipment: game == "poe2" && previewEquipment, Estimate: quickEstimate, AwaitingSearch: awaitingSearch), message);
+                Equipment: game == "poe2" && previewEquipment, Estimate: quickEstimate, AwaitingSearch: awaitingSearch, IconName: itemIconName, MatchedIconUrl: matchedIconUrl), message);
         }
     }
 
@@ -1258,7 +1262,7 @@ internal sealed partial class PriceWindow : Form
             copiedItem = text;
             previewEquipment = false;
             hasItem = false;
-            itemName = null;
+            itemName = itemIconName = matchedIconUrl = null;
             filters.SetItems([]);
             currentFilters = [];
         }
@@ -1317,6 +1321,10 @@ internal sealed partial class PriceWindow : Form
         filters.SetItems(result.Filters);
         currentFilters = result.Filters;
         itemName = CurrencyText.Name(result.ItemName ?? "Оценка");
+        itemIconName = result.IconName;
+        matchedIconUrl = game == "poe2" && itemIconName != null && CurrencyText.IconUrl(itemIconName) == null &&
+            result.MatchedIconUrl is { } icon && icon.StartsWith("https://web.poecdn.com/gen/image/", StringComparison.Ordinal) &&
+            icon.EndsWith(".png", StringComparison.Ordinal) && ItemArtCache.Allowed(icon) ? icon : null;
         typical = result.Typical;
         exchange = result.Exchange;
         total = result.Total;
