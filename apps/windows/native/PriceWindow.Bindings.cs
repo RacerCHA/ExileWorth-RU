@@ -8,9 +8,12 @@ internal sealed partial class PriceWindow
         if (IsDisposed || Disposing || quitting) return;
         nint target = GameHotkey.ForegroundGame();
         if (target == 0 && !overlay.AcceptsHideKey) return;
+        if (target != 0 && overlay.Inventory.HandlesOpening(binding)) return;
+        bool pad = binding.Pad != PadButton.None;
         // Never take a second copy, move the panel or run another search to close it.
         bool nextItem = binding.Action == BindingAction.Price && target != 0 &&
-            overlay.Inventory.IsAnotherItem(inventoryCheck, target, Cursor.Position);
+            (pad ? overlay.Inventory.IsAnotherPadItem(inventoryCheck, target)
+                : overlay.Inventory.IsAnotherItem(inventoryCheck, target, Cursor.Position));
         if (!nextItem && binding.HidesPrice(overlay.ItemTabVisible))
         {
             nextCapture = null;
@@ -34,16 +37,16 @@ internal sealed partial class PriceWindow
         }
 
         if (binding.Action == BindingAction.Pinned) overlay.PinPrice();
-        if (waitingForPrice)
+        if (waitingForPrice || copySent && nextItem)
         {
-            nextCapture = (target, binding.Key);
-            worker.Interrupt(superseded: true);
+            nextCapture = (target, binding.Key, pad);
+            if (waitingForPrice) worker.Interrupt(superseded: true);
         }
         else if (busy)
         {
             overlay.Open(target, preferences.NearCursor);
             Render();
         }
-        else _ = CaptureAsync(target, binding.Key);
+        else _ = CaptureAsync(target, binding.Key, pad);
     }
 }

@@ -3,7 +3,6 @@ import {
   EXALTED_ID,
   CHAOS_ID,
   DIVINE_ID,
-  exchangeQuantity,
   type CurrencyHistoryClient,
 } from '@vaaluation/trade-client';
 import {
@@ -24,7 +23,7 @@ import type { GearExplanation } from './gearDemand';
 
 export const startLeague = data.league;
 export const userAgent =
-  'CHApoe-Overlay/0.5.0 (https://github.com/RacerCHA/ExileWorth-RU)';
+  'CHApoe-Overlay/0.5.1 (https://github.com/RacerCHA/ExileWorth-RU)';
 const catalog: Record<string, string[]> = data.items;
 const byName = new Map<string, string[]>(),
   byTradeId = new Map<string, string>();
@@ -42,6 +41,110 @@ const isRate = (r: unknown): r is Rate =>
   r[0] > 0 &&
   Number.isSafeInteger(r[1]) &&
   r[1] >= 0;
+const snapshotLife = 7 * 24 * HOUR;
+const uncut = /^Uncut (?:Skill|Spirit|Support) Gem(?: \(Level \d+\))?$/i;
+const supplyClass =
+  /^(?:(?:stackable |atlas )?currency|runes|soul cores|omens|map fragments|pinnacle keys|vault keys|breachstones|uncut (?:skill|support|spirit) gems|предзнаменования|ядра душ|осколки карт|неогран[её]нные камни (?:умений|поддержки|духа))$/iu;
+
+// Some gems use the gem clipboard format, which does not retain stackSize.
+// A damaged or partial stack line must not turn into a quote for a single item.
+function stackQuantity(item: ParsedItem): number | undefined {
+  const copy = item.normalizedText ?? item.rawText;
+  const line = /^Stack Size:[ \t]*(.*)$/im.exec(copy);
+  let stack = item.stackSize;
+  if (line) {
+    const match = /^(\d+(?:,\d{3})*)\s*\/\s*(\d+(?:,\d{3})*)$/.exec(line[1]!.trim());
+    if (!match) return;
+    stack = {
+      current: Number(match[1]!.replaceAll(',', '')),
+      max: Number(match[2]!.replaceAll(',', '')),
+    };
+  }
+  if (!stack) return 1;
+  const { current, max } = stack;
+  if (
+    Number.isSafeInteger(current) &&
+    Number.isSafeInteger(max) &&
+    current > 0 &&
+    current <= max
+  )
+    return current;
+}
+
+function previousHours(at: number, hours: ExchangeSheet[]) {
+  const byHour = new Map<number, ExchangeSheet>();
+  for (const hour of hours) {
+    if (
+      hour?.leagues &&
+      typeof hour.leagues === 'object' &&
+      Number.isSafeInteger(hour.at) &&
+      hour.at < at &&
+      hour.at > at - 6 * HOUR &&
+      hour.at % HOUR === 0
+    )
+      byHour.set(hour.at, hour);
+  }
+  return Array.from(byHour.values()).sort((a, b) => b.at - a.at);
+}
+
+function exchangeIds(
+  item: ParsedItem,
+  hours: ExchangeSheet[],
+): { ids: string[] } | { reason: string } | null {
+  if (
+    item.kind === 'equipment' &&
+    (item.rarity !== 'normal' ||
+      !item.identified ||
+      item.sockets ||
+      item.mirrored ||
+      item.sanctified ||
+      item.influences.length ||
+      item.fractured ||
+      item.veiled ||
+      item.desecrated ||
+      item.quality ||
+      item.corrupted)
+  )
+    return null;
+  if (
+    item.kind === 'map' ||
+    (item.kind === 'gem' && (item.quality || item.corrupted || item.sockets))
+  )
+    return null;
+  if (/^(quest items?|предметы заданий)$/iu.test(item.itemClass)) return null;
+  let name = item.name;
+  if (uncut.test(name) && !name.endsWith(')')) {
+    // GemItem.level defaults to 1 if omitted, which would silently quote
+    // a different tier. Require the level from the actual clipboard.
+    const level = Number(
+      /^Level:[ \t]*(\d+)\b/im.exec(item.normalizedText ?? item.rawText)?.[1],
+    );
+    if (!level) return { reason: 'Не указан уровень неогранённого камня.' };
+    name += ' (Level ' + level + ')';
+  }
+  const ids = byName.get(key(name)) ?? [];
+  if (
+    item.kind === 'currency' ||
+    item.kind === 'divinationCard' ||
+    supplyClass.test(item.itemClass) ||
+    uncut.test(name)
+  ) {
+    if (!ids.length) return { reason: 'Предмета нет в локальном справочнике биржи.' };
+  } else {
+    if (!ids.length || ids.every((id) => id.startsWith('Metadata/Items/Maps/')))
+      return null;
+    // The base catalogue includes ordinary skill supports as well as
+    // tradable supports. Only a known exchange id can identify the latter.
+    if (
+      ids.every((id) => /^Metadata\/Items\/Gems?\//.test(id)) &&
+      ![...hours, data.exchange as unknown as ExchangeSheet].some((hour) =>
+        Object.values(hour.leagues).some((rows) => ids.some((id) => isRate(rows?.[id]))),
+      )
+    )
+      return null;
+  }
+  return { ids };
+}
 
 // Platform storage is optional and may silently fall back to memory.
 export interface LocalStore {
@@ -69,6 +172,8 @@ export interface QuickEstimate extends GearExplanation {
   quantity?: number;
   unit?: number;
   league?: string;
+  /** Skip automatic trade even if the current league has no usable quote. */
+  exchangeOnly?: true;
 }
 function uniqueCategory(item: EquipmentItem): Category | undefined {
   const name = uniqueKey(item.name, item.baseType, false);
@@ -99,6 +204,7 @@ export class QuickMarket {
   }
   private sheet = data.exchange as unknown as ExchangeSheet;
   private history: ExchangeSheet[] = [];
+  private offlineHours: ExchangeSheet[] = [];
   private refreshAfter = 0;
   private uniqueAfter = 0;
   private readonly pages = new Map<string, UniquePage>();
@@ -110,24 +216,26 @@ export class QuickMarket {
   ) {
     this.daily = new DailyData(store, clock);
     const cached = store.read('hourly-v1') as ExchangeSheet | undefined;
-    if (
-      cached?.at &&
-      fresh(cached.at, this.clock(), 24 * HOUR) &&
-      cached.at > this.sheet.at &&
-      cached.leagues &&
-      typeof cached.leagues === 'object'
-    )
-      this.sheet = cached;
-    const recent = store.read('recent-hours-v1');
+    const saved = store.read('recent-hours-v1');
+    const recent: ExchangeSheet[] = Array.isArray(saved) ? saved.slice(0, 5) : [];
     const seed = data as unknown as {
       exchange: ExchangeSheet;
       history?: ExchangeSheet[];
     };
-    this.roll([
-      seed.exchange,
-      ...(seed.history ?? []),
-      ...(Array.isArray(recent) ? recent.slice(0, 5) : []),
-    ]);
+    const candidates = [seed.exchange, ...(seed.history ?? []), ...recent];
+    if (
+      cached?.leagues &&
+      typeof cached.leagues === 'object' &&
+      cached.at > this.sheet.at &&
+      cached.at % HOUR === 0 &&
+      fresh(cached.at, this.clock(), snapshotLife)
+    ) {
+      if (fresh(cached.at, this.clock(), 24 * HOUR)) this.sheet = cached;
+      // Preserve the most recent saved digest after an offline restart without
+      // leaking expired rates into the ticker, bulk conversions or gear models.
+      else this.offlineHours = [cached, ...previousHours(cached.at, candidates)];
+    }
+    this.history = previousHours(this.sheet.at, candidates);
     this.applyMarket();
     const cooldown = store.read('exchange-retry-v1');
     if (typeof cooldown === 'number' && Number.isFinite(cooldown))
@@ -138,7 +246,12 @@ export class QuickMarket {
     if (!snapshot) return;
     const previous = this.sheet;
     if (snapshot.exchange.at > previous.at) this.sheet = snapshot.exchange;
-    this.roll([snapshot.exchange, ...snapshot.history, previous, ...this.history]);
+    this.history = previousHours(this.sheet.at, [
+      snapshot.exchange,
+      ...snapshot.history,
+      previous,
+      ...this.history,
+    ]);
     for (const category of uniqueCategories) {
       const page = snapshot.uniques[category],
         k = category + '@' + page.league;
@@ -153,21 +266,6 @@ export class QuickMarket {
         if (updated) this.applyMarket();
       }),
     ]);
-  }
-  private roll(hours: ExchangeSheet[]) {
-    const byHour = new Map<number, ExchangeSheet>();
-    for (const hour of hours) {
-      if (
-        hour?.leagues &&
-        typeof hour.leagues === 'object' &&
-        Number.isSafeInteger(hour.at) &&
-        hour.at < this.sheet.at &&
-        hour.at > this.sheet.at - 6 * HOUR &&
-        hour.at % HOUR === 0
-      )
-        byHour.set(hour.at, hour);
-    }
-    this.history = Array.from(byHour.values()).sort((a, b) => b.at - a.at);
   }
   // Fire and forget. An expired sheet may not block input or spawn a request per price check.
   async refresh(history: Pick<CurrencyHistoryClient, 'markets' | 'latestHour'>) {
@@ -185,7 +283,7 @@ export class QuickMarket {
       const previous = this.sheet;
       if (next.at < previous.at) return;
       this.sheet = next;
-      this.roll([previous, ...this.history]);
+      this.history = previousHours(this.sheet.at, [previous, ...this.history]);
       this.store.write('recent-hours-v1', this.history);
       this.store.write('hourly-v1', next);
     } catch (error) {
@@ -251,45 +349,74 @@ export class QuickMarket {
     return id ? this.readRate(league, id)?.row[0] : undefined;
   }
   exchange(item: ParsedItem, league: string): QuickEstimate | null {
-    if (
-      item.kind === 'equipment' &&
-      (item.rarity !== 'normal' ||
-        item.modifiers.length ||
-        item.itemLevel != null ||
-        item.quality ||
-        item.corrupted)
-    )
-      return null;
-    if (item.kind === 'map' || (item.kind === 'gem' && (item.quality || item.corrupted)))
-      return null;
-    let name = item.name;
-    if (/^Uncut (?:Skill|Spirit|Support) Gem$/i.test(name)) {
-      const level =
-        item.kind === 'gem'
-          ? item.level
-          : Number(/^(?:Level|Уровень):\s*(\d+)/imu.exec(item.rawText)?.[1]);
-      if (!level) return null;
-      name += ' (Level ' + level + ')';
-    }
-    const ids = byName.get(key(name));
-    if (!ids) return null;
+    const now = this.clock();
+    const hours =
+      this.offlineHours[0] && this.offlineHours[0].at > this.sheet.at
+        ? this.offlineHours
+        : [this.sheet, ...this.history];
+    const match = exchangeIds(item, hours);
+    if (!match) return null;
+    const quantity = stackQuantity(item);
+    const missing = (reason: string): QuickEstimate => ({
+      basis: 'unknown',
+      exchangeOnly: true,
+      source: 'Биржа GGG · нет цены',
+      confidence: 'none',
+      league,
+      reason,
+      ...(quantity ? { quantity } : {}),
+    });
+    if ('reason' in match) return missing(match.reason);
+    const { ids } = match;
+    if (!quantity) return missing('Не удалось прочитать размер стопки.');
+    const usable = hours.filter((hour) => fresh(hour.at, now, snapshotLife));
     // Identical names may have multiple internal ids. Never choose between
     // different actively traded items or substitute the price of a lower tier.
     const priced = ids.flatMap((id) => {
-      const row = this.readRate(league, id);
-      return row ? [{ ...row, id }] : [];
+      for (const hour of usable) {
+        const rows = hour.leagues[league];
+        const row = rows?.[id];
+        if (isRate(row) && (id === EXALTED_ID ? row[0] === 1 : row[1] > 0))
+          return [{ id, row, at: hour.at, rows }];
+      }
+      return [];
     });
-    const quantity = exchangeQuantity(item);
-    const current = priced.length === 1 ? priced[0] : undefined;
-    if (!current) return null;
+    if (priced.length > 1)
+      return missing('У нескольких биржевых предметов одинаковое название.');
+    const current = priced[0];
+    if (!current) {
+      if (ids.length === 1 && ids[0] === EXALTED_ID)
+        return {
+          basis: 'exchange',
+          exchangeOnly: true,
+          low: quantity,
+          high: quantity,
+          unit: 1,
+          quantity,
+          league,
+          confidence: 'high',
+          source: 'Сфера возвышения',
+          reason: 'Базовая валюта расчёта',
+        };
+      return missing(
+        !usable.length
+          ? 'Нет снимка биржи за последние 7 дней.'
+          : !usable.some((hour) => Object.hasOwn(hour.leagues, league))
+            ? 'В снимке нет данных для выбранной лиги.'
+            : 'В снимке нет сделок по этому предмету.',
+      );
+    }
     const {
       row: [unit, sample],
       id,
       at,
+      rows,
     } = current;
+    const divine = rows?.[DIVINE_ID],
+      chaos = rows?.[CHAOS_ID];
     // Leave the most recent VWAP intact. Compare with the median of other
     // completed hours, so an illiquid spike is visible, not averaged away.
-    const prices = this.history
+    const prices = usable
       .flatMap((hour) => {
         const row = hour.leagues[league]?.[id];
         return hour.at < at && isRate(row) && row[1] > 0 ? [row[0]] : [];
@@ -301,7 +428,8 @@ export class QuickMarket {
         ? (prices[middle]! + prices[Math.floor((prices.length - 1) / 2)]!) / 2
         : undefined;
     const change = median ? Math.round((unit / median - 1) * 100) : 0;
-    const old = at !== this.sheet.at || this.clock() - at > 3 * HOUR;
+    const old = at !== hours[0]?.at || now - at > 3 * HOUR;
+    const stale = now - at > 24 * HOUR;
     const volatile = Math.abs(change) >= 20;
     const thin = quantity > sample;
     const warning = thin
@@ -313,9 +441,14 @@ export class QuickMarket {
           : sample < 10
             ? 'Малый объём сделок'
             : 'Средняя цена по объёму сделок';
-    const total = Number((unit * quantity).toPrecision(6));
+    const total = Number((unit * quantity).toPrecision(12));
+    if (!Number.isFinite(total) || total <= 0)
+      return missing('Не удалось рассчитать стоимость стопки.');
     return {
       basis: 'exchange',
+      exchangeOnly: true,
+      ...(isRate(divine) && divine[1] > 0 ? { divineRate: divine[0] } : {}),
+      ...(isRate(chaos) && chaos[1] > 0 ? { chaosRate: chaos[0] } : {}),
       low: total,
       high: total,
       unit,
@@ -331,7 +464,7 @@ export class QuickMarket {
             : sample >= 100
               ? 'high'
               : 'medium',
-      source: 'Биржа GGG · сделки за час',
+      source: stale ? 'Биржа GGG · старый снимок' : 'Биржа GGG · сделки за час',
       reason: id === EXALTED_ID ? 'Базовая валюта расчёта' : warning,
     };
   }

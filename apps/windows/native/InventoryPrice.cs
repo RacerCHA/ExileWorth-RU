@@ -41,9 +41,14 @@ internal sealed record InventoryPrice(double Amount, string Currency, double? Ex
     internal static InventoryPrice? From(ItemPreview item, PriceResult? result = null)
     {
         var q = item.Estimate;
-        if (result?.Exchange is { } fx && Positive(fx.StackChaos ?? fx.PerItemChaos * fx.Quantity) is double stack)
-            return new(stack, fx.Unit, InEx(fx.Unit, stack, q), "Биржа · за стопку", false, null, false);
-        if (result is { Exchange: null, Typical: { } live } && Positive(live.Amount) is double amount)
+        bool listedStack = item.ExchangeOnly || q?.Basis == "exchange";
+        if (result?.Exchange is { } fx && fx.Quantity > 0 && (!listedStack || q?.Quantity == null || fx.Quantity == q.Quantity) &&
+            Positive(fx.StackChaos ?? fx.PerItemChaos * fx.Quantity) is double stack &&
+            InEx(fx.Unit, stack, q) is double convertedStack)
+            return new(stack, fx.Unit, convertedStack, "Биржа · за стопку", false, null, false);
+        // Some tradable supports return ordinary listings from a manual search.
+        // A per-unit median cannot replace the total for a stack.
+        if (!listedStack && result is { Exchange: null, Typical: { } live } && Positive(live.Amount) is double amount)
         {
             double? ex = live.Base == "exalted" && Positive(live.Chaos) is double converted
                 ? converted : InEx(live.Currency, amount, q);
@@ -52,6 +57,14 @@ internal sealed record InventoryPrice(double Amount, string Currency, double? Ex
                 result.Listings.Select(l => l.AccountName).Where(s => !string.IsNullOrWhiteSpace(s)).Distinct(StringComparer.OrdinalIgnoreCase).Count() >= 3;
             return new(amount, live.Currency, ex, "GGG", precise && item.CanSalvage && q?.Score is < 40,
                 ex is double median ? Math.Max(median, q?.High ?? median) : null, false);
+        }
+        // A stored exchange quote is for the entire stack. Do not apply
+        // quantity twice, or price a stack midway between unrelated bounds.
+        if (q?.Basis == "exchange" && Positive(q.Low) is double total)
+        {
+            bool large = Positive(q.DivineRate) is double stackRate && total >= stackRate;
+            return new(large ? total / q.DivineRate!.Value : total,
+                large ? "divine" : "exalted", total, "Снимок · " + q.Label.ToLowerInvariant(), false, total, true);
         }
         if (q is null || q.Basis is "materials" or "unknown" || Positive(q.Low) is not double low) return null;
         double high = Math.Max(low, Positive(q.High) ?? low);

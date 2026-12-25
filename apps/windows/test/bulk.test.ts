@@ -153,7 +153,12 @@ describe('bulk prices from separate sources', () => {
         );
         if (i < 6)
           expect(next).toMatchObject({ at: price.at, low: price.low, confidence: 'low' });
-        else expect(next).toBeNull();
+        else
+          expect(next).toMatchObject({
+            basis: 'unknown',
+            exchangeOnly: true,
+            quantity: 5,
+          });
       }
     } finally {
       rmSync(dir, { recursive: true, force: true });

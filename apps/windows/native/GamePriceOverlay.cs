@@ -8,7 +8,7 @@ internal sealed record PriceView(
     string Title, string Meta, IReadOnlyList<Listing> Listings, IReadOnlyList<Modifier> Filters,
     TypicalPrice? Typical, int Total, string? Currency, bool Busy, bool HasItem, Uri? TradeUrl, int CooldownSeconds = 0, bool Exchange = false,
     string ExchangeUnit = "chaos", string Status = "securable", string Game = "poe1", string? Rewards = null, string? LimitExplanation = null,
-    bool Equipment = true, QuickEstimate? Estimate = null, bool AwaitingSearch = false, string? IconName = null, string? MatchedIconUrl = null);
+    bool Equipment = true, QuickEstimate? Estimate = null, bool AwaitingSearch = false, string? IconName = null, string? MatchedIconUrl = null, bool Snapshot = false);
 
 /// <summary>
 /// The compact in-game panel. It opens without focus; clicking a minimum input
@@ -1204,8 +1204,8 @@ internal sealed class GamePriceOverlay : Form
         tradeSite.Enabled = tradeUrl is not null && !view.Busy;
         search.Text = cooldownSeconds > 0 ? TradeCountdown.Format(cooldownSeconds) : view.Busy && view.HasItem ? "Поиск…" : view.Exchange ? "Обновить" : "Поиск";
         search.AccessibleName = cooldownSeconds > 0 ? "Лимит запросов" : "Поиск";
-        tradeSite.Text = view.Exchange ? "Биржа ↗" : "Торговля ↗";
-        tradeSite.AccessibleName = view.Exchange ? "Сайт биржи" : "Сайт торговли";
+        tradeSite.Text = view.Exchange || view.Snapshot ? "Биржа ↗" : "Торговля ↗";
+        tradeSite.AccessibleName = view.Exchange || view.Snapshot ? "Сайт биржи" : "Сайт торговли";
         UpdateSearch();
         modifiers.Enabled = !view.Busy;
         if (!busy && hasItem && view.Total == 0 && modifiers.HasProperties && !view.Exchange && view.TradeUrl is not null && cooldownSeconds == 0)
@@ -1217,7 +1217,7 @@ internal sealed class GamePriceOverlay : Form
         properties.Enabled = !view.Busy && modifiers.HasValidMinimums;
         preset.Enabled = !view.Busy;
         if (view.Busy) presetPicker.Visible = statusPicker.Visible = leaguePicker.Visible = false;
-        bool bulk = view.Exchange || view.Estimate?.Basis == "exchange";
+        bool bulk = view.Snapshot || view.Exchange || view.Estimate?.Basis == "exchange";
         currency.Visible = sellers.Visible = !bulk;
         bulkButton.Visible = bulk && view.Game == "poe2";
         bulkButton.Enabled = !view.Busy;

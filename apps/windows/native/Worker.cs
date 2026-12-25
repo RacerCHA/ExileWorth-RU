@@ -101,10 +101,10 @@ internal sealed class TradeException(string message, string? code = null, double
 internal record LeagueResult(League[] Leagues, string? Selected);
 internal record ItemPreview(string ItemName, Modifier[] Filters, bool Equipment = false, bool MissingTiers = false,
     bool TierFallback = false, bool TierEmpty = false, bool TierInferred = false, QuickEstimate? Estimate = null,
-    string? IconName = null, int[]? Cells = null, bool CanSalvage = false)
+    string? IconName = null, int[]? Cells = null, bool CanSalvage = false, bool ExchangeOnly = false)
 {
     public bool WaitForSearch(PriceOptions? options, string game = "poe2") =>
-        game == "poe2" && ((Equipment && (TierEmpty || TierFallback)) || options?.AutoCompare == false);
+        game == "poe2" && (ExchangeOnly || Estimate?.Basis == "exchange" || (Equipment && (TierEmpty || TierFallback)) || options?.AutoCompare == false);
 }
 internal record PriceResult(League[] Leagues, string Selected, int Total, Listing[] Listings,
     Modifier[] Filters, string? TradeUrl, string? ItemName, TypicalPrice? Typical, ExchangeQuote? Exchange = null, WatchItem? Watch = null,

@@ -224,7 +224,7 @@ export class QuickPrice {
   }
   quote(item: ParsedItem, league: string, refresh = false): QuickEstimate {
     const estimate = this.estimate(item, league, refresh);
-    if (estimate.low && estimate.basis !== 'materials') {
+    if (estimate.low && estimate.basis !== 'materials' && !estimate.exchangeOnly) {
       const div = this.market.rate(league, 'divine');
       const chaos = this.market.rate(league, 'chaos');
       if (div) estimate.divineRate = div;

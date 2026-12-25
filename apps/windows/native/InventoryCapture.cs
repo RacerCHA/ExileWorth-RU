@@ -5,15 +5,13 @@ namespace ExileWorth.Windows;
 
 internal sealed partial class InventoryPage
 {
-    // Poll only the explicitly documented key edges. A timer tick never reads
-    // pixels. Opening I, requesting a refresh or finishing calibration grants
-    // one frame, discarded immediately after computing the grid descriptors.
+    // Timer ticks only sample input. A user command grants one frame,
+    // discarded as soon as the grid or controller focus has been read.
     private readonly System.Windows.Forms.Timer poll = new() { Interval = 24 };
     private nint target;
-    private bool poe2, iDown, refreshDown, dismissDown, mouseDown, choosing;
-    private Point? selectingFrom;
+    private bool poe2, openKeyDown, refreshDown, dismissDown, mouseDown;
     private Rectangle client;
-    private Rectangle? grid, previous;
+    private Rectangle? grid;
     private Rectangle ScreenGrid => new(grid!.Value.X + client.X, grid.Value.Y + client.Y, grid.Value.Width, grid.Value.Height);
     private InventoryVision? vision;
     private long generation;
@@ -21,17 +19,22 @@ internal sealed partial class InventoryPage
     private readonly HashSet<Point> touched = [];
     private DesktopPreferences? lastBindings;
     private Keys key;
-    private Keys RefreshKey
+    private PadButton pad;
+    private uint assignedPadButtons;
+    private Keys RefreshKey { get { UpdateBindings(); return key; } }
+    private PadButton ActivePad { get { UpdateBindings(); return pad; } }
+
+    private void UpdateBindings()
     {
-        get
-        {
-            var current = preferences();
-            if (ReferenceEquals(lastBindings, current)) return key;
-            lastBindings = current;
-            var bindings = current.Hotkeys.Items;
-            Keys[] candidates = [Keys.F8, Keys.F9, Keys.F10, Keys.F11, Keys.F12, Keys.F7, Keys.F6, Keys.F5, Keys.F4, Keys.F3, Keys.F2, Keys.F1];
-            return key = candidates.FirstOrDefault(k => !bindings.Any(b => b.Key == k && b.Modifiers == 0), Keys.F8);
-        }
+        var current = preferences();
+        if (ReferenceEquals(lastBindings, current)) return;
+        lastBindings = current;
+        var bindings = current.Hotkeys.Items;
+        Keys[] candidates = [Keys.F8, Keys.F9, Keys.F10, Keys.F11, Keys.F12, Keys.F7, Keys.F6, Keys.F5, Keys.F4, Keys.F3, Keys.F2, Keys.F1];
+        key = candidates.FirstOrDefault(k => k != settings.OpenKey && !bindings.Any(b => b.Key == k && b.Modifiers == 0), Keys.F8);
+        pad = PadAvailable(settings.OpenPad, bindings) ? settings.OpenPad : PadButton.None;
+        assignedPadButtons = 0;
+        foreach (var binding in bindings) assignedPadButtons |= (uint)binding.Pad;
     }
 
     [StructLayout(LayoutKind.Sequential)]
@@ -63,10 +66,11 @@ internal sealed partial class InventoryPage
         if (target == hwnd && poll.Enabled) return;
         if (target != 0 && target != hwnd) Reset();
         target = hwnd;
-        iDown = Down(Keys.I);
+        openKeyDown = Down(settings.OpenKey);
         refreshDown = Down(RefreshKey);
         mouseDown = Down(Keys.LButton);
         dismissDown = Down(Keys.Escape) || Down(Keys.Space);
+        controllers.Reset();
         poll.Start();
     }
 
@@ -74,19 +78,19 @@ internal sealed partial class InventoryPage
     {
         poll.Stop();
         if (IsDisposed || !settings.Enabled) return;
-        choosing = false;
-        selectingFrom = null;
         HideGrid();
     }
 
     private void HideGrid(string notice = "Откройте инвентарь в игре.")
     {
         generation++;
+        ResetPad();
         grid = null;
         touched.Clear();
         vision?.Dispose();
         vision = null;
-        foreach (var e in entries) e.Located = false;
+        // Keep the last confirmed bag in the tab while the game loses focus.
+        // No marks are drawn without a grid. Relocate rebuilds all matches.
         status = notice;
         Redraw();
     }
@@ -100,97 +104,103 @@ internal sealed partial class InventoryPage
             held = now;
             return pressed;
         }
-        bool toggle = Edge(Down(Keys.I), ref iDown);
+        bool toggle = Edge(Down(settings.OpenKey), ref openKeyDown);
         bool refreshNow = Edge(Down(RefreshKey), ref refreshDown);
         bool dismiss = Edge(Down(Keys.Escape) || Down(Keys.Space), ref dismissDown);
         bool click = Edge(Down(Keys.LButton), ref mouseDown);
-        if (dismiss)
+        PadButton open = ActivePad;
+        uint padPressed = open == PadButton.None ? 0 : controllers.Gamepads();
+        uint free = padPressed & ~assignedPadButtons;
+        if (dismiss || padMode && (free & (uint)PadButton.B) != 0)
         {
-            choosing = false;
-            selectingFrom = null;
             HideGrid();
+            return;
+        }
+        if ((padPressed & (uint)open) != 0)
+        {
+            RequestScan(270, fromPad: true);
             return;
         }
         if ((toggle || refreshNow) && !Down(Keys.ControlKey) && !Down(Keys.Menu) && !Down(Keys.ShiftKey))
         {
-            Keys pressed = toggle ? Keys.I : RefreshKey;
+            Keys pressed = toggle ? settings.OpenKey : RefreshKey;
             if (preferences().Hotkeys.Items.Any(b => b.Key == pressed && b.Modifiers == 0)) return;
-            if (refreshNow && choosing) PickCorner();
-            else if (!choosing) RequestScan(toggle ? 270 : 80);
+            RequestScan(toggle ? 270 : 80, fromPad: refreshNow && padMode);
             return;
         }
         if (grid == null) return;
         if (client != BoundsOf(target)) { HideGrid($"Размер окна изменился. Нажмите {RefreshKey}."); return; }
+        if (padMode && open != PadButton.None)
+        {
+            if ((free & (uint)(PadButton.LB | PadButton.RB | PadButton.Start)) != 0)
+            {
+                HideGrid();
+                return;
+            }
+            PollNavigation();
+            if ((free & (uint)(PadButton.A | PadButton.X | PadButton.Y | PadButton.LT)) != 0)
+                InvalidatePrices(padFocus);
+        }
         if (click)
         {
             var p = Cursor.Position;
             var bag = ScreenGrid;
             if (!bag.Contains(p) || Visible && ClientRectangle.Contains(PointToClient(p))) return;
-            touched.Add(new((p.X - bag.X) * 12 / bag.Width, (p.Y - bag.Y) * 5 / bag.Height));
-            var hit = entries.FirstOrDefault(e => e.Located && InventoryVision.Pixels(ScreenGrid, e.Slots).Contains(p));
-            if (hit != null)
-            {
-                for (int x = hit.Slots.Left; x < hit.Slots.Right; x++)
-                for (int y = hit.Slots.Top; y < hit.Slots.Bottom; y++) touched.Add(new(x, y));
-                hit.Located = false;
-                status = $"После перемещения нажмите {RefreshKey} или заново откройте сумку.";
-                Redraw();
-            }
+            var hit = entries.FirstOrDefault(e => e.Located && InventoryVision.Pixels(bag, e.Slots).Contains(p));
+            InvalidatePrices(hit?.Slots ?? new Rectangle((p.X - bag.X) * 12 / bag.Width, (p.Y - bag.Y) * 5 / bag.Height, 1, 1));
         }
     }
 
-    private void Calibrate()
+    private void InvalidatePrices(Rectangle? hit)
     {
-        selectingFrom = null;
-        if (choosing || settings.Calibration != null)
+        // A preview still being parsed belongs to the old selection.
+        generation++;
+        if (padMode)
         {
-            choosing = false;
-            settings = settings with { Calibration = null };
-            settings.Save();
-            RequestScan(90);
-            return;
+            padFocus = null;
+            attemptedFocus = false;
         }
-        choosing = true;
-        HideGrid($"Наведите на верхний левый угол сетки 12 × 5 и нажмите {RefreshKey}. Затем так же отметьте нижний правый угол.");
+        if (!MarkMoved(hit, touched, entries)) return;
+        status = $"После перемещения нажмите {RefreshKey} или заново откройте сумку.";
+        Redraw();
     }
 
-    private void PickCorner()
+    internal static bool MarkMoved(Rectangle? hit, HashSet<Point> touched, List<InventoryCheck> entries)
     {
-        Rectangle area = BoundsOf(target);
-        Point point = Cursor.Position;
-        if (!area.Contains(point)) return;
-        if (selectingFrom is not { } first)
+        void Mark(Rectangle slots)
         {
-            selectingFrom = point;
-            status = $"Наведите на нижний правый угол сетки и нажмите {RefreshKey}.";
-            Redraw();
-            return;
+            for (int x = slots.Left; x < slots.Right; x++)
+            for (int y = slots.Top; y < slots.Bottom; y++) touched.Add(new(x, y));
         }
-        selectingFrom = null;
-        int w = point.X - first.X, h = point.Y - first.Y;
-        if (!area.Contains(first) || w < 144 || h < 60 || Math.Abs((double)w / h - 2.4) > .12)
+        // During rapid navigation the drop target can be unknown. Suppress
+        // uncertain prices until the next scan can relocate their portraits.
+        Mark(hit ?? new Rectangle(0, 0, 12, 5));
+        bool changed = false;
+        foreach (var entry in entries)
         {
-            status = "Нужна вся сетка 12 × 5. Повторите с верхнего левого угла.";
-            Redraw();
-            return;
+            if (!entry.Located || hit.HasValue && !entry.Slots.IntersectsWith(hit.Value)) continue;
+            Mark(entry.Slots);
+            // A split or partially consumed stack keeps the same portrait.
+            if (entry.Preview?.ExchangeOnly == true) entry.Stamp = null;
+            entry.Located = false;
+            changed = true;
         }
-        choosing = false;
-        settings = settings with { Calibration = new(first.X - area.X, first.Y - area.Y, w, h), Width = area.Width, Height = area.Height };
-        settings.Save();
-        RequestScan(90);
+        return changed;
     }
 
-    private async void RequestScan(int settleMs)
+    private Task opening = Task.CompletedTask;
+    private void RequestScan(int settleMs, bool fromPad = false) => opening = ScanAsync(settleMs, fromPad);
+
+    private async Task ScanAsync(int settleMs, bool fromPad)
     {
-        if (!poe2 || !settings.Enabled || choosing) return;
+        if (!poe2 || !settings.Enabled) return;
         HideGrid("Ищу сетку 12 × 5…");
+        padMode = fromPad;
         long token = generation;
         var hwnd = target;
         if (hwnd == 0 || hwnd != GameHotkey.ForegroundGame()) { HideGrid(); return; }
         Rectangle area = BoundsOf(hwnd);
         if (area.IsEmpty) { HideGrid(); return; }
-        var manual = area.Size == new Size(settings.Width, settings.Height) ? settings.Calibration : null;
-        Rectangle? hint = manual ?? (client.Size == area.Size ? previous : null);
         // Keep our own controls out of the scan, including on first use.
         var right = new Rectangle(area.Right - Math.Min(area.Width / 2, area.Height * 3 / 4),
             area.Top + area.Height / 3, Math.Min(area.Width / 2, area.Height * 3 / 4), area.Height * 2 / 3);
@@ -211,20 +221,22 @@ internal sealed partial class InventoryPage
                 }
                 if (!Current()) return;
                 next = new InventoryVision(bitmap);
-                detected = await Task.Run(() => next.Detect(hint, manual.HasValue));
+                detected = await Task.Run(() => next.Detect());
             }
             if (!Current() || BoundsOf(hwnd) != area) return;
             if (detected is not { } bag)
             {
-                HideGrid($"Сетка не видна. Откройте сумку и нажмите {RefreshKey} или задайте её границы.");
+                HideGrid($"Сетка не видна. Откройте сумку и нажмите {RefreshKey}.");
                 return;
             }
-            grid = previous = bag;
+            grid = bag;
+            padMode = ActivePad != PadButton.None && (fromPad || next.PadFocus != null);
+            padFocus = padMode ? next.PadFocus : null;
             client = area;
             vision = next;
             next = null;
             Relocate(vision, bag, entries);
-            status = $"Сетка найдена   ·   {(manual.HasValue ? "Вручную" : "Авто")}   ·   {RefreshKey} обновит позиции";
+            status = $"Сетка найдена   ·   {(padMode ? "XInput" : "Авто")}   ·   {RefreshKey} обновит позиции";
             AvoidGrid();
             Redraw();
         }

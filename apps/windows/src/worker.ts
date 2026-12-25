@@ -485,7 +485,12 @@ async function run() {
       }
       const target = engineFor(request.game);
       active = new AbortController();
-      if (request.game === 'poe2' && request.refreshMarket === true) {
+      // Refresh on startup and timer ticks, never ahead of classifying a copy.
+      if (
+        request.game === 'poe2' &&
+        request.refreshMarket === true &&
+        request.action !== 'preview'
+      ) {
         void rates.refreshDaily().catch(() => {});
         void rates.refresh(histories.poe2);
       }
@@ -536,9 +541,13 @@ async function run() {
               : (result.iconName ?? item.name);
           const cells = Object.hasOwn(sizes, base)
             ? sizes[base as keyof typeof sizes]
-            : undefined;
+            : estimate.exchangeOnly
+              ? [1, 1]
+              : undefined;
           Object.assign(result, {
             estimate,
+            exchangeOnly: estimate.exchangeOnly === true,
+            ...(estimate.exchangeOnly ? { equipment: false, filters: [] } : {}),
             cells,
             canSalvage:
               item.kind === 'equipment' &&

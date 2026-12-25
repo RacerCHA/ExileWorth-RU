@@ -1,0 +1,735 @@
+{
+  "batch-a1": {
+    "league": "Conquerors of Wraeclast",
+    "observed": "2026-12-25T21:21:28.507Z",
+    "rateAt": "2026-12-25T10:00:00.000Z",
+    "rates": {
+      "chaos": 13.0844,
+      "divine": 313.984,
+      "exalted": 1
+    },
+    "offers": [
+      {
+        "slot": "Amulets",
+        "base": "Jade Amulet",
+        "level": 71,
+        "mods": [
+          "+12 to Dexterity (implicit)",
+          "31% increased Armour",
+          "+116 to maximum Life",
+          "+2 to Level of all Spell Skills",
+          "+29 to Intelligence"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Jade Amulet",
+        "level": 70,
+        "mods": [
+          "+14 to Dexterity (implicit)",
+          "+122 to maximum Life",
+          "6% increased Rarity of Items found",
+          "+2 to Level of all Spell Skills",
+          "+26 to Intelligence"
+        ],
+        "price": ["exalted", 4]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 79,
+        "mods": [
+          "17% increased Rarity of Items found (implicit)",
+          "+22 to maximum Energy Shield",
+          "+129 to maximum Life",
+          "+30 to maximum Mana",
+          "+2 to Level of all Spell Skills",
+          "+29 to Strength",
+          "+22 to Intelligence"
+        ],
+        "price": ["exalted", 5]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Crimson Amulet",
+        "level": 79,
+        "mods": [
+          "2.3 Life Regeneration per second (implicit)",
+          "21% increased maximum Energy Shield",
+          "+149 to maximum Life",
+          "+2 to Level of all Spell Skills",
+          "+2 to all Attributes",
+          "+25 to Intelligence"
+        ],
+        "price": ["exalted", 10]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Bloodstone Amulet",
+        "level": 81,
+        "mods": [
+          "+37 to maximum Life (implicit)",
+          "+307 to Accuracy Rating",
+          "+86 to maximum Life",
+          "+2 to Level of all Spell Skills",
+          "+33 to Intelligence"
+        ],
+        "price": ["exalted", 10]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Jade Amulet",
+        "level": 79,
+        "mods": [
+          "+14 to Dexterity (implicit)",
+          "34% increased Spell Damage",
+          "+75 to Accuracy Rating",
+          "+85 to maximum Life",
+          "+2 to Level of all Spell Skills",
+          "+4 to all Attributes",
+          "+28 to Intelligence"
+        ],
+        "price": ["exalted", 10]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Stellar Amulet",
+        "level": 74,
+        "mods": [
+          "+7 to all Attributes (implicit)",
+          "+144 to maximum Life",
+          "+70 to maximum Mana",
+          "+2 to Level of all Spell Skills",
+          "+24 to Dexterity",
+          "+22 to Intelligence"
+        ],
+        "price": ["exalted", 12]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Crimson Amulet",
+        "level": 82,
+        "mods": [
+          "3.3 Life Regeneration per second (implicit)",
+          "+54 to maximum Energy Shield",
+          "+96 to maximum Life",
+          "+2 to Level of all Spell Skills",
+          "+32 to Dexterity",
+          "+32 to Intelligence"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Jade Amulet",
+        "level": 81,
+        "mods": [
+          "+13 to Dexterity (implicit)",
+          "+83 to maximum Energy Shield",
+          "+105 to maximum Life",
+          "+2 to Level of all Spell Skills",
+          "+30 to Intelligence"
+        ],
+        "price": ["chaos", 1]
+      }
+    ]
+  },
+  "batch-a2": {
+    "league": "Conquerors of Wraeclast",
+    "observed": "2026-12-25T21:21:46.668Z",
+    "rateAt": "2026-12-25T10:00:00.000Z",
+    "rates": {
+      "chaos": 13.0844,
+      "divine": 313.984,
+      "exalted": 1
+    },
+    "offers": [
+      {
+        "slot": "Amulets",
+        "base": "Lament Amulet",
+        "level": 80,
+        "mods": [
+          "-1 Prefix Modifier allowed (implicit)",
+          "+143 to maximum Mana",
+          "+36 to Spirit",
+          "+3 to Level of all Projectile Skills",
+          "18% increased Cast Speed",
+          "+9 to Intelligence"
+        ],
+        "price": ["divine", 6]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Lunar Amulet",
+        "level": 81,
+        "mods": [
+          "+26 to maximum Energy Shield (implicit)",
+          "11% increased Evasion Rating",
+          "+36 to Spirit",
+          "+3 to Level of all Projectile Skills",
+          "+18 to Dexterity",
+          "16% of Damage taken Recouped as Mana"
+        ],
+        "price": ["divine", 7]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Azure Amulet",
+        "level": 82,
+        "mods": [
+          "21% increased Mana Regeneration Rate (implicit)",
+          "+60 to maximum Mana",
+          "+33 to Spirit",
+          "+3 to Level of all Projectile Skills",
+          "19% increased Cast Speed"
+        ],
+        "price": ["divine", 7]
+      },
+      {
+        "slot": "Amulets",
+        "base": "Amber Amulet",
+        "level": 79,
+        "mods": [
+          "+14 to Strength (implicit)",
+          "28% increased Spell Damage",
+          "+108 to maximum Mana",
+          "+38 to Spirit",
+          "+3 to Level of all Projectile Skills",
+          "+33 to Dexterity",
+          "12% of Damage taken Recouped as Mana"
+        ],
+        "price": ["divine", 7]
+      }
+    ]
+  },
+  "batch-b2": {
+    "league": "Conquerors of Wraeclast",
+    "observed": "2026-12-25T21:21:37.596Z",
+    "rateAt": "2026-12-25T10:00:00.000Z",
+    "rates": {
+      "chaos": 13.0844,
+      "divine": 313.984,
+      "exalted": 1
+    },
+    "offers": [
+      {
+        "slot": "Bows",
+        "base": "Fanatic Bow",
+        "level": 82,
+        "props": [
+          "Physical Damage: 73-122",
+          "Critical Hit Chance: 6.50%",
+          "Attacks per Second: 1.39"
+        ],
+        "mods": [
+          "62% increased Physical Damage",
+          "Adds 3 to 55 Lightning Damage",
+          "+70 to Accuracy Rating",
+          "16% increased Attack Speed",
+          "+4 to Level of all Projectile Skills",
+          "Grants 4 Life per Enemy Hit"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Bows",
+        "base": "Fanatic Bow",
+        "level": 81,
+        "props": [
+          "Physical Damage: 45-75",
+          "Elemental Damage: 26-41, 44-64",
+          "Critical Hit Chance: 6.50%",
+          "Attacks per Second: 1.43"
+        ],
+        "mods": [
+          "Adds 26 to 41 Fire Damage",
+          "Adds 44 to 64 Cold Damage",
+          "19% increased Attack Speed",
+          "+4 to Level of all Projectile Skills",
+          "Gain 58 Life per enemy killed"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Bows",
+        "base": "Heavy Bow",
+        "level": 81,
+        "props": [
+          "Physical Damage: 45-75",
+          "Critical Hit Chance: 5.00%",
+          "Attacks per Second: 1.37"
+        ],
+        "mods": [
+          "Mark Skills have +1 to Limit (implicit)",
+          "Adds 4 to 77 Lightning Damage",
+          "19% increased Attack Speed",
+          "30% reduced Attribute Requirements",
+          "+4 to Level of all Projectile Skills"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Bows",
+        "base": "Chieftain Bow",
+        "level": 82,
+        "props": [
+          "Physical Damage: 49-99",
+          "Elemental Damage: 19-21, 1-68",
+          "Critical Hit Chance: 5.00%",
+          "Attacks per Second: 1.37"
+        ],
+        "mods": [
+          "Targets can be affected by +1 of your Poisons at the same time (implicit)",
+          "Adds 11 to 20 Physical Damage",
+          "Adds 19 to 21 Fire Damage",
+          "Adds 1 to 68 Lightning Damage",
+          "19% increased Attack Speed",
+          "+4 to Level of all Projectile Skills",
+          "Leeches 9.86% of Physical Damage as Life"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Bows",
+        "base": "Chieftain Bow",
+        "level": 81,
+        "props": [
+          "Physical Damage: 38-79",
+          "Critical Hit Chance: 5.00%",
+          "Attacks per Second: 1.33"
+        ],
+        "mods": [
+          "Targets can be affected by +1 of your Poisons at the same time (implicit)",
+          "Adds 41 to 75 Cold Damage",
+          "16% increased Attack Speed",
+          "+4 to Level of all Projectile Skills",
+          "Leeches 9.81% of Physical Damage as Life"
+        ],
+        "price": ["chaos", 2]
+      }
+    ]
+  },
+  "batch-c1": {
+    "league": "Conquerors of Wraeclast",
+    "observed": "2026-12-25T21:21:23.033Z",
+    "rateAt": "2026-12-25T10:00:00.000Z",
+    "rates": {
+      "chaos": 13.0844,
+      "divine": 313.984,
+      "exalted": 1
+    },
+    "offers": [
+      {
+        "slot": "Body Armours",
+        "base": "Utzaal Cuirass",
+        "level": 82,
+        "props": ["Armour: 496"],
+        "mods": [
+          "35% increased Stun Threshold (implicit)",
+          "+234 to maximum Life",
+          "+44 to Spirit",
+          "+36% to Fire Resistance",
+          "+37% to Cold Resistance"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Death Mail",
+        "level": 79,
+        "props": ["Armour: 313", "Evasion Rating: 285"],
+        "mods": [
+          "+196 to maximum Life",
+          "+36% to Fire Resistance",
+          "+35% to Cold Resistance",
+          "15.5 Life Regeneration per second"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Vile Robe",
+        "level": 73,
+        "props": ["Energy Shield: 171"],
+        "mods": [
+          "+152 to maximum Life",
+          "+38% to Fire Resistance",
+          "+35% to Cold Resistance",
+          "2.3 Life Regeneration per second"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Rambler Jacket",
+        "level": 80,
+        "props": ["Evasion Rating: 248", "Energy Shield: 76"],
+        "mods": [
+          "+13% to Chaos Resistance (implicit)",
+          "+159 to maximum Life",
+          "+30% to Fire Resistance",
+          "+35% to Cold Resistance",
+          "64 to 111 Physical Thorns damage"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Conjurer Mantle",
+        "level": 78,
+        "props": ["Armour: 438", "Energy Shield: 124"],
+        "mods": [
+          "+26 to Spirit (implicit)",
+          "+80 to Armour",
+          "+24 to maximum Energy Shield",
+          "24% increased Armour and Energy Shield",
+          "+152 to maximum Life",
+          "15% reduced Attribute Requirements",
+          "+40% to Fire Resistance",
+          "+39% to Cold Resistance"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Slipstrike Vest",
+        "level": 71,
+        "props": ["Evasion Rating: 519"],
+        "mods": [
+          "+168 to maximum Life",
+          "+34% to Fire Resistance",
+          "+38% to Cold Resistance",
+          "55 to 66 Physical Thorns damage"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Wolfskin Mantle",
+        "level": 72,
+        "props": ["Armour: 429", "Energy Shield: 119"],
+        "mods": [
+          "+94 to Armour",
+          "+26 to maximum Energy Shield",
+          "17% increased Armour and Energy Shield",
+          "+154 to maximum Life",
+          "+30% to Fire Resistance",
+          "+39% to Cold Resistance"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Corvus Mantle",
+        "level": 74,
+        "props": ["Armour: 273", "Energy Shield: 76"],
+        "mods": [
+          "Temporary Minion Skills have +1 to Limit of Minions summoned (implicit)",
+          "+175 to maximum Life",
+          "+33% to Fire Resistance",
+          "+39% to Cold Resistance",
+          "5.2 Life Regeneration per second"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Gilded Vestments",
+        "level": 66,
+        "props": ["Armour: 230", "Energy Shield: 65"],
+        "sockets": 1,
+        "mods": [
+          "+145 to maximum Life",
+          "+30% to Fire Resistance",
+          "+35% to Cold Resistance",
+          "21% increased Energy Shield Recharge Rate"
+        ],
+        "price": ["exalted", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Umbral Garb",
+        "level": 75,
+        "props": ["Evasion Rating: 390", "Energy Shield: 121"],
+        "mods": [
+          "Gain Accuracy Rating equal to your Intelligence (implicit)",
+          "+142 to Evasion Rating",
+          "+45 to maximum Energy Shield",
+          "+169 to maximum Life",
+          "+31% to Fire Resistance",
+          "+38% to Cold Resistance"
+        ],
+        "price": ["exalted", 1]
+      }
+    ]
+  },
+  "batch-c3": {
+    "league": "Conquerors of Wraeclast",
+    "observed": "2026-12-25T21:21:42.161Z",
+    "rateAt": "2026-12-25T10:00:00.000Z",
+    "rates": {
+      "chaos": 13.0844,
+      "divine": 313.984,
+      "exalted": 1
+    },
+    "offers": [
+      {
+        "slot": "Body Armours",
+        "base": "Wyrmscale Coat",
+        "level": 82,
+        "props": ["Evasion Rating: 451"],
+        "sockets": 1,
+        "mods": [
+          "39% increased Elemental Ailment Threshold (implicit)",
+          "+201 to maximum Life",
+          "+41% to Fire Resistance",
+          "+44% to Cold Resistance",
+          "+30% to Lightning Resistance"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Death Mail",
+        "level": 80,
+        "props": ["Quality: +20%", "Armour: 447", "Evasion Rating: 407"],
+        "sockets": 2,
+        "mods": [
+          "19% increased Armour and Evasion",
+          "+204 to maximum Life",
+          "+39% to Fire Resistance",
+          "+39% to Cold Resistance",
+          "+34% to Lightning Resistance",
+          "28 to 38 Physical Thorns damage",
+          "+36% to Fire Resistance (rune)",
+          "Bonded: +40 to maximum Life (rune)",
+          "Bonded: +40 to maximum Mana (rune)"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Wyrmscale Coat",
+        "level": 81,
+        "props": ["Evasion Rating: 451"],
+        "mods": [
+          "32% increased Elemental Ailment Threshold (implicit)",
+          "+205 to maximum Life",
+          "+38% to Fire Resistance",
+          "+39% to Cold Resistance",
+          "+30% to Lightning Resistance"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Death Mail",
+        "level": 82,
+        "props": ["Armour: 395", "Evasion Rating: 356"],
+        "mods": [
+          "+82 to Armour",
+          "+71 to Evasion Rating",
+          "+184 to maximum Life",
+          "+45% to Fire Resistance",
+          "+39% to Cold Resistance",
+          "+35% to Lightning Resistance"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Falconer's Jacket",
+        "level": 79,
+        "props": ["Evasion Rating: 248", "Energy Shield: 76"],
+        "sockets": 1,
+        "mods": [
+          "5% increased Movement Speed (implicit)",
+          "+219 to maximum Life",
+          "+39% to Fire Resistance",
+          "+40% to Cold Resistance",
+          "+34% to Lightning Resistance"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Zenith Vestments",
+        "level": 81,
+        "props": ["Armour: 313", "Energy Shield: 87"],
+        "mods": [
+          "+211 to maximum Life",
+          "+38% to Fire Resistance",
+          "+39% to Cold Resistance",
+          "+34% to Lightning Resistance"
+        ],
+        "price": ["exalted", 20]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Havoc Raiment",
+        "level": 82,
+        "props": ["Energy Shield: 131"],
+        "mods": [
+          "Offering Skills have 21% increased Buff effect (implicit)",
+          "+195 to maximum Life",
+          "+42% to Fire Resistance",
+          "+45% to Cold Resistance",
+          "+34% to Lightning Resistance"
+        ],
+        "price": ["chaos", 2]
+      },
+      {
+        "slot": "Body Armours",
+        "base": "Death Mail",
+        "level": 82,
+        "props": ["Armour: 313", "Evasion Rating: 285"],
+        "mods": [
+          "+211 to maximum Life",
+          "+41% to Fire Resistance",
+          "+39% to Cold Resistance",
+          "+32% to Lightning Resistance"
+        ],
+        "price": ["chaos", 2]
+      }
+    ]
+  },
+  "batch-g2": {
+    "league": "Conquerors of Wraeclast",
+    "observed": "2026-12-25T21:21:32.967Z",
+    "rateAt": "2026-12-25T10:00:00.000Z",
+    "rates": {
+      "chaos": 13.0844,
+      "divine": 313.984,
+      "exalted": 1
+    },
+    "offers": [
+      {
+        "slot": "Gloves",
+        "base": "Destroyer Mitts",
+        "level": 80,
+        "props": ["Armour: 153"],
+        "mods": [
+          "+133 to maximum Life",
+          "35% reduced Attribute Requirements",
+          "14% increased Attack Speed",
+          "+21 to Strength"
+        ],
+        "price": ["exalted", 7]
+      },
+      {
+        "slot": "Gloves",
+        "base": "Steelmail Gauntlets",
+        "level": 82,
+        "props": ["Armour: 89", "Evasion Rating: 81"],
+        "mods": [
+          "+131 to maximum Life",
+          "15% increased Attack Speed",
+          "+25 to Strength",
+          "+37% to Lightning Resistance"
+        ],
+        "price": ["exalted", 10]
+      },
+      {
+        "slot": "Gloves",
+        "base": "Ornate Mitts",
+        "level": 76,
+        "props": ["Armour: 171"],
+        "mods": [
+          "+123 to maximum Life",
+          "14% increased Attack Speed",
+          "+23 to Strength",
+          "Gain 9 Mana per enemy killed"
+        ],
+        "price": ["chaos", 1]
+      },
+      {
+        "slot": "Gloves",
+        "base": "Cultist Gauntlets",
+        "level": 76,
+        "props": ["Quality: +19%", "Armour: 117", "Evasion Rating: 107"],
+        "mods": [
+          "+138 to maximum Life",
+          "15% increased Attack Speed",
+          "+25 to Strength",
+          "Gain 24 Life per enemy killed"
+        ],
+        "price": ["exalted", 20]
+      },
+      {
+        "slot": "Gloves",
+        "base": "Vaal Mitts",
+        "level": 82,
+        "props": ["Armour: 179"],
+        "mods": [
+          "Adds 12 to 18 Cold damage to Attacks",
+          "+158 to maximum Life",
+          "+106 to maximum Mana",
+          "16% increased Attack Speed",
+          "+24 to Strength",
+          "+32% to Cold Resistance"
+        ],
+        "price": ["exalted", 25]
+      },
+      {
+        "slot": "Gloves",
+        "base": "Bound Cuffs",
+        "level": 75,
+        "props": ["Armour: 89", "Energy Shield: 25"],
+        "mods": [
+          "+42 to Accuracy Rating",
+          "+113 to maximum Life",
+          "+99 to maximum Mana",
+          "14% increased Attack Speed",
+          "+29 to Strength",
+          "Gain 5 Life per Enemy Hit with Attacks"
+        ],
+        "price": ["chaos", 2]
+      },
+      {
+        "slot": "Gloves",
+        "base": "Gleaming Cuffs",
+        "level": 77,
+        "props": ["Armour: 94", "Energy Shield: 26"],
+        "mods": [
+          "Adds 12 to 20 Cold damage to Attacks",
+          "+140 to maximum Life",
+          "+65 to maximum Mana",
+          "15% increased Attack Speed",
+          "+21 to Strength"
+        ],
+        "price": ["chaos", 2]
+      },
+      {
+        "slot": "Gloves",
+        "base": "Cultist Gauntlets",
+        "level": 77,
+        "props": ["Armour: 98", "Evasion Rating: 90"],
+        "mods": [
+          "Adds 19 to 30 Fire damage to Attacks",
+          "+171 to Accuracy Rating",
+          "15% increased Attack Speed",
+          "+23 to Strength",
+          "+17% to Cold Resistance",
+          "+119 to maximum Life"
+        ],
+        "price": ["chaos", 2]
+      },
+      {
+        "slot": "Gloves",
+        "base": "Steelmail Gauntlets",
+        "level": 81,
+        "props": ["Armour: 124", "Evasion Rating: 113"],
+        "mods": [
+          "39% increased Armour and Evasion",
+          "Adds 2 to 43 Lightning damage to Attacks",
+          "+125 to maximum Life",
+          "15% increased Attack Speed",
+          "+20 to Strength",
+          "Gain 39 Mana per enemy killed"
+        ],
+        "price": ["chaos", 2]
+      }
+    ]
+  }
+}

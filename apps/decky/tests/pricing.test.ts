@@ -33,7 +33,7 @@ const ring = `Класс предмета: Кольца
 +31% к сопротивлению огню
 +23% к сопротивлению молнии`;
 
-function fixture() {
+function fixture(ageHours = 0) {
   const values = new Map<string, unknown>();
   const store = {
     read: (key: string) => values.get(key),
@@ -50,11 +50,30 @@ function fixture() {
     data.exchange.at,
     ...Object.values(data.uniques).map((page) => page.at),
   );
-  const make = () => createPricing(store, request, () => snapshotAt);
+  const make = () => createPricing(store, request, () => snapshotAt + ageHours * 3600000);
   return { request, make, prices: make() };
 }
 
 describe('Decky pricing', () => {
+  it('keeps exchange captures offline even when a market refresh is due', async () => {
+    const { request, prices } = fixture(50);
+    const rune =
+      'Класс предмета: Руны\nРедкость: Обычный\nРуна пустыни\n--------\nРазмер стопки: 4/10';
+    const { estimate } = await prices.estimateItem(rune, league);
+    expect(estimate).toMatchObject({
+      exchangeOnly: true,
+      quantity: 4,
+      basis: 'exchange',
+      confidence: 'low',
+    });
+    expect((await prices.estimateItem(currency, 'Private')).estimate).toMatchObject({
+      basis: 'unknown',
+      exchangeOnly: true,
+    });
+    expect(request).not.toHaveBeenCalled();
+    await prices.refreshMarket();
+    expect(request).toHaveBeenCalledTimes(1);
+  });
   it('selects equipment art from the exact base or unique, not a generated rare name', async () => {
     const { request, prices } = fixture();
     const rare = await prices.estimateItem(bow, league);

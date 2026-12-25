@@ -5,6 +5,7 @@ import variants from './item-variants.json';
 import { gearDemand, itemSlot, leagueId, type GearExplanation } from './gearDemand';
 import { inspectCraft } from './craft';
 import { gearModel, priceGrade, type ModelAnchor } from './gearModel';
+import type { GearCalibration, LearningPeer } from './gearLearning';
 import { groupDistance } from './gearGroups';
 import type { BuildData } from './dailyData';
 
@@ -39,6 +40,8 @@ export interface GearContext {
   snapshot?: { at: number; chaos: number; divine: number };
   /** Craft forecasts cannot borrow asks for an item missing their target. */
   exactOnly?: boolean;
+  /** Optional frozen model for independent offline replays. */
+  calibration?: GearCalibration;
   now?: number;
 }
 
@@ -517,6 +520,7 @@ function observations(
   history: readonly Comparable[],
   now: number,
   exactOnly: boolean,
+  learners: LearningPeer[],
 ) {
   const leagueKey = leagueId(league);
   if (!leagueKey || leagueKey.includes('ssf')) return;
@@ -538,6 +542,23 @@ function observations(
       continue;
     const age = (now - sample.at) / DAY;
     const stale = sample.indexed !== undefined && now - sample.indexed >= DAY;
+    if (
+      !exactOnly &&
+      !stale &&
+      age <= 0.5 &&
+      target.grade !== undefined &&
+      sample.profile.grade !== undefined &&
+      typeof sample.key === 'string' &&
+      sample.key &&
+      (sample.indexed === undefined ||
+        (Number.isFinite(sample.indexed) && sample.indexed <= now))
+    )
+      learners.push({
+        profile: sample.profile,
+        key: sample.key,
+        price: sample.price,
+        age,
+      });
     const match = compare(target, sample.profile);
     if (!match) {
       if (!exactOnly && !stale && age <= 0.5 && sample.key) {
@@ -735,9 +756,17 @@ export function gearValue(
   const now = context.now ?? Date.now();
   const demand = gearDemand(item, league, now, context.builds);
   const profile = gearProfile(item, undefined, demand);
+  const learners: LearningPeer[] = [];
   const asks =
     profile &&
-    observations(profile, league, context.comparables, now, !!context.exactOnly);
+    observations(
+      profile,
+      league,
+      context.comparables,
+      now,
+      !!context.exactOnly,
+      learners,
+    );
   const unique = item.rarity === 'unique';
   const base = {
     score: demand.score,
@@ -781,7 +810,15 @@ export function gearValue(
     leagueId(league) &&
     !leagueId(league).includes('ssf')
   ) {
-    const model = gearModel(item, profile, demand, context, league, asks?.anchor);
+    const model = gearModel(
+      item,
+      profile,
+      demand,
+      context,
+      league,
+      asks?.anchor,
+      learners,
+    );
     if (model)
       return {
         ...base,

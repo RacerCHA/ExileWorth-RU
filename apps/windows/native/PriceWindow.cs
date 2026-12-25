@@ -79,8 +79,8 @@ internal sealed partial class PriceWindow : Form
     private ExchangeQuote? exchange;
     private int total;
     private Uri? tradeUrl;
-    private bool quitting, busy, hasItem, waitingForPrice;
-    private (nint Game, Keys Trigger)? nextCapture;
+    private bool quitting, busy, hasItem, waitingForPrice, copySent;
+    private (nint Game, Keys Trigger, bool Pad)? nextCapture;
     private string? pendingGame;
     // Started from the Windows Run key: live in the tray until opened.
     private bool startHidden;
@@ -1055,7 +1055,7 @@ internal sealed partial class PriceWindow : Form
         rewardSummary = null;
         copiedItem = itemName = itemIconName = matchedIconUrl = null;
         quickEstimate = null;
-        awaitingSearch = previewEquipment = false;
+        awaitingSearch = previewEquipment = exchangeOnly = false;
         hasItem = false;
         meta = "";
         draft = null;
@@ -1068,7 +1068,7 @@ internal sealed partial class PriceWindow : Form
         currentListings = [];
     }
 
-    private Task CaptureAsync(nint game, Keys trigger) => RunAsync(async () =>
+    private Task CaptureAsync(nint game, Keys trigger, bool pad) => RunAsync(async () =>
     {
         statusText = "Копирование предмета из Path of Exile…";
         ClearPrice(capturing: true);
@@ -1076,14 +1076,26 @@ internal sealed partial class PriceWindow : Form
         string? text;
         try
         {
+            await overlay.Inventory.WaitForSelection(pad);
+            if (IsDisposed || quitting) return;
             text = await GameHotkey.CopyItemAsync(game, trigger, this.game, preferences.AdvancedItemCopy == true,
-                point => inventoryCheck = overlay.Inventory.BeginCheck(game, point));
+                point =>
+                {
+                    copySent = true;
+                    inventoryCheck = pad ? overlay.Inventory.BeginPadCheck(game) : overlay.Inventory.BeginCheck(game, point);
+                });
+            copySent = false;
             if (this.game == "poe2" && text is not null && Runeshapes.NeedsScan(text))
             {
                 statusText = "Распознавание наград экспедиции…";
                 await ScanRewardsAsync(game);
                 return;
             }
+        }
+        catch (TimeoutException) when (pad && game == GameHotkey.ForegroundGame() && this.game == "poe2")
+        {
+            statusText = "Описание не скопировано. Выберите предмет крестовиной и снова нажмите оценку.";
+            return;
         }
         catch (TimeoutException) when (game == GameHotkey.ForegroundGame() && this.game == "poe2")
         {
@@ -1093,7 +1105,8 @@ internal sealed partial class PriceWindow : Form
         }
         finally
         {
-            if (!IsDisposed && rewardSummary is null && GameHotkey.ForegroundGame() == game)
+            copySent = false;
+            if (!IsDisposed && nextCapture == null && rewardSummary is null && GameHotkey.ForegroundGame() == game)
             {
                 overlay.Open(game, preferences.NearCursor);
                 Render();
@@ -1174,7 +1187,7 @@ internal sealed partial class PriceWindow : Form
             {
                 nextCapture = null;
                 if (GameHotkey.ForegroundGame() == next.Game)
-                    _ = CaptureAsync(next.Game, next.Trigger);
+                    _ = CaptureAsync(next.Game, next.Trigger, next.Pad);
             }
             if (!IsDisposed)
             {
@@ -1207,33 +1220,34 @@ internal sealed partial class PriceWindow : Form
     private void Render()
     {
         int seconds = CooldownSeconds;
-        string message = seconds > 0 ? CooldownMessage(seconds) : statusText;
+        bool fromSnapshot = exchangeOnly && awaitingSearch;
+        string message = seconds > 0 && !fromSnapshot ? CooldownMessage(seconds) : statusText;
         string title = itemName ?? (busy ? "Проверка цен…" : hasItem ? "Неизвестный предмет" : "Выберите предмет");
         hero.Show(title, rewardSummary is not null || (exchange is not null || awaitingSearch && meta.Length > 0) && seconds == 0 ? meta : message, typical, total, exchange is not null, quickEstimate, itemIconName, matchedIconUrl);
         int rowHeight = Math.Max(this.Px(112), hero.MeasuredHeight + this.Px(32));
         if (heroRow.Height != rowHeight) heroRow.Height = rowHeight;
         listings.Exchange = exchange is not null;
         listings.ExchangeUnit = exchange?.Unit ?? "chaos";
-        pricesHeading.Text = exchange is null ? "ПРЕДЛОЖЕНИЯ" : "КУРСЫ ОБМЕНА";
+        pricesHeading.Text = !exchangeOnly && exchange is null ? "ПРЕДЛОЖЕНИЯ" : "КУРСЫ ОБМЕНА";
         properties.Visible = filters.HasProperties;
         properties.Selected = filters.PropertiesOpen;
         properties.Enabled = !busy;
         modifiersHeading.Text = exchange is null ? "СВОЙСТВА" : "ОБ ОБМЕНЕ";
-        currencyFilter.Visible = sellersFilter.Visible = exchange is null;
-        open.Text = exchange is null ? "Торговля ↗" : "Биржа ↗";
+        currencyFilter.Visible = sellersFilter.Visible = !exchangeOnly && exchange is null;
+        open.Text = !fromSnapshot && exchange is null ? "Торговля ↗" : "Биржа ↗";
         open.AccessibleName = open.Text;
         listings.Preview = quickEstimate;
         listingHint.Text = currentListings.Any(listing => listing.Whisper is not null)
             ? "Клик по цене копирует сообщение." : quickEstimate is not null ? message : "";
         if (!ReferenceEquals(listings.Listings, currentListings)) listings.Listings = currentListings;
-        listings.Placeholder = rewardSummary ?? (seconds > 0 ? LimitExplanation : awaitingSearch ? quickEstimate?.Hint ?? "Нажмите «Поиск», чтобы обновить цены." : busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
+        listings.Placeholder = rewardSummary ?? (seconds > 0 && !fromSnapshot ? LimitExplanation : awaitingSearch ? quickEstimate?.Hint ?? "Нажмите «Поиск», чтобы обновить цены." : busy ? "Поиск…" : exchange is not null && exchange.Item.Id == exchange.Unit ? ReferenceText(exchange) : exchange is not null ? $"На бирже нет предложений за {UnitName(exchange.Unit)}. Попробуйте позже." : hasItem ? "Предложений нет. Снимите часть фильтров или выберите «Все валюты»."
             : "После оценки здесь появятся предложения.");
         if (overlay.Visible)
         {
             overlay.Present(new PriceView(itemName ?? "CHApoe Overlay", meta.Length > 0 ? meta : message, currentListings,
                 currentFilters, typical, total, listingCurrency, busy, hasItem, tradeUrl, seconds, exchange is not null,
-                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary, seconds > 0 ? LimitExplanation : null,
-                Equipment: game == "poe2" && previewEquipment, Estimate: quickEstimate, AwaitingSearch: awaitingSearch, IconName: itemIconName, MatchedIconUrl: matchedIconUrl), message);
+                exchange?.Unit ?? "chaos", ListingStatus, game, rewardSummary, seconds > 0 && !fromSnapshot ? LimitExplanation : null,
+                Equipment: game == "poe2" && previewEquipment, Estimate: quickEstimate, AwaitingSearch: awaitingSearch, Snapshot: fromSnapshot, IconName: itemIconName, MatchedIconUrl: matchedIconUrl), message);
         }
     }
 
@@ -1271,7 +1285,7 @@ internal sealed partial class PriceWindow : Form
             ResetCraft();
             quickEstimate = null;
             copiedItem = text;
-            previewEquipment = false;
+            previewEquipment = exchangeOnly = false;
             hasItem = false;
             itemName = itemIconName = matchedIconUrl = null;
             filters.SetItems([]);

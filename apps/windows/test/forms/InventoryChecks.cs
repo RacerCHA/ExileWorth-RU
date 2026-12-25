@@ -64,17 +64,50 @@ internal static class InventoryChecks
             new(1, Point.Empty) {Preview=preview with {ItemName="Ботинки охотника"}, Slots=new(9,1,2,2), Located=true,
                 Quote=new(26,"exalted",26,"Цены аналогов",true,40,true)}
         ];
-        using var bitmap = new Bitmap(816,340);
+        var orbs = preview with { ItemName = "Божественная сфера ×2", ExchangeOnly = true,
+            Estimate = new("exchange","Биржа","","high",620,620,Unit:310,Quantity:2,DivineRate:310) };
+        var pack = new InventoryCheck(2,Point.Empty) {Preview=orbs, Slots=new(7,1,1,1), Located=true,
+            Quote=InventoryPrice.From(orbs)};
+        if (pack.Quote is not { Amount:2, Currency:"divine", Exalted:620 })
+            throw new Exception("Snapshot price must count the entire stack only once.");
+        if (InventoryPrice.From(orbs,offers) != pack.Quote ||
+            InventoryPrice.From(orbs, stack with { Exchange=stack.Exchange! with { Quantity=1 } }) != pack.Quote ||
+            InventoryPrice.From(orbs,stack)?.Exalted != 20)
+            throw new Exception("Search must keep the original snapshot unless a matching stack is quoted.");
+        examples = [..examples,pack];
+        InventoryCheck replaced = new(1,Point.Empty) {Preview=preview, Slots=pack.Slots, Located=true,Quote=live,At=0};
+        InventoryCheck moved = new(1,Point.Empty) {Preview=bow, Slots=new(0,0,1,1), Located=false,Quote=live};
+        InventoryCheck unknown = new(1,Point.Empty) {Preview=preview, Slots=new(8,3,1,1), Located=true,
+            Quote=new(1,"unknown",null,"Нет курса",false,null,true)};
+        if (InventoryTotal.Calculate([replaced,..examples,moved,unknown]) is not
+            {Checked:6,Priced:5,Exalted:1251,Exchange:620,DivineRate:310})
+            throw new Exception("Wrong sum for duplicate slots, moved items, unconvertible quotes or multi-cell items");
+        if (InventoryTotal.Calculate([unknown]) is not {Priced:0,Checked:1,Exalted:0} ||
+            InventoryTotal.Calculate([]).Checked != 0) throw new Exception("Unexpected initial balance");
+        using var bitmap = new Bitmap(816,404);
         using var g = Graphics.FromImage(bitmap);
         g.Clear(Color.FromArgb(21,24,31));
-        var grid = new Rectangle(0,0,bitmap.Width,bitmap.Height);
+        var grid = new Rectangle(0,0,bitmap.Width,340);
         using var pen = new Pen(Color.FromArgb(78,83,98));
         for (int i=0;i<60;i++) g.DrawRectangle(pen,InventoryVision.Pixels(grid,new(i%12,i/12,1,1)));
         InventoryLayer.Draw(g,grid,examples,5);
-        bitmap.Save("dist/inventory-grid.png",ImageFormat.Png);
+        var strip = InventoryLayer.Strip(grid, new(0,0,bitmap.Width,bitmap.Height));
+        if (strip.Top != grid.Bottom ||
+            InventoryLayer.Strip(new(-980,500,816,340),new(-1920,0,1920,850)).Bottom != 500)
+            throw new Exception("Inventory total covers the grid near the edge of the game");
+        foreach (bool pad in new[] { false, true })
+        {
+            using var brush = new SolidBrush(Color.FromArgb(21,24,31));
+            g.FillRectangle(brush, strip);
+            TextRenderer.DrawText(g, "● 1 437 920", WindowTheme.Sans(12,FontStyle.Bold),
+                new Rectangle(pad ? 300 : 0,strip.Top,216,strip.Height), Color.Goldenrod,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+            InventoryLayer.DrawTotal(g,strip,pad,InventoryTotal.Calculate(examples));
+            bitmap.Save(pad ? "dist/inventory-pad.png" : "dist/inventory-grid.png",ImageFormat.Png);
+        }
         using var list = new InventoryList {Width = 482};
         list.UpdateRows(examples,5);
-        if (list.Entries.Count != 4 || list.Entries[0] != examples[1]) throw new Exception("Wrong inventory order");
+        if (list.Entries.Count != 5 || list.Entries[0] != examples[1]) throw new Exception("Wrong inventory order");
         render(list,"inventory-rows");
         Button("Цена").PerformClick();
         if (!overlay.ItemTabVisible || !overlay.KeepsPrice) throw new Exception("Price tab did not resume.");

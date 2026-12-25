@@ -12,7 +12,7 @@ internal sealed class ButtonReader
 
     public void Reset()
     {
-        HasController = false;
+        Navigating = HasController = false;
         mouse.Reset();
         foreach (var controller in controllers) controller.Reset();
         Array.Clear(probeAfter);
@@ -24,6 +24,15 @@ internal sealed class ButtonReader
         (Down(Keys.Menu) ? 1u : 0) | (Down(Keys.ControlKey) ? 2u : 0) | (Down(Keys.ShiftKey) ? 4u : 0);
 
     public bool HasController { get; private set; }
+    internal bool Navigating { get; private set; }
+
+    internal static bool IsDirection(ushort buttons, short x, short y, bool held)
+    {
+        const PadButton directions = PadButton.Up | PadButton.Down | PadButton.Left | PadButton.Right;
+        // Avoid repeated releases from stick jitter near the dead zone.
+        int limit = held ? 10000 : 16000;
+        return (buttons & (uint)directions) != 0 || Math.Abs((int)x) >= limit || Math.Abs((int)y) >= limit;
+    }
 
     public (Keys Key, uint Modifiers) Mouse()
     {
@@ -38,6 +47,7 @@ internal sealed class ButtonReader
     {
         if (xinputUnavailable) return 0;
         HasController = false;
+        bool navigating = false;
         uint pressed = 0;
         long now = Environment.TickCount64;
         for (int i = 0; i < controllers.Length; i++)
@@ -48,6 +58,7 @@ internal sealed class ButtonReader
                 if (XInputGetState((uint)i, out var state) == 0)
                 {
                     HasController = true;
+                    navigating |= IsDirection(state.Buttons, state.LeftX, state.LeftY, Navigating);
                     pressed |= controllers[i].SamplePad(state.Buttons, state.LeftTrigger, state.RightTrigger);
                 }
                 else
@@ -63,6 +74,7 @@ internal sealed class ButtonReader
                 break;
             }
         }
+        Navigating = navigating;
         return pressed;
     }
 

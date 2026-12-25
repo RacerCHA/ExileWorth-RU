@@ -28,7 +28,77 @@ internal sealed class InventoryLayer : Form
         }
     }
 
-    protected override void OnPaint(PaintEventArgs e) => Draw(e.Graphics, ClientRectangle, Items, Threshold);
+    private Rectangle bag;
+    private Rectangle footer;
+    private bool controller;
+
+    internal void Place(Rectangle grid, Rectangle client, bool padMode)
+    {
+        controller = padMode;
+        var strip = Strip(grid, client);
+        var bounds = Rectangle.Union(grid, strip);
+        bag = new(0, grid.Top - bounds.Top, grid.Width, grid.Height);
+        footer = new(0, strip.Top - bounds.Top, strip.Width, strip.Height);
+        Bounds = bounds;
+    }
+
+    internal static Rectangle Strip(Rectangle grid, Rectangle client)
+    {
+        int height = Math.Clamp(grid.Width / 13, 22, 70);
+        int y = grid.Bottom + height <= client.Bottom ? grid.Bottom : Math.Max(client.Top, grid.Top - height);
+        return new(grid.Left, y, grid.Width, Math.Min(height, y >= grid.Bottom ? height : grid.Top - y));
+    }
+
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        Draw(e.Graphics, bag, Items, Threshold);
+        DrawTotal(e.Graphics, footer, controller, InventoryTotal.Calculate(Items));
+    }
+
+    // Mouse UI puts coins on the left. Controller UI puts them in the middle.
+    // Keep that portion of the game visible and let clicks through both strips.
+    internal static void DrawTotal(Graphics g, Rectangle strip, bool pad, InventoryTotal sum)
+    {
+        if (strip.Height < 16 || strip.Width < 180) return;
+        var state = g.Save();
+        g.SmoothingMode = SmoothingMode.AntiAlias;
+        int cell = strip.Width / 12;
+        int h = Math.Clamp((int)(strip.Height * .78), 16, 43);
+        var back = Color.FromArgb(8, 24, 42);
+        var accent = Color.FromArgb(129, 210, 255);
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine |
+            TextFormatFlags.VerticalCenter | TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix;
+
+        void Pill(int x, int w, string text, bool money)
+        {
+            int icon = money && sum.Priced > 0 ? h * 3 / 4 : 0;
+            var art = icon > 0 ? CurrencyIcons.Get("exalted") : null;
+            if (icon > 0 && art == null) { icon = 0; text += " экз."; }
+            using var font = new Font("Segoe UI", Math.Clamp(h * .5f, 10f, 20f), FontStyle.Bold, GraphicsUnit.Pixel);
+            int tw = TextRenderer.MeasureText(g, text, font, Size.Empty, flags).Width;
+            int available = w - icon - 8;
+            using var small = new Font(font.FontFamily, font.Size * Math.Min(1f, (float)available / Math.Max(1, tw)),
+                font.Style, GraphicsUnit.Pixel);
+            if (TextRenderer.MeasureText(g, text, small, Size.Empty, flags).Width > available)
+                text = money ? sum.Label + (sum.Priced > 0 && art == null ? " экз." : "") : $"{sum.Priced}/{sum.Checked}";
+            tw = Math.Min(available, TextRenderer.MeasureText(g, text, small, Size.Empty, flags).Width);
+            int width = Math.Min(w, tw + icon + h * 2 / 3);
+            var pill = new Rectangle(strip.X + x + (w - width) / 2, strip.Y + (strip.Height - h) / 2, width, h);
+            WindowTheme.FillRounded(g, pill, h / 4, back);
+            var label = new Rectangle(pill.Left + (width - tw - icon) / 2, pill.Y, tw, h);
+            TextRenderer.DrawText(g, text, small, label, money ? Color.White : accent, flags);
+            if (art != null) g.DrawImage(art, label.Right + 2, pill.Top + (h - icon) / 2, icon, icon);
+        }
+        string count = $"{sum.Priced}/{sum.Checked}";
+        if (pad)
+        {
+            int wing = cell * 39 / 10;
+            Pill(0, wing, "Сумка  " + count, false);
+            Pill(strip.Width - wing, wing, sum.Label, true);
+        }
+        else Pill(cell * 31 / 10, cell * 59 / 10, "Сумка  " + count + "   " + sum.Label, true);
+        g.Restore(state);
+    }
 
     internal static void Draw(Graphics g, Rectangle grid, IReadOnlyList<InventoryCheck> items, int threshold)
     {
@@ -88,13 +158,14 @@ internal sealed class InventoryList : Control
 {
     internal IReadOnlyList<InventoryCheck> Entries { get; private set; } = [];
     private int threshold;
+    private int Heading => Entries.Count == 0 ? 0 : this.Px(70);
     private int RowHeight => this.Px(63);
     internal InventoryList() { DoubleBuffered = true; Dock = DockStyle.Top; Margin = Padding.Empty; }
     internal void UpdateRows(IEnumerable<InventoryCheck> entries, int limit)
     {
         Entries = entries.Where(x => x.Located).OrderBy(x => x.Slots.Top).ThenBy(x => x.Slots.Left).ToList();
         threshold = limit;
-        Height = RowHeight * Entries.Count;
+        Height = Heading + RowHeight * Entries.Count;
         Invalidate();
     }
 
@@ -110,17 +181,38 @@ internal sealed class InventoryList : Control
             TextRenderer.DrawText(g, value, font, new Rectangle(x, y, Math.Max(1, width), S(23)), ink,
                 align ? flags | TextFormatFlags.Right : flags);
         }
+        if (Entries.Count == 0) return;
+        var sum = InventoryTotal.Calculate(Entries);
+        WindowTheme.FillRounded(g, new Rectangle(0, 0, Width - 1, Heading - S(6)), S(7), Color.FromArgb(20, 51, 82));
+        var strong = WindowTheme.Sans(11f, FontStyle.Bold);
+        var blue = Color.FromArgb(151, 221, 255);
+        int left = S(13);
+        void Value(string text, string currency, Color ink)
+        {
+            var image = currency.Length == 0 ? null : CurrencyIcons.Get(currency);
+            if (currency.Length != 0 && image == null) text += " " + CurrencyText.Short(currency);
+            int width = TextRenderer.MeasureText(g, text, strong).Width;
+            if (left + width + (image != null ? S(22) : 0) > right && currency == "divine") return;
+            TextAt(text, strong, ink, left, S(7), width);
+            left += width;
+            if (image != null) { g.DrawImage(image, left, S(7), S(22), S(22)); left += S(28); }
+        }
+        Value("Сумка  " + sum.Label, sum.Priced > 0 ? "exalted" : "", Color.White);
+        if (sum.Divines is string div) Value("  ≈ " + div, "divine", blue);
+        string sub = sum.Priced == 0 ? "Нужна цена в сферах возвышения"
+            : $"Биржа   {InventoryTotal.Amount(sum.Exchange)} экз.     ·     Остальное   {InventoryTotal.Amount(sum.Exalted - sum.Exchange)} экз.";
+        TextAt(sub, WindowTheme.Sans(9f), blue, S(13), S(33), right - S(13));
         for (int i = 0; i < Entries.Count; i++)
         {
             var entry = Entries[i];
             var price = entry.Quote;
-            int y = i * RowHeight;
+            int y = Heading + i * RowHeight;
             var (action, accent) = InventoryPrice.Badge(price?.Decide(threshold) ?? InventoryDecision.Review);
             var card = new Rectangle(0, y, Width - 1, RowHeight - S(5));
             WindowTheme.FillRounded(g, card, S(7), Color.FromArgb(19, 34, 52));
             using var color = new SolidBrush(accent);
             g.FillRectangle(color, S(2), y + S(9), S(3), S(40));
-            TextAt(entry.Preview?.ItemName ?? "", WindowTheme.Sans(10f, FontStyle.Bold), Color.White,
+            TextAt(CurrencyText.Name(entry.Preview?.ItemName ?? ""), WindowTheme.Sans(10f, FontStyle.Bold), Color.White,
                 S(14), y + S(5), Width - S(146));
             var pos = $"{(char)('A' + entry.Slots.X)}{entry.Slots.Y + 1}";
             TextAt(pos + "   ·   " + (price?.Source ?? "Цена неизвестна"), WindowTheme.Sans(9f),

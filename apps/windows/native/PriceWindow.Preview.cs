@@ -3,7 +3,7 @@ namespace ExileWorth.Windows;
 internal sealed partial class PriceWindow
 {
     private QuickEstimate? quickEstimate;
-    private bool localLimit, presetChangePending, previewEquipment, awaitingSearch;
+    private bool localLimit, presetChangePending, previewEquipment, awaitingSearch, exchangeOnly;
     private static string TierWarning(bool fallback, bool partial, bool empty, bool inferred) =>
         fallback ? "Тиры неизвестны · скопируйте вещь из инвентаря"
         : empty ? "Нет подходящих свойств · проверьте порог и тип"
@@ -36,19 +36,29 @@ internal sealed partial class PriceWindow
             action = "preview", game, text, preferred = craftLeague ?? preferred,
             refreshMarket = game == "poe2" && !cooling, options = preferences.Options
         });
-        if (IsDisposed || quitting || nextCapture != null) return;
-        quickEstimate = preview.Estimate;
+        if (IsDisposed || quitting) return;
+        // A fast second check can supersede the price window while the first
+        // local quote is in flight. Its bag position was fixed at copy time.
         overlay.Inventory.Record(inventoryCheck, preview);
+        if (nextCapture != null) return;
+        quickEstimate = preview.Estimate;
         overlay.KeepPrice();
         itemName = CurrencyText.Name(preview.ItemName);
         itemIconName = preview.IconName;
         hasItem = true;
-        previewEquipment = preview.Equipment;
+        exchangeOnly = game == "poe2" && (preview.ExchangeOnly || quickEstimate?.Basis == "exchange");
+        previewEquipment = preview.Equipment && !exchangeOnly;
         currentFilters = preview.Filters;
         filters.SetItems(currentFilters);
         meta = TierWarning(preview.TierFallback, preview.MissingTiers, preview.TierEmpty, preview.TierInferred);
         awaitingSearch = cooling || preview.WaitForSearch(preferences.Options, game) || (preview.Equipment && overlay.CraftTabActive);
-        if (awaitingSearch)
+        if (exchangeOnly)
+        {
+            statusText = quickEstimate?.Low is > 0
+                ? "Снимок биржи · «Поиск» проверит предложения вручную."
+                : "В снимке нет цены. «Поиск» проверит биржу вручную.";
+        }
+        else if (awaitingSearch)
         {
             statusText = preview.TierFallback || preview.TierEmpty
                 ? "Выберите свойства вручную или измените порог и нажмите «Поиск»."

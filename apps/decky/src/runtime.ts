@@ -25,6 +25,7 @@ import {
   defaultLeague,
   estimateItem,
   leagues,
+  refreshMarket,
 } from './pricing';
 
 type Capture = { ok: boolean; text?: string; code: string; message: string };
@@ -138,6 +139,11 @@ export class Runtime {
     const poll = () => this.syncGame(activeApp() ?? this.lifetime);
     poll();
     this.poll = setInterval(poll, 1800);
+    // Keep exchange snapshots current independently of the price-check key.
+    const updateMarket = () => void refreshMarket().catch(() => {});
+    updateMarket();
+    const marketTimer = setInterval(updateMarket, 60 * 60 * 1000);
+    this.cleanups.push(() => clearInterval(marketTimer));
   }
   dispose() {
     this.disposed = true;
@@ -391,7 +397,7 @@ export class Runtime {
       if (generation !== this.generation) return;
       this.last = text;
       this.view = { item, status: '', warning: false };
-      if (this.config.auto) await this.compare();
+      if (this.config.auto && !item.estimate.exchangeOnly) await this.compare();
       else this.paint();
     } catch (e) {
       if (generation !== this.generation) return;
@@ -425,7 +431,7 @@ export class Runtime {
 
   async plan() {
     if (!this.last) return;
-    if (this.view.item?.estimate.basis === 'exchange') {
+    if (this.view.item?.estimate.exchangeOnly) {
       this.craft = {
         verdict: 'unknown',
         reasonCode: 'unsupported',

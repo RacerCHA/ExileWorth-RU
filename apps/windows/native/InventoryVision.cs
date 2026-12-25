@@ -14,6 +14,7 @@ internal sealed class InventoryVision : IDisposable
     private readonly Size size;
     private Bitmap? source;
     private Rectangle? found;
+    internal Rectangle? PadFocus { get; private set; }
     private readonly Cell[] cells = new Cell[Columns * Rows];
 
     internal InventoryVision(Bitmap frame)
@@ -26,6 +27,7 @@ internal sealed class InventoryVision : IDisposable
     {
         source = null;
         found = null;
+        PadFocus = null;
         Array.Clear(cells);
     }
 
@@ -40,38 +42,38 @@ internal sealed class InventoryVision : IDisposable
         r.X >= 0 && r.Y >= 0 && r.Width > 0 && r.Height > 0 &&
         r.Width <= width - r.X && r.Height <= height - r.Y;
 
-    // The usual right-anchored position is a candidate only. Even a manually
-    // selected rectangle must show a grid before labels may be displayed.
-    internal Rectangle? Detect(Rectangle? previous = null, bool manual = false)
+    // Both input layouts are hints only. Revalidate the actual grid each
+    // time, including on UI scale changes that leave the window size intact.
+    internal Rectangle? Detect()
     {
         if (source is not { } bitmap) return found;
         source = null;
         int w = size.Width, h = size.Height;
         if (w < 192 || h < 120) return null;
-        if (previous is { } p && TryGrid(bitmap, p, manual)) return found;
-        if (manual) return null;
         var normal = new Rectangle(w - (int)Math.Round(.6008 * h), (int)Math.Round(.5463 * h),
             (int)Math.Round(.585 * h), (int)Math.Round(.24375 * h));
-        if (previous != normal && TryGrid(bitmap, normal, false)) return found;
+        var controller = new Rectangle(w - (int)Math.Round(.69444 * h), (int)Math.Round(.610 * h),
+            (int)Math.Round(.6 * h), (int)Math.Round(.25 * h));
+        if (TryGrid(bitmap, normal) || TryGrid(bitmap, controller)) return found;
 
         // Scaled, inset, letterboxed and ultrawide layouts. Limit work to the
         // lower right part that can contain the bag, excluding the stash.
-        var region = Rectangle.FromLTRB(Math.Max(w * 42 / 100, w / 2 - h / 4), h / 3, w, h);
+        var region = Rectangle.FromLTRB(Math.Max(w * 42 / 100, w / 2 - h / 4), h * 2 / 5, w, h);
         using var sample = new Sample(bitmap, region);
         var candidate = sample.Search(h);
-        if (candidate.HasValue && sample.Visible(candidate.Value, false))
+        if (candidate.HasValue && sample.Visible(candidate.Value))
             ReadGrid(sample, candidate.Value);
         return found;
     }
 
-    private bool TryGrid(Bitmap bitmap, Rectangle grid, bool manual)
+    private bool TryGrid(Bitmap bitmap, Rectangle grid)
     {
         if (!Valid(grid, size.Width, size.Height) || grid.Width < 12 * Columns || grid.Height < 12 * Rows ||
             Math.Abs(grid.Width / 12d - grid.Height / 5d) > grid.Width / 95d) return false;
         int pad = grid.Width / Columns + grid.Width / 80;
         var bounds = Rectangle.Intersect(new(Point.Empty, size), Rectangle.Inflate(grid, pad, pad));
         using var sample = new Sample(bitmap, bounds);
-        if (!sample.Visible(grid, manual)) return false;
+        if (!sample.Visible(grid)) return false;
         ReadGrid(sample, grid);
         return true;
     }
@@ -98,6 +100,7 @@ internal sealed class InventoryVision : IDisposable
         }
 
         public void Dispose() => ArrayPool<int>.Shared.Return(pixels, clearArray: true);
+        internal bool Contains(int x, int y) => area.Contains(x, y);
         internal int Pixel(int x, int y) => pixels[(y - area.Y) * area.Width + x - area.X];
 
         private int Ridge(int pos, int offset)
@@ -122,10 +125,10 @@ internal sealed class InventoryVision : IDisposable
             return total * 5 / ((length + step - 1) / step);
         }
 
-        internal bool Visible(Rectangle grid, bool manual)
+        internal bool Visible(Rectangle grid)
         {
             int delta = Math.Clamp(grid.Width / 200, 2, 8);
-            int tolerance = manual ? Math.Min(delta + 1, 5) : Math.Clamp(grid.Width / 480, 1, 3);
+            int tolerance = Math.Clamp(grid.Width / 480, 1, 3);
             bool Repeated(bool vertical, int start, int span, int count)
             {
                 int Peak(int at, int pad = 0)
@@ -155,7 +158,7 @@ internal sealed class InventoryVision : IDisposable
 
                 // Rule out a rectangle displaced by an entire cell or part of
                 // a larger repeating lattice (the stash uses the same borders).
-                if (!manual && Peak(start, 3) < 8) return false;
+                if (Peak(start, 3) < 8) return false;
                 int before = Peak(start - pitch), after = Peak(start + span + pitch);
                 if (before >= 30 && after >= 30) return false;
                 return (before < 30 || Peak(start + span) >= 10) && (after < 30 || Peak(start) >= 10);
@@ -244,6 +247,76 @@ internal sealed class InventoryVision : IDisposable
         }
     }
 
+    // The controller tooltip can cover the item's top. The bottom has two
+    // gold rails and an upward notch. Keep only a unique lower edge, then
+    // use the copied base's actual dimensions to recover the full footprint.
+    internal static bool TryReadPadFocus(Bitmap crop, Rectangle grid, out Rectangle? focus)
+    {
+        focus = null;
+        if (!Valid(grid, crop.Width, crop.Height) || grid.Width < Columns * 12 || grid.Height < Rows * 12)
+            return false;
+        using var sample = new Sample(crop, new(0, 0, crop.Width, crop.Height));
+        if (!sample.Visible(grid)) return false;
+        focus = FindPadFocus(sample, grid);
+        return true;
+    }
+
+    internal static Rectangle? PadItem(Rectangle focus, Size? hint)
+    {
+        if (hint is not { } shape || focus.Width != shape.Width || focus.Height != 1) return null;
+        var item = new Rectangle(focus.X, focus.Bottom - shape.Height, shape.Width, shape.Height);
+        return Valid(item, Columns, Rows) ? item : null;
+    }
+
+    private static Rectangle? FindPadFocus(Sample image, Rectangle grid)
+    {
+        int pitch = grid.Height / Rows, margin = Math.Max(2, pitch / 14);
+        bool Gold(int x, int y)
+        {
+            if (!image.Contains(x, y)) return false;
+            int color = image.Pixel(x, y);
+            int r = (color >> 16) & 255, g = (color >> 8) & 255, b = color & 255;
+            // Thin rails lose chroma on low-resolution or compressed frames.
+            return r >= 130 && g >= 108 && r >= b + (g >= 175 ? 10 : 17) && g >= b + 7;
+        }
+        bool Rail(int x, int bottom)
+        {
+            int hits = 0;
+            for (int j = 2; j <= 9; j++)
+                for (int dx = -margin; dx <= margin; dx++)
+                    if (Gold(x + dx, bottom - j * pitch / 20)) { hits++; break; }
+            return hits >= 6;
+        }
+        bool Baseline(Rectangle edge)
+        {
+            int middle = edge.X + edge.Width / 2, hits = 0;
+            for (int x = edge.Left; x < edge.Right; x++)
+                for (int dy = -margin; dy <= margin; dy++)
+                    if (Gold(x, edge.Bottom + dy)) { hits++; break; }
+            if (hits * 100 < edge.Width * 57) return false;
+            for (int x = middle - margin; x <= middle + margin; x++)
+                for (int y = edge.Bottom - pitch / 5; y <= edge.Bottom - Math.Max(2, pitch / 10); y++)
+                    if (Gold(x, y)) return true;
+            return false;
+        }
+        Rectangle? selected = null;
+        for (int y = 0; y < Rows; y++)
+        for (int x = 0; x < Columns; x++)
+        {
+            var first = Pixels(grid, new(x, y, 1, 1));
+            if (!Rail(first.Left, first.Bottom)) continue;
+            for (int width = 1; width <= 4 && x + width <= Columns; width++)
+            {
+                var slots = new Rectangle(x, y, width, 1);
+                var edge = Pixels(grid, slots);
+                if (!Rail(edge.Right, edge.Bottom) || !Baseline(edge)) continue;
+                if (selected.HasValue) return null;
+                selected = slots;
+            }
+        }
+        return selected;
+    }
+
     private static int Light(int color) =>
         ((color & 255) + 2 * ((color >> 8) & 255) + ((color >> 16) & 255)) / 4;
 
@@ -252,6 +325,7 @@ internal sealed class InventoryVision : IDisposable
     private void ReadGrid(Sample image, Rectangle grid)
     {
         found = grid;
+        PadFocus = FindPadFocus(image, grid);
         for (int y = 0; y < Rows; y++)
         for (int x = 0; x < Columns; x++)
         {

@@ -152,15 +152,15 @@ internal static class FormsCheck
         Render(overlay, "rewards");
         var stack = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
             text = "Класс предмета: Валюта\nРедкость: Валюта\nБожественная сфера\n--------\nРазмер стопки: 2/10" })).GetAwaiter().GetResult();
-        if (stack.Equipment || stack.WaitForSearch(null) || !stack.WaitForSearch(new(AutoCompare:false))) throw new Exception("Wrong default exchange search mode");
+        if (stack.Equipment || !stack.ExchangeOnly || !stack.WaitForSearch(null) || !stack.WaitForSearch(new(AutoCompare:false)) || stack.WaitForSearch(null, "poe1")) throw new Exception("Wrong default exchange search mode");
         // CI can run after the built-in hourly snapshot expires.
         var quote = stack.Estimate?.Basis == "exchange" ? stack.Estimate :
             new QuickEstimate("exchange", "Биржа GGG · тест", "Цена по объёму сделок", "high", 620, 620, 310, Quantity: 2, Sample: 1200, DivineRate: 310, ChaosRate: 11);
         if (quote.Quantity != 2 || Math.Abs((quote.Low ?? 0) - 2 * (quote.Unit ?? -1)) > 0.01) throw new Exception("Bad stack price");
-        overlay.Present(quick with { Title = stack.ItemName, IconName = stack.IconName, Filters = [], Estimate = quote, Equipment = false }, "«Поиск» уточнит цену по текущим предложениям.");
+        overlay.Present(quick with { Title = stack.ItemName, IconName = stack.IconName, Filters = [], Estimate = quote, Equipment = false, Snapshot = true, AwaitingSearch = true }, "Снимок биржи · «Поиск» проверит предложения вручную.");
         Render(overlay, "quick-exchange");
         var paused = quote with { Bulk = [new("Купят TFT · 5", "1500 ex"), new("Продажа TFT · 10", "3300 ex")] };
-        overlay.Present(quick with { Title = stack.ItemName, IconName = stack.IconName, Filters = [], Estimate = paused, Equipment = false, CooldownSeconds = 120 }, "Торговля на паузе · 2:00");
+        overlay.Present(quick with { Title = stack.ItemName, IconName = stack.IconName, Filters = [], Estimate = paused, Equipment = false, Snapshot = true, AwaitingSearch = true, CooldownSeconds = 120 }, "Снимок биржи · «Поиск» проверит предложения вручную.");
         if (Children(overlay).OfType<ListingView>().Single(l=>l.Visible).Preview != paused)
             throw new Exception("Cooldown hid the local estimate.");
         Render(overlay, "quick-bulk");

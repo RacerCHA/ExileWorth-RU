@@ -2,13 +2,15 @@ using System.Text.Json;
 
 namespace ExileWorth.Windows;
 
-// The only persistent data is the user's opt-in, threshold and optional grid
-// calibration. Item positions, signatures and quotes live in this session only.
+// Item positions, signatures and quotes live in this session only.
 internal sealed record InventorySettings(bool Enabled = false, int Minimum = 5,
-    int Width = 0, int Height = 0, Rectangle? Calibration = null)
+    PadButton OpenPad = PadButton.Back, Keys OpenKey = Keys.I)
 {
     private static readonly string FileName = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Vaaluation", "inventory.json");
+
+    internal static bool UsableKey(Keys key) => key is >= Keys.A and <= Keys.Z or >= Keys.F1 and <= Keys.F12
+        or >= Keys.D0 and <= Keys.D9 or Keys.Tab or Keys.MButton or Keys.XButton1 or Keys.XButton2;
 
     internal static InventorySettings Load()
     {
@@ -16,7 +18,10 @@ internal sealed record InventorySettings(bool Enabled = false, int Minimum = 5,
         {
             if (new FileInfo(FileName) is { Exists: true, Length: < 4096 } &&
                 JsonSerializer.Deserialize<InventorySettings>(File.ReadAllText(FileName)) is { Minimum: >= 1 and <= 10000 } saved)
-                return saved;
+                return saved with {
+                    OpenPad = Enum.IsDefined(saved.OpenPad) ? saved.OpenPad : PadButton.Back,
+                    OpenKey = UsableKey(saved.OpenKey) ? saved.OpenKey : Keys.I
+                };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         return new();
@@ -42,7 +47,11 @@ internal sealed partial class InventoryPage : Panel
     private readonly Label help = Ui.Label("", WindowTheme.Sans(9f), WindowTheme.Muted, true);
     private readonly Label limit = Ui.Label("", WindowTheme.Sans(10f, FontStyle.Bold), WindowTheme.Foreground);
     private readonly Label summary = Ui.Eyebrow("Оценённые вещи");
-    private readonly FlatButton calibrate = new(ButtonKind.Chip, "Задать сетку");
+    private readonly FlatButton openPad = new(ButtonKind.Chip, "") { AccessibleName = "Кнопка открытия инвентаря на геймпаде" };
+    private readonly FlatButton openKey = new(ButtonKind.Chip, "") { AccessibleName = "Кнопка открытия инвентаря в игре" };
+    private readonly ContextMenuStrip keyMenu = WindowTheme.Menu();
+    private readonly ContextMenuStrip padMenu = WindowTheme.Menu();
+    private readonly Label padHelp = Ui.Label("", WindowTheme.Sans(9f), WindowTheme.Muted, true);
     private readonly FlatButton refresh = new(ButtonKind.Chip, "Обновить");
     private readonly FlatButton clear = new(ButtonKind.Chip, "Очистить цены");
     private readonly InventoryList list = new();
@@ -68,7 +77,11 @@ internal sealed partial class InventoryPage : Panel
         stack.Add(help);
         info.Margin = new Padding(0, this.Px(6), 0, this.Px(10));
         stack.Add(info);
-        stack.Add(Ui.Row(refresh, calibrate, clear));
+        var actions = Ui.Row(openKey, openPad, refresh, clear);
+        actions.WrapContents = true;
+        stack.Add(actions);
+        padHelp.Margin = new Padding(0, this.Px(7), 0, this.Px(5));
+        stack.Add(padHelp);
         stack.Add(Ui.Eyebrow("Порог продажи"));
         var less = new FlatButton(ButtonKind.Chip, "−") { AccessibleName = "Уменьшить порог" };
         var more = new FlatButton(ButtonKind.Chip, "+") { AccessibleName = "Увеличить порог" };
@@ -94,16 +107,18 @@ internal sealed partial class InventoryPage : Panel
         Controls.Add(stack);
         void Wrap()
         {
-            foreach (var label in new[] { info, help, note })
-                label.MaximumSize = new Size(Math.Max(this.Px(210), ClientSize.Width - this.Px(58)), 0);
+            actions.MaximumSize = new Size(Math.Max(this.Px(210), ClientSize.Width - this.Px(58)), 0);
+            foreach (var label in new[] { info, help, padHelp, note, summary })
+                label.MaximumSize = actions.MaximumSize;
         }
         SizeChanged += (_, _) => Wrap();
         Wrap();
         less.Click += (_, _) => ChangeThreshold(-1);
         more.Click += (_, _) => ChangeThreshold(1);
         clear.Click += (_, _) => { entries.Clear(); Redraw(); };
-        refresh.Click += (_, _) => RequestScan(90);
-        calibrate.Click += (_, _) => Calibrate();
+        refresh.Click += (_, _) => RequestScan(90, fromPad: padMode);
+        openKey.Click += (_, _) => ChooseOpenKey();
+        openPad.Click += (_, _) => ChooseOpenPad();
         enabled.CheckedChanged += (_, _) =>
         {
             settings = settings with { Enabled = enabled.Checked };
@@ -120,6 +135,49 @@ internal sealed partial class InventoryPage : Panel
         poll.Tick += (_, _) => PollKeys();
         CurrencyIcons.Changed += ArtChanged;
         Redraw();
+    }
+
+    private static string KeyName(Keys key) => key switch
+    {
+        >= Keys.D0 and <= Keys.D9 => ((int)key - (int)Keys.D0).ToString(),
+        Keys.MButton => "Колесо", Keys.XButton1 => "Мышь 4", Keys.XButton2 => "Мышь 5",
+        _ => key.ToString()
+    };
+
+    private bool KeyTaken(Keys key) => preferences().Hotkeys.Items.Any(b => b.Key == key && b.Modifiers == 0);
+
+    private void ChooseOpenKey()
+    {
+        keyMenu.Items.Clear();
+        var available = Enum.GetValues<Keys>().Where(InventorySettings.UsableKey).Distinct();
+        foreach (var group in available.GroupBy(k => k switch
+        {
+            >= Keys.A and <= Keys.M => "A — M",
+            >= Keys.N and <= Keys.Z => "N — Z",
+            >= Keys.D0 and <= Keys.D9 => "0 — 9",
+            >= Keys.F1 and <= Keys.F12 => "F1 — F12",
+            _ => "Мышь и Tab"
+        }))
+        {
+            var category = new ToolStripMenuItem(group.Key);
+            keyMenu.Items.Add(category);
+            foreach (var k in group)
+            {
+                bool taken = KeyTaken(k);
+                var item = new ToolStripMenuItem(KeyName(k) + (taken ? "  ·  занято" : ""))
+                    { Checked = k == settings.OpenKey, Enabled = !taken };
+                item.Click += (_, _) =>
+                {
+                    settings = settings with { OpenKey = k };
+                    settings.Save();
+                    lastBindings = null;
+                    openKeyDown = Down(k);
+                    Redraw();
+                };
+                category.DropDownItems.Add(item);
+            }
+        }
+        keyMenu.Show(openKey, new Point(0, openKey.Height));
     }
 
     private void ArtChanged()
@@ -142,22 +200,29 @@ internal sealed partial class InventoryPage : Panel
         if (IsDisposed || Disposing) return;
         string amount = settings.Minimum.ToString();
         limit.Text = amount + " " + CurrencyText.Counted("exalted", amount);
-        help.Text = $"Откройте сумку клавишей I или нажмите {RefreshKey}. По каждой команде считывается один кадр окна игры. " +
-            $"Наведите на вещь и нажмите {preferences().Hotkeys.Primary}, чтобы записать цену. Кадр не сохраняется.";
-        refresh.Enabled = calibrate.Enabled = settings.Enabled;
+        string keyName = KeyName(settings.OpenKey);
+        openKey.Text = $"{keyName} ▾";
+        help.Text = (KeyTaken(settings.OpenKey)
+            ? $"Кнопка {keyName} занята. Выберите другую кнопку сумки. "
+            : $"Откройте сумку кнопкой {keyName}. Сетка определяется заново при каждом открытии. ") +
+            $"Наведите на вещь и нажмите {preferences().Hotkeys.Primary}. Для обновления позиций нажмите {RefreshKey}.";
+        refresh.Enabled = settings.Enabled;
+        if (grid == null) entries.RemoveAll(e => Environment.TickCount64 - e.At > 30 * 60_000);
         clear.Enabled = entries.Count > 0;
-        calibrate.Text = choosing ? "Отмена" : settings.Calibration != null ? "Автопоиск" : "Задать сетку";
+        UpdatePadHelp();
         info.Text = !settings.Enabled ? "Включите показ цен, чтобы начать." : status;
         list.UpdateRows(entries, settings.Minimum);
-        summary.Text = $"ОЦЕНЕНО В СУМКЕ   ·   {list.Entries.Count}";
-        if (!settings.Enabled || grid == null || list.Entries.Count == 0 || target == 0 || Foreground() != target)
+        var total = InventoryTotal.Calculate(list.Entries);
+        summary.Text = grid == null && total.Checked > 0
+            ? $"Последняя сумка  ·  Учтено {total.Priced} из {total.Checked}" : total.Summary;
+        if (!settings.Enabled || grid == null || hideForFocus || target == 0 || Foreground() != target)
         {
             layer.Hide();
             return;
         }
         layer.Items = list.Entries;
         layer.Threshold = settings.Minimum;
-        layer.Bounds = ScreenGrid;
+        layer.Place(ScreenGrid, client, padMode);
         if (!layer.Visible) layer.Show();
         layer.Invalidate();
     }
@@ -175,6 +240,7 @@ internal sealed partial class InventoryPage : Panel
 
     internal bool IsAnotherItem(InventoryCheck? last, nint game, Point point)
     {
+        if (game == target && !opening.IsCompleted) return true;
         if (BeginCheck(game, point) is not { } current) return false;
         if (last == null || !entries.Contains(last) || !last.Located) return true;
         return !InventoryVision.Pixels(grid!.Value, last.Slots).Contains(current.Cursor);
@@ -184,9 +250,16 @@ internal sealed partial class InventoryPage : Panel
     {
         if (check == null || grid is not { } bag || check.Generation != generation || vision == null) return;
         Size? size = item.Cells is [> 0 and <= 5, > 0 and <= 5] cells ? new Size(cells[0], cells[1]) : null;
-        if (vision.Hover(bag, check.Cursor, size) is not { } slots)
+        // A pad check carries the lower edge seen at the instant of the
+        // command, even when another item is selected before the quote arrives.
+        bool fromPad = !check.Located && !check.Slots.IsEmpty;
+        var area = check.Located ? check.Slots : fromPad
+            ? InventoryVision.PadItem(check.Slots, size ?? (item.ExchangeOnly ? new Size(1, 1) : null))
+            : vision.Hover(bag, check.Cursor, size);
+        if (area is not { } slots)
         {
-            status = $"Неясны границы вещи. Наведите на неё курсор и нажмите {RefreshKey}.";
+            status = fromPad ? "Размер вещи не совпадает с выделением. Выберите её ещё раз."
+                : $"Неясны границы вещи. Наведите на неё курсор и нажмите {RefreshKey}.";
             Redraw();
             return;
         }
@@ -200,7 +273,7 @@ internal sealed partial class InventoryPage : Panel
         entries.RemoveAll(e => e == check || e.Located && e.Slots.IntersectsWith(slots));
         entries.Add(check);
         if (entries.Count > 60) entries.RemoveAt(0);
-        status = "Сетка найдена   ·   " + (settings.Calibration == null ? "Авто" : "Вручную");
+        status = "Сетка найдена   ·   Цена записана";
         Redraw();
     }
 
@@ -215,9 +288,6 @@ internal sealed partial class InventoryPage : Panel
     private void Reset()
     {
         entries.Clear();
-        selectingFrom = null;
-        choosing = false;
-        previous = null;
         HideGrid();
     }
 
@@ -228,6 +298,8 @@ internal sealed partial class InventoryPage : Panel
             CurrencyIcons.Changed -= ArtChanged;
             ++generation;
             poll.Dispose();
+            padMenu.Dispose();
+            keyMenu.Dispose();
             vision?.Dispose();
             layer.Dispose();
         }

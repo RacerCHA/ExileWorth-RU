@@ -1,6 +1,7 @@
 import type { EquipmentItem } from '@vaaluation/shared-types';
 import type { gearDemand } from './gearDemand';
 import type { GearContext, GearProfile } from './gearValue';
+import { adjustment, type LearningPeer } from './gearLearning';
 import { bowCombination, groupPrior } from './gearGroups';
 
 type Demand = ReturnType<typeof gearDemand>;
@@ -162,6 +163,20 @@ function interpolate(a: number, b: number, t: number) {
   return a * (b / a) ** t;
 }
 
+export function priceScale(chaos: number, divine: number) {
+  const basic = Math.min(1, chaos);
+  return (score: number) =>
+    score < 15
+      ? interpolate(basic / 4, basic, score / 15)
+      : score < 42
+        ? interpolate(basic, chaos, (score - 15) / 27)
+        : score < 80
+          ? interpolate(chaos, divine, (score - 42) / 38)
+          : score < 100
+            ? interpolate(divine, divine * 8, (score - 80) / 20)
+            : divine * 8 * 2 ** ((score - 100) / 10);
+}
+
 export type ModelAnchor = {
   price: number;
   weight: number;
@@ -179,6 +194,7 @@ export function gearModel(
   context: GearContext,
   league: string,
   anchor?: ModelAnchor,
+  learners: LearningPeer[] = [],
 ) {
   if (
     item.rarity === 'unique' ||
@@ -205,17 +221,7 @@ export function gearModel(
 
   // Hold the neutral scale and the decision about sparse asks constant
   // when measuring the effect of this league's archetype.
-  const basic = Math.min(1, chaos);
-  const midpoint = (score: number) =>
-    score < 15
-      ? interpolate(basic / 4, basic, score / 15)
-      : score < 42
-        ? interpolate(basic, chaos, (score - 15) / 27)
-        : score < 80
-          ? interpolate(chaos, divine, (score - 42) / 38)
-          : score < 100
-            ? interpolate(divine, divine * 8, (score - 80) / 20)
-            : divine * 8 * 2 ** ((score - 100) / 10);
+  const midpoint = priceScale(chaos, divine);
   const grade = profile.grade ?? priceGrade(profile, demand);
   // The preset belongs to the model. At cold start use the same dated
   // rate as the scale above, never reprice a user's listings with it.
@@ -237,6 +243,21 @@ export function gearModel(
       candidate.price >= neutral / candidate.limit &&
       candidate.price <= neutral * candidate.limit,
   );
+  const learned =
+    anchored || context.exactOnly
+      ? undefined
+      : adjustment(
+          profile,
+          league,
+          context.now ?? Date.now(),
+          midpoint,
+          learners,
+          context.calibration,
+        );
+  if (learned) {
+    neutral *= learned.multiplier;
+    center *= learned.multiplier;
+  }
   if (anchored) {
     neutral = interpolate(neutral, anchored.price, anchored.weight);
     center = interpolate(center, anchored.price, anchored.weight);
@@ -250,9 +271,8 @@ export function gearModel(
   if (!usable(low) || !usable(high) || high <= low) return;
   const label = anchored
     ? (anchored.label ?? 'свойства и близкие цены')
-    : item.rarity === 'normal'
-      ? 'уровень и качество базы'
-      : 'свойства и спрос';
+    : (learned?.label ??
+      (item.rarity === 'normal' ? 'уровень и качество базы' : 'свойства и спрос'));
   return {
     basis: 'model' as const,
     confidence: 'low' as const,

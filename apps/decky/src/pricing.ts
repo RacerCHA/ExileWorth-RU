@@ -123,7 +123,6 @@ export function createPricing(
     limits.pauseUntil(savedLimit);
   const rates = new QuickMarket(store, clock, request);
   const quick = new QuickPrice(rates, store, clock);
-  if (daily) void rates.refreshDaily().catch(() => {});
   const bulk = new BulkBook(store, rates, clock);
   const options = {
     game: 'poe2' as const,
@@ -135,18 +134,20 @@ export function createPricing(
   const client = new TradeClient({ ...options, limits });
   const leagues = rates.leagues().leagues.map((l) => l.id);
   let current: AbortController | undefined;
-  const refresh = async () => {
-    await rates.refresh(history);
+  const refreshMarket = async () => {
+    await Promise.all([
+      daily ? rates.refreshDaily() : undefined,
+      limits.remaining() <= 0 ? rates.refresh(history) : undefined,
+    ]);
     leagues.splice(0, leagues.length, ...rates.leagues().leagues.map((l) => l.id));
   };
   return {
     leagues,
+    refreshMarket,
     async estimateItem(text: string, league: string): Promise<Result> {
       const item = validate(text);
       const online = limits.remaining() <= 0;
       const estimate: QuickEstimate = quick.quote(item, league, online);
-      if (daily) void rates.refreshDaily().catch(() => {});
-      if (online) void refresh().catch(() => {});
       if (estimate.basis === 'exchange')
         estimate.bulk = bulk.compare(league, item.name, estimate.quantity ?? 1);
       const info = moneyInfo(item.name);
@@ -277,5 +278,12 @@ export function createPricing(
     },
   };
 }
-export const { leagues, estimateItem, checkTrade, cancelTrade, craftItem, importBulk } =
-  createPricing(storage, transport, Date.now, true);
+export const {
+  leagues,
+  refreshMarket,
+  estimateItem,
+  checkTrade,
+  cancelTrade,
+  craftItem,
+  importBulk,
+} = createPricing(storage, transport, Date.now, true);

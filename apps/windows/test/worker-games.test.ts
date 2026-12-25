@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { build } from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import data from '../src/quick-data.json';
 
 const EXALTED = 'Metadata/Items/Currency/CurrencyAddModToRare';
 const DIVINE = 'Metadata/Items/Currency/CurrencyModValues';
@@ -101,6 +102,39 @@ async function ask(
 }
 
 describe('Windows worker keeps each game apart', () => {
+  it('never starts a network operation for PoE 2 exchange copies, even with refresh enabled', async () => {
+    const fixture = join(folder, 'offline-exchange.mjs');
+    writeFileSync(
+      fixture,
+      STUB + '\nDate.now = () => ' + (data.exchange.at + 48 * 3600000) + ';',
+    );
+    for (const [head, basis] of [
+      ['Валюта\nРедкость: Валюта\nБожественная сфера', 'exchange'],
+      ['Руны\nРедкость: Обычный\nРуна пустыни', 'exchange'],
+      ['Фрагменты карт\nРедкость: Обычный\nДревний переломный фрагмент', 'exchange'],
+      ['Камни поддержки\nРедкость: Камень\nМесть Текрода', 'exchange'],
+      ['Валюта\nРедкость: Валюта\nНеизвестный материал', 'unknown'],
+    ]) {
+      const { result, urls } = await ask(
+        {
+          action: 'preview',
+          game: 'poe2',
+          preferred: data.league,
+          refreshMarket: true,
+          text: 'Класс предмета: ' + head + '\n--------\nРазмер стопки: 2/10',
+        },
+        fixture,
+      );
+      expect(urls, head).toEqual([]);
+      expect(result, head).toMatchObject({
+        exchangeOnly: true,
+        equipment: false,
+        filters: [],
+        estimate: { basis, quantity: 2, exchangeOnly: true },
+      });
+    }
+  });
+
   it('previews Russian equipment and applies changed presets without external requests', async () => {
     const request = {
       action: 'preview',

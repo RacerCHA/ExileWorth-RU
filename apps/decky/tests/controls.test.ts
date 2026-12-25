@@ -158,6 +158,7 @@ const mock = vi.hoisted(() => ({
     cost: 3,
   })),
   hide_hud: vi.fn(async () => {}),
+  refreshMarket: vi.fn(async () => {}),
   checkTrade: vi.fn(async (): Promise<Prices> => {
     throw Error('Лимит GGG');
   }),
@@ -173,6 +174,7 @@ vi.mock('@decky/api', () => ({
 vi.mock('@decky/ui', () => ({ Router: {}, Navigation: { CloseSideMenus: vi.fn() } }));
 vi.mock('../src/pricing', () => ({
   estimateItem: async () => item,
+  refreshMarket: mock.refreshMarket,
   checkTrade: mock.checkTrade,
   cancelTrade: vi.fn(),
   craftItem: mock.craftItem,
@@ -195,6 +197,17 @@ describe('Deck runtime', () => {
     app.dispose();
     vi.unstubAllGlobals();
     vi.useRealTimers();
+  });
+  it('updates the exchange cache on mount and hourly without a capture', async () => {
+    app.mount();
+    expect(mock.refreshMarket).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(3600000);
+    expect(mock.refreshMarket).toHaveBeenCalledTimes(2);
+    expect(mock.capture_item).not.toHaveBeenCalled();
+    expect(mock.checkTrade).not.toHaveBeenCalled();
+    app.dispose();
+    await vi.advanceTimersByTimeAsync(3600000);
+    expect(mock.refreshMarket).toHaveBeenCalledTimes(2);
   });
   it('recovers the reader after startup failure, renews watchdog and stops on game exit', async () => {
     mock.start_pad.mockResolvedValueOnce(false);
@@ -388,7 +401,10 @@ describe('Deck runtime', () => {
     app.showFromMenu('price');
     expect(last()?.tab).toBe('price');
     await app.capture('manual', 'currency');
-    app.view.item = { ...item, estimate: { ...item.estimate, basis: 'exchange' } };
+    app.view.item = {
+      ...item,
+      estimate: { ...item.estimate, basis: 'exchange', exchangeOnly: true },
+    };
     app.showFromMenu('craft');
     expect(last()).toMatchObject({
       tab: 'craft',
