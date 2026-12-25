@@ -9,6 +9,30 @@ import survey from './gear-groups.json';
 const id = (shape: string) => fingerprint('explicit|' + shape, 16);
 const spirit = id('# to spirit');
 const movement = id('#% increased movement speed');
+const life = id('# to maximum life');
+const projectile = id('# to level of all projectile skills');
+const attackSpeed = id('#% increased attack speed');
+const physical = id('#% increased physical damage');
+function amount(profile: GearProfile, shape: string) {
+  return Math.max(
+    0,
+    ...profile.stats.map(([key, nums]) =>
+      key === shape && nums.length === 1 ? nums[0]! : 0,
+    ),
+  );
+}
+
+// Only explicit rolls count here. A rune, bow implicit or the final attacks
+// per second is not an attack speed suffix.
+export function bowCombination(p: GearProfile) {
+  if (p.type !== 'bow' || p.rarity !== 'rare' || p.flags) return 0;
+  const blend = (v: number) => Math.max(0, Math.min(1, v));
+  return (
+    blend((amount(p, projectile) - 1) / 2) *
+    blend((amount(p, attackSpeed) - 8) / 8) *
+    blend((amount(p, physical) - 50) / 50)
+  );
+}
 type Roll = GearProfile['stats'][number];
 const affix = (r: Roll) => !['implicit', 'resist', 'other'].includes(r[2]);
 const rolls = (p: GearProfile) => p.stats.filter(affix);
@@ -119,11 +143,44 @@ export function groupPrior(
   divine: number,
   chaos: number,
   topSkillBase: boolean,
+  neutral: number,
 ): ModelAnchor | undefined {
   if (!potential(profile) || leagueId(league) !== leagueId(survey.league)) return;
+  // A finished rare can signal demand for the same top skill. This
+  // is a model hint only, never a comparable or guaranteed resale floor.
+  const finished =
+    profile.type === 'amulet' &&
+    profile.rarity === 'rare' &&
+    profile.level >= 75 &&
+    amount(profile, spirit) >= 35 &&
+    amount(profile, life) >= 75;
   let fallback: ModelAnchor | undefined;
   for (const group of presets) {
     const age = now - Date.parse(group.observed);
+    if (
+      finished &&
+      age >= 0 &&
+      age <= 7 * 86400000 &&
+      group.slot === 'amulet' &&
+      group.rarity === 'magic' &&
+      group.ranges.length === 1 &&
+      group.currency === 'divine'
+    ) {
+      const skill = group.ranges[0]!;
+      const roll = amount(profile, skill.key);
+      const price = group.median * divine;
+      if (skill.skill && roll >= skill.min && roll <= skill.max && price > neutral) {
+        fallback = {
+          price,
+          weight: 0.8,
+          limit: 64,
+          extrapolated: true,
+          label:
+            'спрос на умение T1 · ' +
+            group.observed.slice(0, 10).split('-').reverse().join('.'),
+        };
+      }
+    }
     const skillGroup =
       topSkillBase && group.ranges.length === 1 && group.ranges[0]!.skill;
     const differentBase = !!group.base && profile.base !== group.base;

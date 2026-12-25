@@ -9,6 +9,7 @@ import {
   type Comparable,
 } from '../src/gearValue';
 import { gearDemand } from '../src/gearDemand';
+import { bowCombination } from '../src/gearGroups';
 import meta from '../src/poe2-build-meta.json';
 
 const league = 'Conquerors of Wraeclast';
@@ -694,6 +695,21 @@ describe('Model price and local correction', () => {
   });
 });
 
+describe('Compound bow modifiers', () => {
+  it('requires explicit physical damage, speed and projectile levels', () => {
+    const bonus = (speed: string, damage: string, skill: string) =>
+      bowCombination(gearProfile(equip('Bows', 'Heavy Bow', speed, damage, skill))!);
+    const skill = '+3 to Level of all Projectile Skills';
+    const speed = '16% increased Attack Speed';
+    const damage = '100% increased Physical Damage';
+    expect(bonus(speed, damage, skill)).toBe(1);
+    expect(bonus('10% increased Attack Speed', damage, skill)).toBeLessThan(1);
+    expect(bonus(speed, '100% increased Elemental Damage with Attacks', skill)).toBe(0);
+    expect(bonus(speed, damage, '+3 to Level of all Minion Skills')).toBe(0);
+    expect(bonus('+80 to Accuracy Rating', damage, skill)).toBe(0);
+  });
+});
+
 describe('Cold start and local ask groups', () => {
   const at = Date.parse('2026-12-26T01:00Z');
   const rate = (orb: string) =>
@@ -753,6 +769,30 @@ describe('Cold start and local ask groups', () => {
       gearValue(original, league, { now: at, rate, comparables: [], exactOnly: true })
         .suggested,
     ).toBeUndefined();
+  });
+
+  it('only considers same-family demand for a complete rare amulet', () => {
+    const rare = (school: string, spirit = 40, life = 100) =>
+      equip(
+        'Amulets',
+        'Lapis Amulet',
+        '+3 to Level of all ' + school + ' Skills',
+        '+' + spirit + ' to Spirit',
+        '+' + life + ' to maximum Life',
+      );
+    const value = quote(rare('Spell'));
+    expect(value.source).toContain('спрос на умение T1');
+    expect(value.basis).toBe('model');
+    expect(value.confidence).toBe('low');
+    for (const other of [
+      quote(rare('Spell', 12)),
+      quote(rare('Spell', 40, 20)),
+      quote(rare('Trap')),
+      quote(rare('Spell'), at - day),
+      quote(rare('Spell'), at, 'Standard'),
+      quote({ ...rare('Spell'), corrupted: true }),
+    ])
+      expect(other.source).not.toContain('спрос на умение T1');
   });
 
   it('learns an amulet family across bases from four recent sellers without crossing skills', () => {

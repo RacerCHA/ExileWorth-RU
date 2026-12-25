@@ -13,7 +13,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const baseline = '67a262d04abb4859aec6f44a57e41c1a503fbfc9';
 const sample =
   process.argv[2] ?? join(root, 'apps/windows/test/fixtures/gear-asks-2026-12.json');
-const { history, development, evaluation, validation } = JSON.parse(
+const { history, development, evaluation, validation, followup } = JSON.parse(
   await readFile(sample, 'utf8'),
 );
 
@@ -210,7 +210,7 @@ function signature(item) {
 }
 const seen = new Set([...history.offers, ...(development?.offers ?? [])].map(signature));
 let previous = development ?? history;
-for (const batch of [evaluation, validation]) {
+for (const batch of [evaluation, validation, followup]) {
   if (!batch) continue;
   assert.ok(
     Date.parse(batch.observed) > Date.parse(previous.observed),
@@ -246,6 +246,7 @@ try {
         development: development && report(development, before, after, scale),
         evaluation: evaluation && report(evaluation, before, after, scale),
         validation: validation && report(validation, before, after, scale),
+        followup: followup && report(followup, before, after, scale),
       },
       null,
       2,

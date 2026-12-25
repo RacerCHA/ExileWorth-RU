@@ -1,7 +1,7 @@
 import type { EquipmentItem } from '@vaaluation/shared-types';
 import type { gearDemand } from './gearDemand';
 import type { GearContext, GearProfile } from './gearValue';
-import { groupPrior } from './gearGroups';
+import { bowCombination, groupPrior } from './gearGroups';
 
 type Demand = ReturnType<typeof gearDemand>;
 const usable = (n: number | undefined): n is number =>
@@ -77,7 +77,12 @@ export function priceGrade(profile: GearProfile, demand: Demand) {
     total = profile.totals[5]!;
   if (physical || total) {
     const output = Math.max(physical / 600, total / 800);
-    score += 14 * Math.max(-1, Math.min(1.5, (output - 0.65) / 0.65));
+    const damage = 14 * Math.max(-1, Math.min(1.5, (output - 0.65) / 0.65));
+    // Fast bows with skill levels can scale damage outside the weapon.
+    // Soften the low-DPS penalty only with all three affixes present.
+    const blend = bowCombination(profile);
+    score += damage - Math.min(0, damage) * blend * 0.6;
+    score += blend * 16 * unit((95 - score) / 25);
   }
   if (boots) {
     // Neither speed on its own nor weak movement with otherwise decent
@@ -214,6 +219,7 @@ export function gearModel(
   const grade = profile.grade ?? priceGrade(profile, demand);
   // The preset belongs to the model. At cold start use the same dated
   // rate as the scale above, never reprice a user's listings with it.
+  let neutral = midpoint(grade);
   const prior = groupPrior(
     profile,
     league,
@@ -221,8 +227,8 @@ export function gearModel(
     divine,
     chaos,
     topSkillBase(profile, demand),
+    neutral,
   );
-  let neutral = midpoint(grade);
   let center = midpoint(grade + demand.score - demand.baseScore);
   const anchored = [anchor, prior].find(
     (candidate) =>

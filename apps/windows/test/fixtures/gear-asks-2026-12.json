@@ -2086,5 +2086,672 @@
         "beforeReview": 240
       }
     ]
+  },
+  "followup": {
+    "league": "Conquerors of Wraeclast",
+    "observed": "2026-12-25T20:01:44.237Z",
+    "rateAt": "2026-12-25T10:00:00.000Z",
+    "rates": {
+      "chaos": 13.0844,
+      "divine": 313.984,
+      "exalted": 1,
+      "vaal": 5.15851
+    },
+    "offers": [
+      {
+        "slot": "Rings",
+        "base": "Gold Ring",
+        "level": 74,
+        "mods": [
+          "8% increased Rarity of Items found (implicit)",
+          "+117 to maximum Life",
+          "+29 to Dexterity",
+          "+33% to Cold Resistance",
+          "37% increased Mana Regeneration Rate"
+        ],
+        "price": ["exalted", 1],
+        "beforeReview": 5
+      },
+      {
+        "slot": "Rings",
+        "base": "Unset Ring",
+        "level": 80,
+        "mods": [
+          "Grants 1 additional Skill Slot (implicit)",
+          "+125 to maximum Life",
+          "+96 to maximum Mana",
+          "+28 to Dexterity",
+          "+37% to Cold Resistance"
+        ],
+        "price": ["exalted", 1],
+        "beforeReview": 15
+      },
+      {
+        "slot": "Rings",
+        "base": "Lazuli Ring",
+        "level": 66,
+        "mods": [
+          "+30 to maximum Mana (implicit)",
+          "+132 to maximum Life",
+          "+27 to Dexterity",
+          "+33% to Cold Resistance",
+          "Leech 6.64% of Physical Attack Damage as Life"
+        ],
+        "price": ["exalted", 1],
+        "beforeReview": 3.4
+      },
+      {
+        "slot": "Rings",
+        "base": "Prismatic Ring",
+        "level": 79,
+        "mods": [
+          "+8% to all Elemental Resistances (implicit)",
+          "Adds 2 to 40 Lightning damage to Attacks",
+          "+99 to Accuracy Rating",
+          "+131 to maximum Life",
+          "+29 to Dexterity",
+          "+11 to Intelligence",
+          "+32% to Cold Resistance"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 12
+      },
+      {
+        "slot": "Rings",
+        "base": "Iron Ring",
+        "level": 67,
+        "mods": [
+          "Adds 1 to 4 Physical Damage to Attacks (implicit)",
+          "+134 to maximum Life",
+          "+28 to Dexterity",
+          "+34% to Cold Resistance"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 6.7
+      },
+      {
+        "slot": "Rings",
+        "base": "Prismatic Ring",
+        "level": 84,
+        "mods": [
+          "+7% to all Elemental Resistances (implicit)",
+          "+129 to maximum Life",
+          "+37 to maximum Mana",
+          "+27 to Dexterity",
+          "+34% to Cold Resistance"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 5.2
+      },
+      {
+        "slot": "Rings",
+        "base": "Pearl Ring",
+        "level": 82,
+        "mods": [
+          "7% increased Cast Speed (implicit)",
+          "Adds 1 to 27 Lightning damage to Attacks",
+          "+291 to Accuracy Rating",
+          "+119 to maximum Life",
+          "+12 to Strength",
+          "+26 to Dexterity",
+          "+45% to Cold Resistance"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 22
+      },
+      {
+        "slot": "Rings",
+        "base": "Iron Ring",
+        "level": 82,
+        "mods": [
+          "Adds 1 to 4 Physical Damage to Attacks (implicit)",
+          "+121 to maximum Life",
+          "+32 to Dexterity",
+          "+33% to Cold Resistance",
+          "58% increased Mana Regeneration Rate"
+        ],
+        "price": ["exalted", 3],
+        "beforeReview": 21
+      },
+      {
+        "slot": "Rings",
+        "base": "Pearl Ring",
+        "level": 80,
+        "mods": [
+          "10% increased Cast Speed (implicit)",
+          "+134 to maximum Life",
+          "+27 to Dexterity",
+          "+34% to Cold Resistance",
+          "Gain 42 Life per enemy killed"
+        ],
+        "price": ["exalted", 4],
+        "beforeReview": 4
+      },
+      {
+        "slot": "Rings",
+        "base": "Prismatic Ring",
+        "level": 82,
+        "mods": [
+          "+8% to all Elemental Resistances (implicit)",
+          "25% increased Chaos Damage",
+          "+132 to Accuracy Rating",
+          "+130 to maximum Life",
+          "+27 to Dexterity",
+          "+39% to Cold Resistance"
+        ],
+        "price": ["vaal", 1],
+        "beforeReview": 11
+      },
+      {
+        "slot": "Bows",
+        "base": "Heavy Bow",
+        "level": 74,
+        "props": [
+          "Physical Damage: 90-150",
+          "Critical Hit Chance: 5.00%",
+          "Attacks per Second: 1.33"
+        ],
+        "mods": [
+          "Mark Skills have +1 to Limit (implicit)",
+          "100% increased Physical Damage",
+          "Adds 1 to 20 Lightning Damage",
+          "+105 to Accuracy Rating",
+          "16% increased Attack Speed",
+          "+3 to Level of all Projectile Skills",
+          "Leeches 8.21% of Physical Damage as Mana"
+        ],
+        "price": ["chaos", 6],
+        "beforeReview": 13
+      },
+      {
+        "slot": "Bows",
+        "base": "Warbow",
+        "level": 80,
+        "props": [
+          "Physical Damage: 92-155",
+          "Critical Hit Chance: 5.00%",
+          "Attacks per Second: 1.30"
+        ],
+        "mods": [
+          "+20% to Maximum Quality (implicit)",
+          "50% reduced Projectile Range (implicit)",
+          "101% increased Physical Damage",
+          "+185 to Accuracy Rating",
+          "18% increased Attack Speed",
+          "+3 to Level of all Projectile Skills",
+          "15% increased Light Radius"
+        ],
+        "price": ["chaos", 10],
+        "beforeReview": 20
+      },
+      {
+        "slot": "Bows",
+        "base": "Ironwood Shortbow",
+        "level": 68,
+        "props": [
+          "Quality: +20%",
+          "Physical Damage: 116-215",
+          "Critical Hit Chance: 5.00%",
+          "Attacks per Second: 1.45"
+        ],
+        "sockets": 2,
+        "mods": [
+          "100% increased Physical Damage",
+          "+123 to Accuracy Rating",
+          "62% increased Elemental Damage with Attacks",
+          "16% increased Attack Speed",
+          "15% reduced Attribute Requirements",
+          "+3 to Level of all Projectile Skills",
+          "36% increased Physical Damage (rune)",
+          "Bonded: 40% increased effect of Fully Broken Armour (rune)"
+        ],
+        "price": ["chaos", 18],
+        "beforeReview": 71
+      },
+      {
+        "slot": "Bows",
+        "base": "Chieftain Bow",
+        "level": 81,
+        "props": [
+          "Physical Damage: 78-162",
+          "Critical Hit Chance: 5.00%",
+          "Attacks per Second: 1.33"
+        ],
+        "sockets": 1,
+        "mods": [
+          "Targets can be affected by +1 of your Poisons at the same time (implicit)",
+          "105% increased Physical Damage",
+          "16% increased Attack Speed",
+          "+3 to Level of all Projectile Skills",
+          "Grants 5 Life per Enemy Hit"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 17
+      },
+      {
+        "slot": "Bows",
+        "base": "Greatbow",
+        "level": 61,
+        "props": [
+          "Physical Damage: 67-137",
+          "Critical Hit Chance: 6.50%",
+          "Attacks per Second: 1.28"
+        ],
+        "mods": [
+          "+20% to Maximum Quality (implicit)",
+          "50% reduced Projectile Range (implicit)",
+          "102% increased Physical Damage",
+          "Adds 29 to 51 Fire Damage",
+          "+47 to Accuracy Rating",
+          "16% increased Attack Speed",
+          "15% reduced Attribute Requirements",
+          "+3 to Level of all Projectile Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 16
+      },
+      {
+        "slot": "Bows",
+        "base": "Ironwood Shortbow",
+        "level": 78,
+        "props": [
+          "Physical Damage: 84-157",
+          "Critical Hit Chance: 5.00%",
+          "Attacks per Second: 1.49"
+        ],
+        "mods": [
+          "106% increased Physical Damage",
+          "Adds 3 to 72 Lightning Damage",
+          "19% increased Attack Speed",
+          "+3 to Level of all Projectile Skills",
+          "Gain 39 Life per enemy killed"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 47
+      },
+      {
+        "slot": "Bows",
+        "base": "Greatbow",
+        "level": 67,
+        "props": [
+          "Physical Damage: 75-155",
+          "Critical Hit Chance: 6.50%",
+          "Attacks per Second: 1.29"
+        ],
+        "mods": [
+          "+20% to Maximum Quality (implicit)",
+          "50% reduced Projectile Range (implicit)",
+          "128% increased Physical Damage",
+          "+17 to Accuracy Rating",
+          "17% increased Attack Speed",
+          "+3 to Level of all Projectile Skills",
+          "Leeches 9.49% of Physical Damage as Life"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 20
+      },
+      {
+        "slot": "Boots",
+        "base": "Bound Sandals",
+        "level": 80,
+        "props": ["Energy Shield: 68"],
+        "mods": [
+          "25% increased Movement Speed",
+          "+119 to maximum Life",
+          "+36% to Fire Resistance",
+          "56% reduced Freeze Duration on you"
+        ],
+        "price": ["exalted", 1],
+        "beforeReview": 2.2
+      },
+      {
+        "slot": "Boots",
+        "base": "Sandsworn Sandals",
+        "level": 80,
+        "props": ["Energy Shield: 78"],
+        "mods": [
+          "25% increased Movement Speed",
+          "+115 to maximum Life",
+          "18% increased Rarity of Items found",
+          "+38% to Fire Resistance",
+          "+151 to Stun Threshold"
+        ],
+        "price": ["exalted", 1],
+        "beforeReview": 16
+      },
+      {
+        "slot": "Boots",
+        "base": "Cavalry Boots",
+        "level": 77,
+        "props": ["Evasion Rating: 233"],
+        "mods": [
+          "25% increased Movement Speed",
+          "+125 to maximum Life",
+          "16% increased Rarity of Items found",
+          "30% reduced Attribute Requirements",
+          "+35% to Fire Resistance"
+        ],
+        "price": ["exalted", 1],
+        "beforeReview": 15
+      },
+      {
+        "slot": "Boots",
+        "base": "Quickslip Shoes",
+        "level": 78,
+        "props": ["Evasion Rating: 134", "Energy Shield: 41"],
+        "mods": [
+          "25% increased Movement Speed",
+          "+134 to maximum Life",
+          "+33% to Fire Resistance",
+          "+91 to Stun Threshold",
+          "44% reduced Chill Duration on you"
+        ],
+        "price": ["exalted", 1],
+        "beforeReview": 2
+      },
+      {
+        "slot": "Boots",
+        "base": "Apostle Leggings",
+        "level": 81,
+        "props": ["Armour: 194", "Energy Shield: 57"],
+        "mods": [
+          "25% increased Movement Speed",
+          "+60 to Armour",
+          "+20 to maximum Energy Shield",
+          "+143 to maximum Life",
+          "+32% to Fire Resistance",
+          "11.9 Life Regeneration per second",
+          "+242 to Stun Threshold"
+        ],
+        "price": ["exalted", 1],
+        "beforeReview": 2.1
+      },
+      {
+        "slot": "Boots",
+        "base": "Dragonscale Boots",
+        "level": 75,
+        "props": ["Evasion Rating: 337"],
+        "mods": [
+          "30% increased Movement Speed",
+          "38% increased Evasion Rating",
+          "+113 to maximum Life",
+          "+32% to Fire Resistance",
+          "+90 to Stun Threshold"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 2.2
+      },
+      {
+        "slot": "Boots",
+        "base": "Cavalry Boots",
+        "level": 80,
+        "props": ["Evasion Rating: 324"],
+        "mods": [
+          "25% increased Movement Speed",
+          "39% increased Evasion Rating",
+          "+130 to maximum Life",
+          "+33% to Fire Resistance",
+          "+116 to Stun Threshold"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 2.1
+      },
+      {
+        "slot": "Boots",
+        "base": "Faithful Leggings",
+        "level": 69,
+        "props": ["Armour: 134", "Energy Shield: 37"],
+        "mods": [
+          "25% increased Movement Speed",
+          "+111 to maximum Life",
+          "+33% to Fire Resistance",
+          "52% reduced Shock duration on you"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 1.8
+      },
+      {
+        "slot": "Boots",
+        "base": "Drakeskin Boots",
+        "level": 80,
+        "props": ["Evasion Rating: 255"],
+        "mods": [
+          "30% increased Movement Speed",
+          "+148 to maximum Life",
+          "+33% to Fire Resistance",
+          "+131 to Stun Threshold",
+          "53% reduced Chill Duration on you"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 2.7
+      },
+      {
+        "slot": "Boots",
+        "base": "Sandsworn Sandals",
+        "level": 81,
+        "props": ["Energy Shield: 78"],
+        "mods": [
+          "30% increased Movement Speed",
+          "+113 to maximum Life",
+          "+57 to maximum Mana",
+          "+39% to Fire Resistance",
+          "+252 to Stun Threshold",
+          "59% reduced Freeze Duration on you"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 2.9
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 74,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "30% increased Stun Threshold (implicit)",
+          "+134 to maximum Life",
+          "+13 to maximum Mana",
+          "+22% to Chaos Resistance",
+          "6% increased Charm Charges gained",
+          "114 to 220 Physical Thorns damage"
+        ],
+        "price": ["exalted", 8],
+        "beforeReview": 5.1
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 70,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "29% increased Stun Threshold (implicit)",
+          "+129 to maximum Life",
+          "+47 to maximum Mana",
+          "+27% to Lightning Resistance",
+          "+22% to Chaos Resistance",
+          "5 Life Regeneration per second",
+          "46 to 70 Physical Thorns damage"
+        ],
+        "price": ["chaos", 1],
+        "beforeReview": 9
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 80,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "29% increased Stun Threshold (implicit)",
+          "38% increased Flask Mana Recovery rate",
+          "+22% to Chaos Resistance",
+          "3.9 Life Regeneration per second",
+          "96 to 113 Physical Thorns damage",
+          "+134 to maximum Life"
+        ],
+        "price": ["chaos", 1],
+        "beforeReview": 5.4
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 80,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "26% increased Stun Threshold (implicit)",
+          "+196 to Armour",
+          "+125 to maximum Life",
+          "7% increased Flask Mana Recovery rate",
+          "+22% to Chaos Resistance",
+          "10.2 Life Regeneration per second",
+          "24% increased Charm Charges gained"
+        ],
+        "price": ["chaos", 2],
+        "beforeReview": 5.1
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 81,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "24% increased Stun Threshold (implicit)",
+          "+47 to Armour",
+          "+145 to maximum Life",
+          "+76 to maximum Mana",
+          "+21% to Lightning Resistance",
+          "+22% to Chaos Resistance",
+          "22% reduced Flask Charges used"
+        ],
+        "price": ["chaos", 2],
+        "beforeReview": 16
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 80,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "28% increased Stun Threshold (implicit)",
+          "+131 to maximum Life",
+          "+11 to maximum Mana",
+          "7% increased Flask Life Recovery rate",
+          "+23% to Chaos Resistance",
+          "19% reduced Flask Charges used",
+          "+81 to Stun Threshold"
+        ],
+        "price": ["chaos", 2],
+        "beforeReview": 4.7
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 81,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "29% increased Stun Threshold (implicit)",
+          "+122 to maximum Life",
+          "+55 to maximum Mana",
+          "+25% to Chaos Resistance",
+          "29% increased Flask Charges gained"
+        ],
+        "price": ["exalted", 30],
+        "beforeReview": 14
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 82,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "30% increased Stun Threshold (implicit)",
+          "+142 to maximum Life",
+          "+22% to Chaos Resistance",
+          "25% reduced Charm Charges used",
+          "Flasks gain 0.47 charges per Second"
+        ],
+        "price": ["chaos", 3],
+        "beforeReview": 9.9
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 81,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "25% increased Stun Threshold (implicit)",
+          "+140 to maximum Life",
+          "9% increased Flask Life Recovery rate",
+          "+25% to Chaos Resistance",
+          "10% reduced Charm Charges used"
+        ],
+        "price": ["chaos", 3],
+        "beforeReview": 14
+      },
+      {
+        "slot": "Amulets",
+        "base": "Stellar Amulet",
+        "level": 79,
+        "mods": [
+          "+7 to all Attributes (implicit)",
+          "+161 to Accuracy Rating",
+          "+118 to maximum Life",
+          "+40 to Spirit",
+          "+3 to Level of all Spell Skills",
+          "+7 to Strength",
+          "+5 to Intelligence"
+        ],
+        "price": ["divine", 14],
+        "beforeReview": 190
+      },
+      {
+        "slot": "Amulets",
+        "base": "Lapis Amulet",
+        "level": 79,
+        "mods": [
+          "+12 to Intelligence (implicit)",
+          "26% increased Evasion Rating",
+          "+137 to maximum Life",
+          "+41 to Spirit",
+          "+3 to Level of all Spell Skills",
+          "+25% to Fire Resistance",
+          "59% increased Mana Regeneration Rate"
+        ],
+        "price": ["divine", 14],
+        "beforeReview": 420
+      },
+      {
+        "slot": "Amulets",
+        "base": "Lapis Amulet",
+        "level": 82,
+        "mods": [
+          "+14 to Intelligence (implicit)",
+          "+404 to Accuracy Rating",
+          "+98 to maximum Life",
+          "+41 to Spirit",
+          "+3 to Level of all Spell Skills",
+          "+26 to Strength",
+          "10.7 Life Regeneration per second"
+        ],
+        "price": ["divine", 15],
+        "beforeReview": 450
+      },
+      {
+        "slot": "Amulets",
+        "base": "Amber Amulet",
+        "level": 81,
+        "mods": [
+          "+12 to Strength (implicit)",
+          "49% increased Evasion Rating",
+          "+120 to maximum Life",
+          "+44 to Spirit",
+          "+3 to Level of all Spell Skills",
+          "+11% to all Elemental Resistances",
+          "+33% to Lightning Resistance"
+        ],
+        "price": ["divine", 15],
+        "beforeReview": 2900
+      }
+    ],
+    "frozenAt": "2026-12-25T19:50:32.000Z",
+    "reviewed": ["Bows / rare", "Amulets / rare"]
   }
 }
