@@ -527,7 +527,12 @@ async function run() {
               bulk: bulk.compare(league, parsed.item.name, estimate.quantity ?? 1),
             });
           const item = parsed.item;
-          const base = item.kind === 'equipment' ? item.baseType : item.name;
+          // Magic names include affixes. The icon lookup already resolved
+          // their base. For uniques keep the base rather than the unique name.
+          const base =
+            item.kind === 'map' || (item.kind === 'equipment' && item.rarity !== 'magic')
+              ? item.baseType
+              : (result.iconName ?? item.name);
           const cells = Object.hasOwn(sizes, base)
             ? sizes[base as keyof typeof sizes]
             : undefined;

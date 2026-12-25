@@ -134,7 +134,7 @@ internal static class FormsCheck
         AssessmentChecks.Verify(overlay, liveRows, bow.Estimate, listings, Render);
         var amulet = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
             text = "Item Class: Amulets\nRarity: Magic\nGold Amulet of Combat\n--------\nItem Level: 82\n--------\n+3 to Level of all Melee Skills" })).GetAwaiter().GetResult();
-        if (amulet.CanSalvage || amulet.Estimate is null) throw new Exception("Magic crafting base lacks protection.");
+        if (amulet.Cells is not [1,1] || amulet.CanSalvage || amulet.Estimate is null) throw new Exception("Magic crafting base lacks protection.");
         InventoryChecks.Verify(overlay, preview, bow, Render);
         if (!overlay.ItemTabVisible) throw new Exception("Open price tab is not eligible for a repeat press.");
         overlay.TogglePrice(0, false);
