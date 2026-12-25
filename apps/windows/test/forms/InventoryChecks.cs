@@ -70,10 +70,13 @@ internal static class InventoryChecks
             Quote=InventoryPrice.From(orbs)};
         if (pack.Quote is not { Amount:2, Currency:"divine", Exalted:620 })
             throw new Exception("Snapshot price must count the entire stack only once.");
-        if (InventoryPrice.From(orbs,offers) != pack.Quote ||
-            InventoryPrice.From(orbs, stack with { Exchange=stack.Exchange! with { Quantity=1 } }) != pack.Quote ||
-            InventoryPrice.From(orbs,stack)?.Exalted != 20)
-            throw new Exception("Search must keep the original snapshot unless a matching stack is quoted.");
+        var matching = offers with { Exchange = new ExchangeQuote(315, 630, 2, 0, new("divine","Divine Orb"),"exalted") };
+        if (InventoryPrice.From(orbs,offers) != pack.Quote)
+            throw new Exception("An ordinary per-item quote replaced a stack.");
+        if (InventoryPrice.From(orbs, matching with { Exchange=matching.Exchange! with { Quantity=1, StackChaos=315 } }) != pack.Quote)
+            throw new Exception("The quote came from a stack of another size.");
+        if (InventoryPrice.From(orbs,matching)?.Exalted != 630)
+            throw new Exception("A matching live stack did not update the total.");
         examples = [..examples,pack];
         InventoryCheck replaced = new(1,Point.Empty) {Preview=preview, Slots=pack.Slots, Located=true,Quote=live,At=0};
         InventoryCheck moved = new(1,Point.Empty) {Preview=bow, Slots=new(0,0,1,1), Located=false,Quote=live};
