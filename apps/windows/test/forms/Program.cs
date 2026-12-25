@@ -34,6 +34,7 @@ internal static class FormsCheck
         Application.SetHighDpiMode(HighDpiMode.SystemAware);
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+        InventoryVisionChecks.Run();
         ThemeChecks.Verify();
         UpdateChecks.Verify();
         Directory.CreateDirectory("dist");
@@ -81,6 +82,13 @@ internal static class FormsCheck
         using var overlay = new GamePriceOverlay((_,_,_)=>{}, (_,_)=>{}, ()=>state, (_,_,_)=>{}, _=>{}, _=>{});
         overlay.ClientSize = new Size(520, 860);
         overlay.ShowGame("poe2");
+        var sampleRates = new RateSnapshot("Conquerors of Wraeclast", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), 310, 10, 31);
+        overlay.UpdateRates(sampleRates);
+        using (var side = new RateStrip(true) {Width=174})
+        {
+            side.ShowRates(sampleRates);
+            Render(side,"currency-rates");
+        }
         overlay.SetLeagues([new League("Conquerors of Wraeclast","Conquerors of Wraeclast")],"Conquerors of Wraeclast");
         overlay.Show();
         var listings = Enumerable.Range(1,10).Select(i=>new Listing(i,"exalted","Fixture "+i,82,"online")).ToArray();
@@ -124,6 +132,10 @@ internal static class FormsCheck
         overlay.Present(price with { Title = bow.ItemName, IconName = bow.IconName, Filters = bow.Filters, Estimate = bow.Estimate }, "");
         var liveRows = Children(overlay).OfType<ListingView>().Single(c => c.Visible);
         AssessmentChecks.Verify(overlay, liveRows, bow.Estimate, listings, Render);
+        var amulet = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
+            text = "Item Class: Amulets\nRarity: Magic\nGold Amulet of Combat\n--------\nItem Level: 82\n--------\n+3 to Level of all Melee Skills" })).GetAwaiter().GetResult();
+        if (amulet.CanSalvage || amulet.Estimate is null) throw new Exception("Magic crafting base lacks protection.");
+        InventoryChecks.Verify(overlay, preview, bow, Render);
         if (!overlay.ItemTabVisible) throw new Exception("Open price tab is not eligible for a repeat press.");
         overlay.TogglePrice(0, false);
         if (overlay.Visible || overlay.ItemTabVisible) throw new Exception("Repeat price action did not hide the overlay.");
@@ -206,6 +218,7 @@ internal static class FormsCheck
             throw new Exception("Craft tab did not render");
         Render(overlay, "craft");
         CraftChecks.Verify(overlay, report, result, Render);
+        CraftProjectionChecks.Verify(overlay, report, result, Render);
         if (result.Advice != CraftAdvice.Risk || (result with {Market=null}).Advice != CraftAdvice.NeedData)
             throw new Exception("Uncertain payoff treated as a sure win");
         var go = result with { Verdict="go", ReasonCode="profitable", Chance=.52, Expensive=.52,

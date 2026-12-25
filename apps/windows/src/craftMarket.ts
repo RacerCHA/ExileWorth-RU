@@ -37,6 +37,7 @@ interface CraftQuote {
   max: number | null;
 }
 export interface CraftEvaluation {
+  suggested?: number;
   low?: number;
   high?: number;
   score?: number;

@@ -1,0 +1,63 @@
+{
+  "league": "Conquerors of Wraeclast",
+  "groups": [
+    {
+      "observed": "2026-12-25T19:28:50.946Z",
+      "slot": "amulet",
+      "rarity": "magic",
+      "base": "Gold Amulet",
+      "level": [82, 83],
+      "sockets": 0,
+      "ranges": [["# to level of all projectile skills", 3, 3]],
+      "count": 6,
+      "median": 24.5,
+      "currency": "divine"
+    },
+    {
+      "observed": "2026-12-25T19:28:50.946Z",
+      "slot": "amulet",
+      "rarity": "rare",
+      "level": [77, 82],
+      "sockets": 0,
+      "ranges": [
+        ["# to level of all projectile skills", 2, 2],
+        ["# to spirit", 38, 47],
+        ["# to maximum life", 95, 147]
+      ],
+      "count": 6,
+      "median": 4,
+      "currency": "divine"
+    },
+    {
+      "observed": "2026-12-25T19:28:50.946Z",
+      "slot": "gloves",
+      "rarity": "rare",
+      "level": [67, 80],
+      "sockets": 1,
+      "ranges": [
+        ["#% increased attack speed", 13, 16],
+        ["# to maximum life", 104, 157],
+        ["# to dexterity", 26, 33]
+      ],
+      "maxGrade": 58,
+      "count": 10,
+      "median": 1.5,
+      "currency": "exalted"
+    },
+    {
+      "observed": "2026-12-25T19:24:14.725Z",
+      "slot": "ring",
+      "rarity": "rare",
+      "level": [79, 82],
+      "sockets": 0,
+      "ranges": [
+        ["# to maximum life", 136, 139],
+        ["elemental", 40, 45],
+        ["elemental", 40, 45]
+      ],
+      "count": 7,
+      "median": 3,
+      "currency": "divine"
+    }
+  ]
+}

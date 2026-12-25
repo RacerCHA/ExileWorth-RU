@@ -11,7 +11,31 @@ async function source(file) {
   if (!r.ok) throw new Error(file + ' ' + r.status);
   return r.json();
 }
-const raw = Object.values(await source('base_items.min.json')).filter(
+const allBases = Object.values(await source('base_items.min.json'));
+const footprints = new Map();
+for (const b of allBases) {
+  const size = [b.inventory_width, b.inventory_height];
+  if (
+    !b.name ||
+    b.release_state !== 'released' ||
+    !size.every((n) => Number.isInteger(n) && n > 0 && n <= 5)
+  )
+    continue;
+  const previous = footprints.get(b.name);
+  footprints.set(
+    b.name,
+    previous === undefined || String(previous) === String(size) ? size : null,
+  );
+}
+if (String(footprints.get('Iron Ring')) !== '1,1')
+  throw new Error('Missing inventory sizes');
+await writeFile(
+  new URL('../apps/windows/src/inventory-sizes.json', import.meta.url),
+  JSON.stringify(
+    Object.fromEntries([...footprints].filter(([, size]) => size !== null)),
+  ) + '\n',
+);
+const raw = allBases.filter(
   (b) =>
     b.domain === 'item' &&
     b.release_state === 'released' &&

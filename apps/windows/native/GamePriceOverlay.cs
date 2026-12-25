@@ -22,7 +22,10 @@ internal sealed class GamePriceOverlay : Form
         ("Сфера возвышения", "exalted", "Возв."), ("Божественная сфера", "divine", "Бож."),
     ];
 
-    private const int StripHeight = 66;
+    private readonly RateStrip rates = new(sidebar: false) { Dock = DockStyle.Fill };
+    private bool ratesVisible;
+    private int StripHeight => ratesVisible ? 94 : 66;
+    internal void UpdateRates(RateSnapshot? snapshot) => rates.ShowRates(snapshot);
     private const int LeaguePickerWidth = 250;
     private bool bulkOpen;
     public bool ItemTabVisible => Visible && !bulkOpen && (priceTab.Selected || craftTab.Selected) && !rewards.Visible;
@@ -44,6 +47,27 @@ internal sealed class GamePriceOverlay : Form
     private readonly Worker tradeWorker = new();
     private readonly FlatButton priceTab = new(ButtonKind.Tab, "Цена") { TabStop = false };
     private readonly FlatButton tradeTab = new(ButtonKind.Tab, "Сделки") { TabStop = false };
+    private readonly FlatButton inventoryTab = new(ButtonKind.Tab, "Инвентарь") { TabStop = false };
+    internal InventoryPage Inventory { get; }
+    private readonly System.Windows.Forms.Timer priceTimer = new() { Interval = 60_000 };
+    internal int PriceLifetime => priceTimer.Interval;
+    internal bool KeepsPrice => priceTimer.Enabled && priceTab.Selected && !rewards.Visible;
+    internal void KeepPrice()
+    {
+        if (!Visible || !priceTab.Selected || pinned || rewards.Visible) return;
+        priceTimer.Stop();
+        priceTimer.Start();
+    }
+
+    internal void ExpirePrice()
+    {
+        if (!KeepsPrice || pinned) { priceTimer.Stop(); return; }
+        // Never interrupt a text edit or modal operation.
+        if (bulkOpen || modifiers.Editing || drag != null) return;
+        priceTimer.Stop();
+        Hide();
+    }
+
     private readonly FlatButton craftTab = new(ButtonKind.Tab, "Крафт") { TabStop = false };
     private readonly FlatButton[] gameButtons =
     [
@@ -224,6 +248,7 @@ internal sealed class GamePriceOverlay : Form
     public int ComparisonRevision { get; private set; }
     private void SetPin(bool value)
     {
+        priceTimer.Stop();
         autoPin = false;
         if (!value) { scrollPause.Stop(); ComparisonRevision++; }
         pin.Selected = value;
@@ -247,6 +272,7 @@ internal sealed class GamePriceOverlay : Form
 
     public void FocusLost()
     {
+        Inventory.GameBlurred();
         if (bulkOpen || !Visible) return;
         if (!pinned && GetForegroundWindow() == 0)
         {
@@ -289,6 +315,7 @@ internal sealed class GamePriceOverlay : Form
         base.OnVisibleChanged(e);
         if (!Visible)
         {
+            priceTimer.Stop();
             scrollPause.Stop();
             StopWatchingInput();
             return;
@@ -303,7 +330,7 @@ internal sealed class GamePriceOverlay : Form
 
     /// <summary>
     /// Watches clicks anywhere on screen without consuming them, so a click on
-    /// the game both closes this panel and still reaches the game.
+    /// the game stays in the game. Price checks have their own grace period.
     /// </summary>
     private nint ObserveClick(int code, nint message, nint data)
     {
@@ -330,7 +357,8 @@ internal sealed class GamePriceOverlay : Form
             // Dismissing first would turn a toggle-off into an immediate reopen.
             bool bound = message == 0x0207 && preferences().Hotkeys.Items.Any(item =>
                 item.Key == Keys.MButton && item.Modifiers == ButtonReader.Modifiers);
-            if (!inside && !pinned && !bound && !bulkOpen) BeginInvoke(() => { if (Visible && !pinned && !bulkOpen) Hide(); });
+            if (!inside && !pinned && !bound && !bulkOpen && !KeepsPrice)
+                BeginInvoke(() => { if (Visible && !pinned && !bulkOpen && !KeepsPrice) Hide(); });
         }
         return CallNextHookEx(0, code, message, data);
     }
@@ -386,6 +414,17 @@ internal sealed class GamePriceOverlay : Form
     {
         this.selectLeague = selectLeague;
         this.preferences = preferences;
+        priceTimer.Tick += (_, _) => ExpirePrice();
+        Inventory = new InventoryPage(preferences);
+        Inventory.NeedSpace += area =>
+        {
+            // Do not save an automatic nudge as the user's placement.
+            if (Visible && Bounds.IntersectsWith(area) && drag == null && !tradePopup)
+            {
+                var screen = Screen.FromRectangle(area).WorkingArea;
+                if (area.Left - Width - this.Px(12) >= screen.Left) Left = area.Left - Width - this.Px(12);
+            }
+        };
         launcher.OpenRequested += OpenTrades;
         DoubleBuffered = true;
         Text = "CHApoe Overlay — оценка";
@@ -402,25 +441,26 @@ internal sealed class GamePriceOverlay : Form
         // Tabs and controls have independent widths. Long league names cannot squeeze the tabs.
         var strip = new BufferedTable
         {
-            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, BackColor = WindowTheme.Raised,
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 3, BackColor = WindowTheme.Raised,
             Padding = new Padding(S(10), S(5), S(6), S(5)), Margin = Padding.Empty,
         };
         strip.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         strip.RowStyles.Add(new RowStyle(SizeType.Percent, 50));
         strip.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-        var tabs = new BufferedTable { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 7, Margin = Padding.Empty };
+        var tabs = new BufferedTable { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 8, Margin = Padding.Empty };
         for (int i = 0; i < tabs.ColumnCount; i++)
-            tabs.ColumnStyles.Add(i == 4 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
+            tabs.ColumnStyles.Add(i == 5 ? new ColumnStyle(SizeType.Percent, 100) : new ColumnStyle(SizeType.AutoSize));
         var mark = new BrandMark(S(18)) { Anchor = AnchorStyles.Left, Margin = new Padding(0, 0, S(8), 0) };
         var close = new FlatButton(ButtonKind.Icon, "✕") { TabStop = false, AccessibleName = "Скрыть оверлей", Anchor = AnchorStyles.Right, Margin = Padding.Empty };
-        priceTab.Anchor = tradeTab.Anchor = craftTab.Anchor = AnchorStyles.Left;
+        priceTab.Anchor = tradeTab.Anchor = craftTab.Anchor = inventoryTab.Anchor = AnchorStyles.Left;
         tabs.Controls.Add(mark, 0, 0);
         tabs.Controls.Add(priceTab, 1, 0);
         tabs.Controls.Add(tradeTab, 2, 0);
         tabs.Controls.Add(craftTab, 3, 0);
         pin.Icon = freePin;
-        tabs.Controls.Add(pin, 5, 0);
-        tabs.Controls.Add(close, 6, 0);
+        tabs.Controls.Add(inventoryTab, 4, 0);
+        tabs.Controls.Add(pin, 6, 0);
+        tabs.Controls.Add(close, 7, 0);
         strip.Controls.Add(tabs, 0, 0);
         var gameRow = new BufferedTable { Dock = DockStyle.Fill, RowCount = 1, ColumnCount = 3, Margin = Padding.Empty };
         for (int i = 0; i < gameButtons.Length; i++)
@@ -440,10 +480,14 @@ internal sealed class GamePriceOverlay : Form
         league.Anchor = AnchorStyles.Left;
         gameRow.Controls.Add(league, 2, 0);
         strip.Controls.Add(gameRow, 0, 1);
+        strip.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        rates.Visible = false;
+        strip.Controls.Add(rates,0,2);
         scrollPause.Tick += OnScrollPause;
         pin.Click += (_, _) =>
         {
             SetPin(!pinned);
+            if (!pinned && hasItem) KeepPrice();
             if (rewards.Visible && !busy)
                 status.Text = CombiningPages ? "Прокрутите список и подождите. Закройте для сброса." : "Повторите сканирование для нового сравнения";
         };
@@ -477,6 +521,7 @@ internal sealed class GamePriceOverlay : Form
             SelectTab(tradeTab);
             await LoadTradesAsync();
         };
+        inventoryTab.Click += (_, _) => OpenPanel(game, preferences().NearCursor, inventoryTab);
         craftTab.Click += (_, _) =>
         {
             LeavePopup();
@@ -515,7 +560,7 @@ internal sealed class GamePriceOverlay : Form
             if (HasKeyboardFocus && game != 0) SetForegroundWindow(game);
         };
         tip.SetToolTip(currency, "Показывать цены только в выбранной валюте");
-        tip.SetToolTip(pin, "Закрепите окно, чтобы сравнить награды с нескольких страниц");
+        tip.SetToolTip(pin, "Цена видна минуту. Закрепите окно, чтобы оставить его открытым или сравнить награды.");
         tip.SetToolTip(search, "Повторить поиск с выбранными свойствами");
         foreach (var button in gameButtons)
             tip.SetToolTip(button, $"Оценка предметов в {DesktopPreferences.GameName((string)button.Tag!)}");
@@ -667,7 +712,7 @@ internal sealed class GamePriceOverlay : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         var body = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
         BuildCraftPage();
-        body.Controls.AddRange([pricePage, tradePage, craftPage]);
+        body.Controls.AddRange([pricePage, tradePage, craftPage, Inventory]);
         root.Controls.Add(strip, 0, 0);
         root.Controls.Add(updateBar, 0, 1);
         root.Controls.Add(body, 0, 2);
@@ -987,6 +1032,8 @@ internal sealed class GamePriceOverlay : Form
         LeavePopup(nearCursor);
         SelectTab(tab);
         if (!Visible) Show();
+        Inventory.AvoidGrid();
+        KeepPrice();
     }
 
     private void LeavePopup(bool? nearCursor = null)
@@ -1027,6 +1074,7 @@ internal sealed class GamePriceOverlay : Form
         if (IsDisposed) return;
         nint target = GameHotkey.ForegroundGame();
         if (target != 0) game = target;
+        Inventory.FollowGame(target);
         launcher.Follow(!Visible && !pinned ? target : 0);
         if (!pinned || temporarilyHidden) return;
         bool gameInFront = target != 0 || HasKeyboardFocus;
@@ -1059,6 +1107,12 @@ internal sealed class GamePriceOverlay : Form
     public void ShowGame(string id)
     {
         foreach (var button in gameButtons) button.Selected = Equals(button.Tag, id);
+        if (id != "poe2" && inventoryTab.Selected) SelectTab(priceTab);
+        inventoryTab.Visible = id == "poe2";
+        ratesVisible = id == "poe2";
+        rates.Visible = ratesVisible;
+        if (overlayRoot != null) overlayRoot.RowStyles[0].Height = this.Px(StripHeight);
+        Inventory.SetGame(id == "poe2");
     }
 
     /// <summary>The leagues the dropdown offers, with the chosen one ticked.</summary>
@@ -1067,6 +1121,7 @@ internal sealed class GamePriceOverlay : Form
         availableLeagues = available;
         if (selectedLeague != selected)
         {
+            Inventory.ChangeLeague();
             selectedLeague = selected;
             trades.Trades = [];
             tradeTab.Badge = null;
@@ -1260,14 +1315,17 @@ internal sealed class GamePriceOverlay : Form
     {
         ClosePickers();
         if (HasKeyboardFocus && game != 0) SetForegroundWindow(game);
-        if (tab != priceTab) scrollPause.Stop();
+        if (tab != priceTab) { scrollPause.Stop(); priceTimer.Stop(); }
         if (priceTab.Selected != (tab == priceTab)) priceTab.Selected = tab == priceTab;
         if (tradeTab.Selected != (tab == tradeTab)) tradeTab.Selected = tab == tradeTab;
         if (craftTab.Selected != (tab == craftTab)) craftTab.Selected = tab == craftTab;
         foreach (var grip in tradeGrips) grip.Visible = !tradePopup;
+        inventoryTab.Selected = tab == inventoryTab;
+        Inventory.Visible = inventoryTab.Selected;
         pricePage.Visible = priceTab.Selected;
         tradePage.Visible = tradeTab.Selected;
         craftPage.Visible = craftTab.Selected;
+        if (priceTab.Selected && hasItem && !priceTimer.Enabled) KeepPrice();
         FitToTrades();
     }
 
@@ -1337,6 +1395,7 @@ internal sealed class GamePriceOverlay : Form
         {
             freePin.Dispose();
             fixedPin.Dispose();
+            priceTimer.Dispose();
             scrollPause.Dispose();
             tip.Dispose();
             StopWatchingInput();

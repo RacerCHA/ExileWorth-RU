@@ -103,6 +103,36 @@ describe('parseItemText — Path of Exile 2', () => {
     expect(item.modifiers).toContainEqual({ text: '+38 to Spirit', type: 'explicit' });
   });
 
+  it('keeps tagged bonded rune lines without dropping neighbouring modifiers', () => {
+    const text = [
+      'Item Class: Boots',
+      'Rarity: Rare',
+      'Storm Walk',
+      'Elaborate Sandals',
+      '--------',
+      'Item Level: 82',
+      '--------',
+      '+18% to Fire Resistance (rune)',
+      'Bonded: +20 to maximum Life (rune)',
+      'Bonded: +20 to maximum Mana (rune)',
+      '--------',
+      '35% increased Movement Speed',
+      '+132 to maximum Life',
+    ].join('\n');
+    expect(parseItemText(text)).toMatchObject({
+      ok: true,
+      item: {
+        modifiers: [
+          { type: 'rune', text: '+18% to Fire Resistance' },
+          { type: 'rune', text: 'Bonded: +20 to maximum Life' },
+          { type: 'rune', text: 'Bonded: +20 to maximum Mana' },
+          { type: 'explicit', text: '35% increased Movement Speed' },
+          { type: 'explicit', text: '+132 to maximum Life' },
+        ],
+      },
+    });
+  });
+
   it('treats waystones as maps with a tier', () => {
     const item = parseOk('poe2-waystone-rare.txt');
     expect(item).toMatchObject({

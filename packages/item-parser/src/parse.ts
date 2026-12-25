@@ -397,9 +397,10 @@ function scanSections(
         continue;
       }
 
-      // Cluster descriptions contain colons but are modifiers, not item
-      // properties. Treating one as structure discarded its whole section.
+      // Cluster descriptions and tagged rune lines (e.g. "Bonded: …") can
+      // contain colons. Reading one as a property would drop its whole section.
       if (
+        trimmed.endsWith(' (rune)') ||
         /^(?:Adds \d+ Passive Skills|\d+ Added Passive Skills? |Added Small Passive Skills )/.test(
           trimmed,
         )

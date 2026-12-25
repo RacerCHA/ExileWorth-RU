@@ -520,7 +520,10 @@ internal static class Program
 
                 int clicksBeforeDismissal = gameClicks;
                 Click(GameBackground(game.Handle));
-                await Until(() => !IsWindowVisible(overlay), "overlay dismissed by game click");
+                await Task.Delay(280);
+                Assert(IsWindowVisible(overlay), "A game click dismissed the minute-long price check.");
+                SendChord(Keys.E);
+                await Until(() => !IsWindowVisible(overlay), "repeat check dismisses the price");
                 await Until(() => gameClicks > clicksBeforeDismissal, "outside click delivered to game");
                 Assert(GetForegroundWindow() == game.Handle, "Outside click changed game focus.");
 
@@ -533,7 +536,10 @@ internal static class Program
                 Assert(GetWindowRect(overlay, out var secondBounds) && secondBounds.Equals(bounds),
                     "A second lookup followed the cursor instead of restoring the saved placement.");
                 Click(GameBackground(game.Handle));
-                await Until(() => !IsWindowVisible(overlay), "overlay dismissed during a pending lookup");
+                await Task.Delay(180);
+                Assert(IsWindowVisible(overlay), "Outside click dismissed the pending price.");
+                SendChord(Keys.E);
+                await Until(() => !IsWindowVisible(overlay), "repeat check dismisses a pending lookup");
                 await Task.Delay(3500); // Longer than the fixture's delayed answer.
                 Assert(!IsWindowVisible(overlay), "A pending lookup reopened the dismissed overlay.");
                 Assert(GetForegroundWindow() == game.Handle, "The pending lookup took game focus.");
@@ -583,6 +589,9 @@ internal static class Program
                 await Until(() => copies == 4 && IsWindowVisible(overlay) &&
                     FindButton(overlay, "Лимит запросов")?.Current.IsEnabled == false, "trade cooldown");
                 Click(GameBackground(game.Handle));
+                await Task.Delay(180);
+                Assert(IsWindowVisible(overlay), "Outside click dismissed the price cooldown.");
+                SendChord(Keys.E);
                 await Until(() => !IsWindowVisible(overlay), "dismiss cooldown");
                 SendChord(Keys.E);
                 await Until(() => IsWindowVisible(overlay) &&
@@ -951,6 +960,11 @@ internal static class Program
         Assert(first.Width >= 40 * scale && second.Width >= 40 * scale &&
             trades.Right <= craft.Left && craft.Right <= close.Left && first.Right <= second.Left,
             "The overlay tabs or game selectors are clipped or overlap another control.");
+        if (game == "poe2")
+        {
+            var bag = BoundsOf("Инвентарь");
+            Assert(craft.Right <= bag.Left && bag.Right <= close.Left, "Inventory tab is clipped.");
+        }
         Assert(first.Top >= craft.Bottom && league.Left >= second.Right &&
             (game != "poe2" || league.Width >= 140 * scale),
             "The league dropdown and game selectors must fit the second row.");

@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import currencies from './runeshape-currencies.json';
+import sizes from './inventory-sizes.json';
 import gems from './runeshape-gems.json';
 import { gunzipSync } from 'node:zlib';
 import { parseItemText, russianItemName } from '@vaaluation/item-parser';
@@ -497,6 +498,13 @@ async function run() {
         process.stdout.write(JSON.stringify({ result }) + '\n');
         continue;
       }
+      if (request.action === 'ticker' && request.game === 'poe2') {
+        const { selected } = rates.leagues(request.preferred);
+        process.stdout.write(
+          JSON.stringify({ result: { ticker: rates.ticker(selected) } }) + '\n',
+        );
+        continue;
+      }
       if (request.action === 'localLeagues' && request.game === 'poe2') {
         process.stdout.write(
           JSON.stringify({ result: rates.leagues(request.preferred) }) + '\n',
@@ -518,7 +526,31 @@ async function run() {
             Object.assign(estimate, {
               bulk: bulk.compare(league, parsed.item.name, estimate.quantity ?? 1),
             });
-          Object.assign(result, { estimate });
+          const item = parsed.item;
+          const base = item.kind === 'equipment' ? item.baseType : item.name;
+          const cells = Object.hasOwn(sizes, base)
+            ? sizes[base as keyof typeof sizes]
+            : undefined;
+          Object.assign(result, {
+            estimate,
+            cells,
+            canSalvage:
+              item.kind === 'equipment' &&
+              item.identified &&
+              item.rarity === 'rare' &&
+              !item.veiled &&
+              item.influences.length === 0 &&
+              !item.modifiers.some((m) =>
+                /(?:\blevel\b.*\bskills?\b|\bspirit\b|\bprojectiles?\b|уров[еня]|дух|снаряд)/i.test(
+                  m.text,
+                ),
+              ) &&
+              !item.mirrored &&
+              !item.fractured &&
+              !item.sanctified &&
+              !item.corrupted &&
+              !item.desecrated,
+          });
         }
         process.stdout.write(JSON.stringify({ result }) + '\n');
         continue;
@@ -534,6 +566,7 @@ async function run() {
           { signal: active.signal },
           {
             ...quick.context(league, true),
+            ...(request.mode === 'trade' ? {} : { preview: quick.context(league).value }),
             observe: (item, league, rows) => quick.observe(item, league, rows),
             mode: request.mode,
             previous: request.previous,

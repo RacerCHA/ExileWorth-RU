@@ -42,6 +42,8 @@ export interface GearFactor {
   kind: 'roll' | 'combo' | 'base' | 'build';
 }
 export interface GearExplanation {
+  /** Exalted orbs. Median of accepted asks or central model estimate. */
+  suggested?: number;
   factors?: GearFactor[];
   /** Affinity to the selected archetype, separate from its ladder share. */
   buildFit?: number;
@@ -52,18 +54,19 @@ export interface GearExplanation {
 const patterns: [RegExp, Trait, number][] = [
   [/to level of all|to level of .+ skills/i, 'skill', 4],
   [/minion|allies in your presence|companion/i, 'minion', 35],
-  [/movement speed$/i, 'speed', 35],
+  [/increased movement speed$/i, 'speed', 35],
   [/maximum .+ resistance/i, 'res', 3],
   [/chaos resistance/i, 'chaosRes', 30],
   [/all elemental resistances/i, 'res', 16],
   [/(?:fire|cold|lightning) resistance/i, 'res', 45],
   [/to maximum life/i, 'life', 125],
   [/increased maximum life/i, 'life', 12],
-  [/maximum mana/i, 'mana', 120],
+  [/increased maximum mana$/i, 'mana', 8],
+  [/maximum mana$/i, 'mana', 120],
   [/(?:to|increased) spirit/i, 'spirit', 50],
   [/energy shield$/i, 'shield', 120],
   [/to armour$|increased armour/i, 'armour', 160],
-  [/evasion rating$/i, 'evasion', 160],
+  [/(?:to|increased) evasion rating$/i, 'evasion', 160],
   [/block chance|chance to block/i, 'block', 30],
   [/to all attributes/i, 'attribute', 14],
   [/to (?:strength|dexterity|intelligence)/i, 'attribute', 42],
@@ -74,8 +77,11 @@ const patterns: [RegExp, Trait, number][] = [
   [/cast speed/i, 'cast', 25],
   [/spell damage/i, 'spell', 90],
   [/accuracy rating/i, 'accuracy', 325],
-  [/(?:chance to fire|additional|extra).*projectile|additional arrow/i, 'projectile', 1],
-  [/projectile|bow skills|additional bolts/i, 'projectile', 35],
+  [/chance to fire an additional projectile/i, 'projectile', 200],
+  [/chance for spell skills to fire .*additional projectile/i, 'projectile', 20],
+  [/(?:additional|extra).*projectile|additional arrow/i, 'projectile', 1],
+  [/additional bolts/i, 'projectile', 2],
+  [/projectile|bow skills/i, 'projectile', 35],
   [/trap limit|trap skill|throwing traps|trap damage/i, 'trap', 12],
   [/chaos damage|decay inflicted|withered|poison/i, 'chaos', 38],
   [/slam skills|fissures?|aftershock/i, 'slam', 25],
@@ -127,6 +133,9 @@ export function itemSlot(item: EquipmentItem): string {
 export interface Signal {
   key: Trait;
   strength: number;
+  /** Roll quality before weighting this property for a particular role. */
+  quality: number;
+  explicit: boolean;
   tier: number;
   // Same index for all lines of an advanced hybrid roll.
   group: number;
@@ -161,10 +170,12 @@ function rollLabel(mod: Modifier, key: Trait, tier: number) {
 
 function signal(mod: Modifier, tier: number, group: number): Signal {
   const text = mod.text;
-  const rule = /^-|\b(?:reduced|less|penalty|lose)\b/i.test(text)
+  const explicit = mod.type === 'explicit';
+  const rule = /^-|^Bonded:|\b(?:reduced|less|penalty|lose)\b/i.test(text)
     ? undefined
     : patterns.find(([pattern]) => pattern.test(text));
-  if (!rule) return { key: 'unknown', strength: 0, tier, group, label: '' };
+  if (!rule)
+    return { key: 'unknown', strength: 0, quality: 0, explicit, tier, group, label: '' };
   const [, key, reference] = rule;
   const values = text.match(/\d+(?:\.\d+)?/g)?.map(Number) ?? [];
   const amount =
@@ -173,7 +184,8 @@ function signal(mod: Modifier, tier: number, group: number): Signal {
       : (values[0] ?? 0);
   const numeric = Math.min(1.1, amount / reference);
   const normalizedTier = tier ? Math.max(0.09, 1 - (tier - 1) * 0.134) : 0;
-  let strength = tier ? 0.65 * normalizedTier + 0.35 * numeric : 0.82 * numeric;
+  const quality = tier ? 0.65 * normalizedTier + 0.35 * numeric : 0.82 * numeric;
+  let strength = quality;
   if (mod.type === 'implicit' || mod.type === 'rune' || mod.type === 'enchant')
     strength *= 0.35;
   if (key === 'rarity' || key === 'accuracy') strength *= 0.65;
@@ -182,6 +194,8 @@ function signal(mod: Modifier, tier: number, group: number): Signal {
     strength *= 1.15;
   return {
     key,
+    quality,
+    explicit,
     strength: Math.round(strength * 1000) / 1000,
     tier,
     group,
@@ -677,7 +691,7 @@ export function gearDemand(
         }
       : {}),
     reasons: reasons.slice(0, 3).join(', ') || factors[0]?.label || '',
-    features,
+    features: rolls,
     slot,
   };
 }

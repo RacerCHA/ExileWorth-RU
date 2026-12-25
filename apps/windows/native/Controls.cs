@@ -113,7 +113,7 @@ internal sealed class FlatButton : Button
         (int padX, int height) = Kind switch
         {
             ButtonKind.Primary or ButtonKind.Secondary or ButtonKind.Ghost => (16, 34),
-            ButtonKind.Tab => (12, 26),
+            ButtonKind.Tab => (8, 26),
             ButtonKind.Chip => (icon > 0 && text.Width == 0 ? 5 : 8, 24),
             ButtonKind.Accent => (12, 24),
             ButtonKind.Icon => (0, 26),

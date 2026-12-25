@@ -7,7 +7,7 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
     double? High = null, double? Unit = null, double? Score = null, long? At = null, long? Sample = null,
     long? Quantity = null, string? Build = null, string? League = null, double? Share = null,
     double? DivineRate = null, double? ChaosRate = null, BulkFact[]? Bulk = null,
-    GearFactor[]? Factors = null, int? BuildFit = null, int? BuildBonusPct = null, string? BuildDate = null)
+    GearFactor[]? Factors = null, int? BuildFit = null, int? BuildBonusPct = null, string? BuildDate = null, double? Suggested = null)
 {
     private static string Price(double value) => value switch
     {
@@ -20,6 +20,7 @@ internal sealed record QuickEstimate(string Basis, string Source, string Reason,
     public string AmountNumber => Low is not > 0 ? "Нет цены"
         : High > Low && Price(High.Value) != Price(Low.Value)
             ? $"{Price(Low.Value)}–{Price(High.Value)}" : Price(Low.Value);
+    internal string? Suggestion => Suggested is > 0 && Basis is "model" or "listings" ? Price(Suggested.Value) : null;
     public string Amount => Low is > 0 ? $"{AmountNumber} {CurrencyText.Short("exalted")}" : AmountNumber;
     public string Label => Basis switch
     {
@@ -108,7 +109,7 @@ internal sealed partial class PriceHeader
             TextRenderer.DrawText(g, value, font, new Rectangle(pad + left, y, Math.Max(0,width ?? w), h), ink,
                 flags | (right ? TextFormatFlags.Right : TextFormatFlags.Left));
         int gap = this.Px(10), h = Line(MetaFont) + this.Px(3);
-        string amount = typical is null ? q.AmountNumber : WindowTheme.Amount(typical.Amount);
+        string amount = typical is null ? q.Suggestion ?? q.AmountNumber : WindowTheme.Amount(typical.Amount);
         string? currency = typical?.Currency ?? (q.Low > 0 ? "exalted" : null);
         int icon = currency is null ? 0 : this.Px(25);
         int amountWidth = TextRenderer.MeasureText(g, amount, ValueFont, Size.Empty, TextFormatFlags.NoPadding).Width;
@@ -142,9 +143,10 @@ internal sealed partial class PriceHeader
         y += Line(FeatureFont) + this.Px(4);
         Draw(q.Match, MetaFont, WindowTheme.Secondary, h);
         y += h;
-        string detail = typical is not null && q.Low is > 0 ? $"{q.Label}   {q.Amount}   ·   {q.Footnote}" : q.Footnote;
+        string detail = typical is not null && q.Low is > 0 ? $"{q.Label}   {q.Amount}   ·   {q.Footnote}"
+            : q.Suggestion != null ? $"Диапазон {q.Amount}   ·   {q.Footnote}" : q.Footnote;
         var foot = new Rectangle(pad, y, w, h);
-        if (typical is not null && q.Low is > 0) foot = PriceArt.WithIcon(this, g, "exalted", foot, 15);
+        if ((typical is not null || q.Suggestion != null) && q.Low is > 0) foot = PriceArt.WithIcon(this, g, "exalted", foot, 15);
         WindowTheme.Text(g, detail, MetaFont, foot, WindowTheme.Muted, flags);
     }
 }

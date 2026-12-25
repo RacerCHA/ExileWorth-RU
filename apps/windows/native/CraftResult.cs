@@ -24,6 +24,30 @@ internal sealed record CraftChange(string Orb, string Added, double? Cost, doubl
     };
     public string Score => Before.HasValue && After.HasValue ? $" · {Before:0}% → {After:0}%" : "";
 }
+internal sealed record CraftPriceBand(double Low, double Price, double High)
+{
+    internal string Range => Low == High ? CraftResult.Money(Low) :
+        $"{CraftResult.Number(Low)}–{CraftResult.Money(High)}";
+}
+internal sealed record CraftPath(int Step, string Orb, string Rarity, double Probability,
+    double? Spent, CraftPriceBand Success);
+internal sealed record CraftProjection(string Basis, bool Uncertain, CraftPriceBand Before,
+    CraftPriceBand Success, double MissChance, CraftPath[] Paths, double? BreakEven = null,
+    double? NetLow = null, double? NetHigh = null)
+{
+    internal string Source => Basis switch
+    {
+        "trade" => "Объявления GGG",
+        "history" => "История аналогов",
+        "similar" => "Похожие вещи",
+        _ => "Модель",
+    };
+    internal string Heading => Source + (Uncertain ? " · ориентир" : "");
+    internal string Summary => $"{Heading} · промах {CraftResult.Percent(MissChance)}\n" +
+        $"Сейчас {Before.Range} · при успехе {Success.Range}\n" +
+        (BreakEven is not null ? $"Цена для окупаемости в среднем {CraftResult.Money(BreakEven)}" :
+            "Не хватает курса сферы для расчёта окупаемости.");
+}
 internal enum CraftAdvice { Craft, Risk, Stop, Wait, NeedData }
 internal sealed record CraftResult(
     string Verdict, string Reason, string? Target = null, int? Prefixes = null, int? Suffixes = null,
@@ -32,7 +56,8 @@ internal sealed record CraftResult(
     CraftQuote[]? Market = null, string[]? Details = null, string? Limit = null,
     double? RetryAfterMs = null, string? RateSource = null, string? ReasonCode = null,
     bool Local = false, JsonElement? Session = null, CraftChange[]? Changes = null, double? Spent = null,
-    int? MaxSteps = null, string? ConfirmOrb = null, double? ScoreBefore = null, double? ScoreTarget = null)
+    int? MaxSteps = null, string? ConfirmOrb = null, double? ScoreBefore = null, double? ScoreTarget = null,
+    CraftProjection? Projection = null)
 {
     internal int Completed => Changes?.Length ?? 0;
     internal double? BreakEven => Expected is > 0 && Chance is > 0 ? Expected / Chance : null;
@@ -57,7 +82,8 @@ internal sealed record CraftResult(
         {
             if (Verdict == "stop") return CraftAdvice.Stop;
             if (ReasonCode == "rate_limited" || RetryAfterMs is > 0) return CraftAdvice.Wait;
-            if (Verdict is not ("go" or "risk")) return CraftAdvice.NeedData;
+            if (Verdict is not ("go" or "risk") || Projection is { Uncertain: true } or { Basis: "model" or "similar" })
+                return CraftAdvice.NeedData;
             if (Market is not { Length: >= 2 } || !Market.All(q => q.Median is > 0 &&
                 (Local ? q.Min is > 0 && q.Min <= q.Median && q.Median <= q.Max : q.Count >= 3)) ||
                 Steps is not { Length: > 0 } || !Steps.All(s => s is { Cost: > 0 } && !string.IsNullOrWhiteSpace(s.Orb)) ||
@@ -132,6 +158,10 @@ internal sealed record CraftResult(
                     if (Verdict is "go" or "risk") return "План не проходит проверку бюджета и выгоды.";
                     return CurrencyText.Localize(Reason);
                 default:
+                    if (OfferComparison && Projection is { Uncertain: true, NetHigh: <= 0 })
+                        return "Даже верхняя оценка прироста не покрывает расходы в среднем. Сверьте цены с GGG.";
+                    if (OfferComparison && Projection is { Uncertain: true, NetLow: < 0, NetHigh: > 0 })
+                        return "Разброс цен допускает и прибыль, и убыток. Сравните с предложениями на GGG.";
                     if (OfferComparison && ReasonCode == "missing_prices")
                         return Steps!.Any(step => step.Cost is null)
                             ? "Нет курса одной из сфер. Уточните стоимость и бюджет по рынку."
@@ -175,6 +205,19 @@ internal sealed record CraftResult(
                 yield return $"{i+1}. {CurrencyText.Name(Changes[i].Orb)} · {Money(Changes[i].Cost)} · {Changes[i].Added}";
             yield return "Расход рассчитан по обычным сферам из плана. Описание вещи не сообщает, какую валюту вы применили.";
         }
+        if (Projection is { } projected)
+        {
+            yield return "Показаны цены при выпадении цели. Цена при промахе условно прежняя. " +
+                "Потеря свободного места может удешевить вещь.";
+            if (projected.NetLow.HasValue && projected.NetHigh.HasValue)
+                yield return $"Средний итог с учётом разброса цен · от {Money(projected.NetLow, true)} до {Money(projected.NetHigh, true)}";
+            foreach (var path in projected.Paths)
+            {
+                string rarity = path.Rarity == "magic" ? "волшебная" : "редкая";
+                yield return $"Шаг {Completed + path.Step} · {CurrencyText.Name(path.Orb)} · первый успех на этом шаге {Percent(path.Probability)}. " +
+                    $"Вещь {rarity} · ориентир {Money(path.Success.Price)} · суммарный расход на оставшихся шагах {Money(path.Spent)}";
+            }
+        }
         if (BreakEven is not null)
             yield return $"Окупаемость · прирост {Money(BreakEven)} при успехе. Средний расход делим на шанс цели, при промахе считаем цену прежней.";
         if (Advice is CraftAdvice.Risk or CraftAdvice.Craft)
@@ -199,6 +242,7 @@ internal sealed record CraftResult(
     internal string Describe()
     {
         List<string?> lines = [Title, NextAction, Explanation, Target];
+        if (Projection is { } projection) lines.Add(projection.Summary);
         if (Progress is not null) lines.AddRange([Progress, Changes![^1].Added, Balance]);
         if (ScoreBefore.HasValue && ScoreTarget.HasValue)
             lines.Add($"Ценность сейчас и с целью · {ScoreBefore:0}% → {ScoreTarget:0}%");

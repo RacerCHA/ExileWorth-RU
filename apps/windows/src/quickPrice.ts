@@ -65,6 +65,17 @@ function listingItem(item: FetchResultItem, query: EquipmentItem): EquipmentItem
   const props = item.properties?.length ? [...item.properties, '--------'] : [];
   const mods = (list: readonly string[] | undefined, suffix: string) =>
     (list ?? []).flatMap((line) => line.split('\n').map((l) => l.trim() + suffix));
+  // Keep the game's section boundaries. A key/value line on a rune must
+  // never turn all the other affixes into non-modifier text.
+  const sections = [
+    mods(item.runeMods, ' (rune)'),
+    mods(item.enchantMods, ' (enchant)'),
+    mods(item.implicitMods, ' (implicit)'),
+    mods(item.fracturedMods, ' (fractured)'),
+    mods(item.desecratedMods, ' (desecrated)'),
+    mods(item.explicitMods, ''),
+    mods(item.craftedMods, ' (crafted)'),
+  ].filter((lines) => lines.length);
   const copy = [
     'Item Class: ' + query.itemClass,
     'Rarity: ' + rarity[0]!.toUpperCase() + rarity.slice(1),
@@ -73,13 +84,7 @@ function listingItem(item: FetchResultItem, query: EquipmentItem): EquipmentItem
     '--------',
     ...props,
     ...(item.ilvl ? ['Item Level: ' + item.ilvl, '--------'] : []),
-    ...mods(item.implicitMods, ' (implicit)'),
-    ...mods(item.enchantMods, ' (enchant)'),
-    ...mods(item.fracturedMods, ' (fractured)'),
-    ...mods(item.desecratedMods, ' (desecrated)'),
-    ...mods(item.explicitMods, ''),
-    ...mods(item.craftedMods, ' (crafted)'),
-    ...mods(item.runeMods, ' (rune)'),
+    ...sections.flatMap((lines, i) => (i ? ['--------', ...lines] : lines)),
     ...(item.corrupted ? ['--------', 'Corrupted'] : []),
   ].join('\n');
   const parsed = parseItemText(copy);

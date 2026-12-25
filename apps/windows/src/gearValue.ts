@@ -4,7 +4,8 @@ import catalog from './craft-data.json';
 import variants from './item-variants.json';
 import { gearDemand, itemSlot, leagueId, type GearExplanation } from './gearDemand';
 import { inspectCraft } from './craft';
-import { gearModel } from './gearModel';
+import { gearModel, priceGrade, type ModelAnchor } from './gearModel';
+import { groupDistance } from './gearGroups';
 import type { BuildData } from './dailyData';
 
 export interface GearValue extends GearExplanation {
@@ -54,6 +55,8 @@ export interface GearProfile {
   sockets: number;
   occupied?: readonly [number, number];
   quality?: number;
+  /** Numeric price grade for model neighbours. Older caches omit this field. */
+  grade?: number;
   crit?: number;
   speed?: number;
   level: number;
@@ -126,6 +129,8 @@ export function isGearProfile(value: unknown): value is GearProfile {
         g.occupied.length === 2 &&
         g.occupied.every((n) => natural(n, g.rarity === 'magic' ? 1 : 3)))) &&
     (g.quality === undefined || natural(g.quality, 100)) &&
+    (g.grade === undefined ||
+      (Number.isFinite(g.grade) && g.grade >= 0 && g.grade <= 140)) &&
     [g.crit, g.speed].every(
       (n) => n === undefined || (Number.isFinite(n) && n >= 0 && n <= 100),
     ) &&
@@ -180,6 +185,7 @@ export function itemIconName(item: ParsedItem): string {
 export function gearProfile(
   item: EquipmentItem,
   occupied?: readonly [number, number],
+  demand?: ReturnType<typeof gearDemand>,
 ): GearProfile | null {
   if (
     !item.identified ||
@@ -243,7 +249,11 @@ export function gearProfile(
     ].map((n) => n ?? 0),
     stats,
   };
-  return isGearProfile(profile) ? profile : null;
+  if (!isGearProfile(profile)) return null;
+  if (item.rarity === 'rare' && !profile.flags) {
+    profile.grade = priceGrade(profile, demand ?? gearDemand(item, '', 0));
+  }
+  return profile;
 }
 
 function rollGap(a: Roll, b: Roll) {
@@ -262,7 +272,7 @@ function intrinsic(r: Roll) {
   return r[2] === 'implicit' || r[2] === 'resist';
 }
 
-type MatchKind = 'exact' | 'element' | 'extra' | 'base' | 'partial';
+type MatchKind = 'exact' | 'element' | 'extra' | 'base' | 'partial' | 'neighbour';
 type Match = { distance: number; kind: MatchKind; uncertain?: boolean };
 
 // Accept just one kind of difference at a time. Never price a projected
@@ -356,6 +366,48 @@ function partialRare(a: GearProfile, b: GearProfile): Match | undefined {
   return { kind: 'partial', distance: distance / count };
 }
 
+// Model-only neighbours. Loosen the ordinary affix comparison, but do
+// not borrow across different bases, free sides or premium properties.
+// Similar grades prevent a match on two incidental stats when most of
+// the price comes from a different group of properties.
+function neighbour(a: GearProfile, b: GearProfile): Match | undefined {
+  if (
+    a.rarity !== 'rare' ||
+    a.flags ||
+    a.base !== b.base ||
+    !a.grade ||
+    !b.grade ||
+    Math.abs(a.grade - b.grade) > 10 ||
+    !a.occupied ||
+    !b.occupied ||
+    a.occupied.some(
+      (n, i) => (n === 3) !== (b.occupied![i] === 3) || Math.abs(n - b.occupied![i]!) > 1,
+    )
+  )
+    return;
+  const optional = (r: Roll) => r[2] === 'explicit' || r[2] === 'elemental';
+  const rest = [...b.stats];
+  let count = 0,
+    total = 0;
+  for (const roll of a.stats) {
+    const index = rest.findIndex((r) => r[0] === roll[0]);
+    if (index < 0) {
+      if (!optional(roll)) return;
+      continue;
+    }
+    const gap = rollGap(roll, rest.splice(index, 1)[0]!);
+    if (gap > (optional(roll) ? 0.3 : 0.12)) return;
+    if (!intrinsic(roll)) {
+      count++;
+      total += gap;
+    }
+  }
+  if (count < 2 || rest.some((r) => !optional(r))) return;
+  const distance = total / count;
+  if (distance > 0.16) return;
+  return { kind: 'neighbour', distance: distance + Math.abs(a.grade - b.grade) / 100 };
+}
+
 function compare(a: GearProfile, b: GearProfile): Match | undefined {
   if (
     a.type !== b.type ||
@@ -398,7 +450,7 @@ function compare(a: GearProfile, b: GearProfile): Match | undefined {
     a.stats.length !== b.stats.length ||
     a.stats.some((s, i) => s[0] !== b.stats[i]?.[0])
   ) {
-    const match = similarRare(a, b) ?? partialRare(a, b);
+    const match = similarRare(a, b) ?? partialRare(a, b) ?? neighbour(a, b);
     if (match) match.distance += worst * 0.45;
     return match;
   }
@@ -427,6 +479,38 @@ function compare(a: GearProfile, b: GearProfile): Match | undefined {
 const DAY = 86400000;
 type Candidate = Match & { price: number; age: number; stale: boolean; rank: number };
 
+function median(sorted: number[]) {
+  const i = Math.floor(sorted.length / 2);
+  return sorted.length % 2 ? sorted[i]! : sorted[i - 1]! / 2 + sorted[i]! / 2;
+}
+
+// A single seller must agree with the order of magnitude of the prior.
+// Independent agreement can move a miss further, especially at the tails.
+// An isolated outlier cannot invalidate an otherwise coherent cluster.
+function modelHint(
+  candidates: Candidate[],
+  minimum: number,
+  weight: number,
+  limit: number,
+): { kind?: never; anchor: ModelAnchor } | undefined {
+  const prices = candidates
+    .filter((r) => !r.stale && !r.uncertain && r.age <= 0.5)
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 20)
+    .map((r) => r.price)
+    .sort((a, b) => a - b);
+  if (prices.length < minimum) return;
+  const center = median(prices);
+  const core = prices.filter((p) => p >= center / 2 && p <= center * 2);
+  if (
+    core.length < minimum ||
+    core.length * 4 < prices.length * 3 ||
+    core.at(-1)! > core[0]! * 2
+  )
+    return;
+  return { anchor: { price: median(core), weight, limit } };
+}
+
 function observations(
   target: GearProfile,
   league: string,
@@ -437,6 +521,7 @@ function observations(
   const leagueKey = leagueId(league);
   if (!leagueKey || leagueKey.includes('ssf')) return;
   const groups = new Map<string, Map<string | number, Candidate>>();
+  const peers = new Map<string, Candidate>();
   for (const [i, sample] of history.entries()) {
     if (
       !sample ||
@@ -451,10 +536,32 @@ function observations(
       !isGearProfile(sample.profile)
     )
       continue;
-    const match = compare(target, sample.profile);
-    if (!match) continue;
     const age = (now - sample.at) / DAY;
     const stale = sample.indexed !== undefined && now - sample.indexed >= DAY;
+    const match = compare(target, sample.profile);
+    if (!match) {
+      if (!exactOnly && !stale && age <= 0.5 && sample.key) {
+        const distance = groupDistance(target, sample.profile);
+        if (distance !== undefined) {
+          const rank = distance + age * 0.1;
+          const prev = peers.get(sample.key);
+          if (
+            !prev ||
+            rank < prev.rank ||
+            (rank === prev.rank && sample.price < prev.price)
+          )
+            peers.set(sample.key, {
+              distance,
+              rank,
+              kind: 'neighbour',
+              age,
+              stale,
+              price: sample.price,
+            });
+        }
+      }
+      continue;
+    }
     if (
       exactOnly &&
       (match.kind !== 'exact' ||
@@ -481,7 +588,8 @@ function observations(
   const candidates = Array.from(groups.values(), (group) => [...group.values()])
     .filter(
       (rows) =>
-        rows[0]!.kind !== 'partial' && rows.length >= (rows[0]!.kind === 'exact' ? 3 : 5),
+        preference.includes(rows[0]!.kind) &&
+        rows.length >= (rows[0]!.kind === 'exact' ? 3 : 5),
     )
     .sort(
       (a, b) =>
@@ -492,24 +600,30 @@ function observations(
     const sparse = [...(exact?.values() ?? [])].filter(
       (r) => !r.stale && !r.uncertain && r.age <= 0.5 && r.distance < 0.12,
     );
-    if (sparse.length === 1) return { anchor: sparse[0]!.price };
-    if (sparse.length === 2) {
-      const a = sparse[0]!.price,
-        b = sparse[1]!.price;
-      if (Math.max(a, b) <= 2 * Math.min(a, b)) return { anchor: Math.sqrt(a * b) };
-      return;
-    }
-    const partial = groups.get('partial|' + target.base);
-    const hints = [...(partial?.values() ?? [])]
-      .filter((r) => !r.stale && r.age <= 0.5 && r.distance <= 0.15)
-      .map((r) => r.price)
-      .sort((a, b) => a - b);
-    if (hints.length >= 2 && hints.at(-1)! <= 2 * hints[0]!)
-      return { anchor: hints[Math.floor(hints.length / 2)]! };
-    return;
+    if (sparse.length === 1) return modelHint(sparse, 1, 0.5, 8);
+    if (sparse.length === 2) return modelHint(sparse, 2, 0.8, 64);
+    const group = (kind: MatchKind, maxDistance: number) =>
+      [...(groups.get(kind + '|' + target.base)?.values() ?? [])].filter(
+        (r) => r.distance <= maxDistance,
+      );
+    const close =
+      modelHint(group('element', 0.12), 3, 0.65, 12) ??
+      modelHint(group('extra', 0.12), 3, 0.55, 8) ??
+      modelHint(group('partial', 0.15), 2, 0.5, 6) ??
+      modelHint(group('neighbour', 0.2), 4, 0.4, 6);
+    if (close || peers.size < 4) return close;
+    const magic = target.rarity === 'magic';
+    const hint = modelHint(
+      [...peers.values()],
+      4,
+      magic ? 0.95 : 0.8,
+      magic ? 10000 : 256,
+    );
+    if (hint) hint.anchor.label = 'группа · местные цены за 12 ч';
+    return hint;
   }
   const kind = candidates[0]!.kind;
-  if (kind === 'partial') return;
+  if (kind === 'partial' || kind === 'neighbour') return;
   const min = kind === 'exact' ? 3 : 5;
   let best = candidates;
   for (const select of [
@@ -532,7 +646,15 @@ function observations(
     high = prices[n - 1 - trim]!;
   // With only 3–4 asks the tails are material. Do not mask a split market
   // (or a contradictory exact ask) behind an optimistic-looking interval.
-  if (high / low > (kind === 'exact' ? 3 : 2)) return;
+  if (high / low > (kind === 'exact' ? 3 : 2))
+    return kind === 'exact'
+      ? modelHint(
+          best.filter((r) => r.distance < 0.12),
+          3,
+          0.75,
+          32,
+        )
+      : undefined;
   if (
     kind !== 'exact' &&
     exact &&
@@ -553,7 +675,7 @@ function observations(
       : n >= 5 && high / low <= 2
         ? 'medium'
         : 'low';
-  return { low, high, confidence, sample: n, kind };
+  return { low, high, suggested: median(prices), confidence, sample: n, kind };
 }
 
 // Cold start: compare actual reagent costs for one fresh attempt, excluding
@@ -612,7 +734,7 @@ export function gearValue(
 ): GearValue {
   const now = context.now ?? Date.now();
   const demand = gearDemand(item, league, now, context.builds);
-  const profile = gearProfile(item);
+  const profile = gearProfile(item, undefined, demand);
   const asks =
     profile &&
     observations(profile, league, context.comparables, now, !!context.exactOnly);
@@ -659,7 +781,7 @@ export function gearValue(
     leagueId(league) &&
     !leagueId(league).includes('ssf')
   ) {
-    const model = gearModel(item, profile, demand, context, asks?.anchor);
+    const model = gearModel(item, profile, demand, context, league, asks?.anchor);
     if (model)
       return {
         ...base,

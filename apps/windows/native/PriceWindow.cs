@@ -58,6 +58,9 @@ internal sealed partial class PriceWindow : Form
     private readonly Label statusTitle = Ui.Label("Ожидание игры", WindowTheme.Sans(8.5f, FontStyle.Bold), WindowTheme.Foreground);
     private readonly Label statusMeta = Ui.Label("", WindowTheme.Mono(7.5f), WindowTheme.Muted);
     private readonly Panel statusDot = new() { Size = new Size(7, 7), Margin = new Padding(0, 6, 7, 0) };
+    private readonly RateStrip sideRates = new(sidebar: true);
+    private readonly System.Windows.Forms.Timer tickerTimer = new() { Interval = 3000 };
+    private bool tickerPending;
     private readonly System.Windows.Forms.Timer gameWatch = new() { Interval = 3000 };
     private readonly System.Windows.Forms.Timer cooldownTimer = new() { Interval = 1000 };
     private long cooldownUntil;
@@ -241,6 +244,7 @@ internal sealed partial class PriceWindow : Form
 
         tradeWatcher.BuyRequest += target => { if (!IsDisposed) overlay.OpenTrades(target); };
         tradeWatcher.Tick += () => overlay.FollowGame();
+        tickerTimer.Tick += async (_, _) => await LoadTickerAsync();
         gameWatch.Tick += (_, _) => { CheckForGameLaunch(); home.Poll(); if (Visible) UpdateGameStatus(); };
         gameWatch.Start();
         cooldownTimer.Tick += (_, _) =>
@@ -327,6 +331,10 @@ internal sealed partial class PriceWindow : Form
         statusStack.Add(Ui.Row(statusDot, statusTitle));
         statusMeta.Margin = new Padding(0, S(3), 0, 0);
         statusStack.Add(statusMeta);
+        sideRates.Dock = DockStyle.Top;
+        sideRates.Margin = new Padding(0, S(6), 0, 0);
+        sideRates.Visible = game == "poe2";
+        statusStack.Add(sideRates);
         status.Controls.Add(statusStack);
         layout.Controls.Add(status, 0, 2);
         rail.Controls.Add(layout);
@@ -1038,8 +1046,10 @@ internal sealed partial class PriceWindow : Form
         if (Current()) ShowRanking(true);
     }
 
+    private InventoryCheck? inventoryCheck;
     private void ClearPrice(bool capturing = false)
     {
+        inventoryCheck = null;
         ResetCraft();
         if (!capturing) rewardPages.Reset();
         rewardSummary = null;
@@ -1066,7 +1076,8 @@ internal sealed partial class PriceWindow : Form
         string? text;
         try
         {
-            text = await GameHotkey.CopyItemAsync(game, trigger, this.game, preferences.AdvancedItemCopy == true);
+            text = await GameHotkey.CopyItemAsync(game, trigger, this.game, preferences.AdvancedItemCopy == true,
+                point => inventoryCheck = overlay.Inventory.BeginCheck(game, point));
             if (this.game == "poe2" && text is not null && Runeshapes.NeedsScan(text))
             {
                 statusText = "Распознавание наград экспедиции…";
@@ -1327,6 +1338,8 @@ internal sealed partial class PriceWindow : Form
             icon.EndsWith(".png", StringComparison.Ordinal) && ItemArtCache.Allowed(icon) ? icon : null;
         typical = result.Typical;
         exchange = result.Exchange;
+        overlay.KeepPrice();
+        overlay.Inventory.UpdateQuote(inventoryCheck, result);
         total = result.Total;
         currentListings = result.Listings;
         _ = CurrencyIcons.LoadAsync(pages.Worker, game, currentListings.Select(listing => listing.Currency).Distinct());
@@ -1380,9 +1393,45 @@ internal sealed partial class PriceWindow : Form
         }
     }
 
+    private async Task LoadTickerAsync()
+    {
+        if (game != "poe2" || craftLeague == null || tickerPending || quitting) return;
+        if (busy) { tickerTimer.Interval = 2500; return; }
+        string leagueId = craftLeague;
+        tickerPending = true;
+        try
+        {
+            var data = await worker.SendAsync<TickerResult>(new { action = "ticker", game,
+                preferred = leagueId, refreshMarket = CooldownSeconds == 0 });
+            if (quitting || IsDisposed || game != "poe2" || craftLeague != leagueId) return;
+            var quote = data.Ticker?.League == leagueId ? data.Ticker : null;
+            sideRates.ShowRates(quote);
+            overlay.UpdateRates(quote);
+            // Give the existing asynchronous snapshot refresh a second pass.
+            tickerTimer.Interval = tickerTimer.Interval < 3000 ? 5000 : quote == null ? 60_000 : 5 * 60_000;
+        }
+        catch (Exception ex) when (ex is IOException or TradeException or TimeoutException or InvalidOperationException)
+        {
+            if (!IsDisposed) tickerTimer.Interval = 60_000;
+        }
+        finally { tickerPending = false; }
+    }
+
     private void SetLeagues(League[] available, string? selected)
     {
-        if (craftLeague != selected) ResetCraft(clearHistory: true);
+        if (craftLeague != selected || game != "poe2")
+        {
+            ResetCraft(clearHistory: true);
+            sideRates.Visible = game == "poe2";
+            sideRates.ShowRates(null);
+            overlay.UpdateRates(null);
+            tickerTimer.Stop();
+            if (game == "poe2" && selected != null)
+            {
+                tickerTimer.Interval = 400;
+                tickerTimer.Start();
+            }
+        }
         if (quickEstimate?.League is { } scope && scope != selected) quickEstimate = null;
         craftLeague = selected;
         pages.SetLeagues(available, selected);
@@ -1499,6 +1548,7 @@ internal sealed partial class PriceWindow : Form
             WindowTheme.ThemeChanged -= OnThemeChanged;
             currencyMenu.Dispose();
             sellersMenu.Dispose();
+            tickerTimer.Dispose();
             gameWatch.Dispose();
             tradeWatcher.Dispose();
             cooldownTimer.Dispose();

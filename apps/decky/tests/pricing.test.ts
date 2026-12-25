@@ -44,7 +44,13 @@ function fixture() {
   const request = vi.fn(
     async () => new Response('{}', { status: 429, headers: { 'Retry-After': '60' } }),
   );
-  const make = () => createPricing(store, request, () => data.exchange.at);
+  // Exchange.at marks the start of the completed hour. The same snapshot
+  // can contain unique-item pages collected minutes later.
+  const snapshotAt = Math.max(
+    data.exchange.at,
+    ...Object.values(data.uniques).map((page) => page.at),
+  );
+  const make = () => createPricing(store, request, () => snapshotAt);
   return { request, make, prices: make() };
 }
 

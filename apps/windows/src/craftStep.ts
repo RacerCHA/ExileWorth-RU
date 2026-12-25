@@ -16,9 +16,11 @@ import {
   type ObserveOffers,
 } from './craftMarket';
 import type { PriceOptions } from './preferences';
+import { projectCraft, type CraftProjection } from './craftProjection';
 
 type Route = CraftPricing & {
   observe?: ObserveOffers;
+  preview?: CraftPricing['value'];
   previous?: unknown;
   mode?: 'quick' | 'trade' | undefined;
   confirm?: boolean | undefined;
@@ -51,6 +53,7 @@ interface CraftSession {
 }
 
 export interface StepReport extends CraftView {
+  projection?: CraftProjection;
   session?: CraftSession;
   changes?: CraftChange[];
   spent?: number | null;
@@ -353,9 +356,11 @@ export async function craftStep(
     ? 'rare'
     : 'magic';
   const targetScore = route.score?.(projectedItem(plan, rarity));
+  const projection = projectCraft(plan, report, local, route.preview);
   return {
     ...progress,
     ...report,
+    ...(projection ? { projection } : {}),
     ...(validScore(score) && validScore(targetScore) && report.steps?.length
       ? { scoreBefore: score, scoreTarget: targetScore }
       : {}),

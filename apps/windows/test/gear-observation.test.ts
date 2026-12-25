@@ -180,6 +180,61 @@ describe('Instant value without trade', () => {
 });
 
 describe('Gathering comparable asks', () => {
+  it('keeps the explicit stats and implicit section on boots with bonded runes', () => {
+    const { quick } = setup();
+    const explicitMods = [
+      '35% increased Movement Speed',
+      '+132 to maximum Life',
+      '+45% to Fire Resistance',
+      '+41% to Cold Resistance',
+    ];
+    const runeMods = ['+18% to Fire Resistance', 'Bonded: +20 to maximum Life'];
+    const implicitMods = ['+6 to maximum Energy Shield'];
+    const boots = {
+      ...parse(
+        [
+          'Item Class: Boots',
+          'Rarity: Rare',
+          'Observed Item',
+          'Elaborate Sandals',
+          '--------',
+          'Item Level: 82',
+          '--------',
+          ...runeMods.map((line) => line + ' (rune)'),
+          '--------',
+          ...implicitMods.map((line) => line + ' (implicit)'),
+          '--------',
+          ...explicitMods,
+        ].join('\n'),
+      ),
+      sockets: { total: 1, groups: [], maxLinks: 0 },
+    };
+    quick.observe(
+      boots,
+      league,
+      ['a', 'b', 'c'].map((s) =>
+        offer(s, s, 314, 'exalted', {
+          baseType: 'Elaborate Sandals',
+          sockets: [{}],
+          explicitMods,
+          implicitMods,
+          runeMods,
+          enchantMods: ['Grants Skill: Utility'],
+        }),
+      ),
+    );
+    expect(quick.context(league, true).value(boots)).toMatchObject({
+      basis: 'listings',
+      low: 314,
+      high: 314,
+      sample: 3,
+    });
+    const changed = {
+      ...boots,
+      modifiers: boots.modifiers.filter((m) => m.type !== 'implicit'),
+    };
+    expect(quick.context(league, true).value(changed).basis).not.toBe('listings');
+  });
   it('only uses same-base and same-stat offers in the craft context', () => {
     const { quick } = setup();
     const replaced = [

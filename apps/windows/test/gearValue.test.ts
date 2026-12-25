@@ -562,3 +562,221 @@ describe('Offline asking-price estimate', () => {
     expect(value(normal, history(normal)).basis).toBe('listings');
   });
 });
+
+describe('Model price and local correction', () => {
+  const quote = (
+    gear: EquipmentItem,
+    comparables: Comparable[] = [],
+    exactOnly = false,
+  ) =>
+    gearValue(gear, league, {
+      now,
+      comparables,
+      exactOnly,
+      rate: (orb) => (orb === 'chaos' ? 11 : orb === 'divine' ? 310 : undefined),
+    });
+
+  it('uses the median of asks, unaffected by build or extreme tails', () => {
+    const prices = [1, 120, 124, 126, 128, 138, 150, 100000];
+    expect(quote(bow, history(bow, prices))).toMatchObject({
+      basis: 'listings',
+      low: 124,
+      suggested: 127,
+      high: 138,
+    });
+    expect(quote(bow, history(bow, [115, 116, 140]))).toMatchObject({
+      basis: 'listings',
+      suggested: 116,
+    });
+    expect(quote(bow, [], true).suggested).toBeUndefined();
+  });
+
+  it('differentiates weak bases and stacking top rolls beyond the former 8-divine ceiling', () => {
+    const weapon = (totalDps: number) => quote({ ...bow, properties: { totalDps } });
+    expect(weapon(150).suggested!).toBeLessThan(weapon(700).suggested! / 3);
+    const boots = (speed: number) =>
+      quote(
+        equip(
+          'Boots',
+          'Rawhide Boots',
+          '+138 to maximum Life',
+          '+43% to Cold Resistance',
+          '+44% to Lightning Resistance',
+          speed + '% increased Movement Speed',
+          '+27% to Chaos Resistance',
+          '+124 to Evasion Rating',
+        ),
+      );
+    const top = boots(35);
+    expect(top.score).toBeLessThanOrEqual(100);
+    expect(top.suggested!).toBeGreaterThan(310 * 8);
+    expect(top.suggested!).toBeGreaterThan(boots(10).suggested!);
+    expect(top.low!).toBeLessThan(top.suggested!);
+    expect(top.high!).toBeGreaterThan(top.suggested!);
+    const mediocre = quote(
+      equip(
+        'Rings',
+        'Gold Ring',
+        '+53 to maximum Life',
+        '+11% to Fire Resistance',
+        '+18% to Lightning Resistance',
+        '+16 to Strength',
+      ),
+    );
+    expect(mediocre.suggested!).toBeLessThan(2);
+  });
+
+  it('uses independent close pairs in both tails, never a single extreme seller', () => {
+    const cold = quote(ring);
+    const guess = cold.suggested!;
+    for (const factor of [0.08, 12]) {
+      const first = guess * factor;
+      expect(quote(ring, history(ring, [first]))).toEqual(cold);
+      expect(quote(ring, history(ring, [first, first], { key: 'one seller' }))).toEqual(
+        cold,
+      );
+      const pair = history(ring, [first, first * 1.05]);
+      const updated = quote(ring, pair);
+      expect(updated).toMatchObject({ basis: 'model', confidence: 'low' });
+      expect(Math.abs(Math.log(updated.suggested! / first))).toBeLessThan(Math.log(2));
+      expect(quote(ring, pair, true).suggested).toBeUndefined();
+    }
+    expect(quote(ring, history(ring, [1, 5000]))).toEqual(cold);
+    expect(quote(ring, history(ring, [1000000, 1000001]))).toEqual(cold);
+  });
+
+  it('allows a low-confidence consensus with one isolated outlier, never a split market', () => {
+    const cold = quote(ring);
+    const cluster = history(ring, [110, 115, 117, 80000]);
+    const hint = quote(ring, cluster);
+    expect(hint.basis).toBe('model');
+    expect(hint.suggested!).toBeGreaterThan(cold.suggested!);
+    expect(hint.suggested!).toBeLessThan(117);
+    expect(quote(ring, cluster, true).suggested).toBeUndefined();
+    expect(quote(ring, history(ring, [1, 1, 100, 100]))).toEqual(cold);
+  });
+
+  it('requires four recent sellers and consistent grades to relax ordinary rolls only', () => {
+    const changed = (mod: string) =>
+      equip(
+        'Rings',
+        'Amethyst Ring',
+        mod,
+        '+38% to Fire Resistance',
+        '+110 to maximum Life',
+      );
+    const near = changed('+32 to Intelligence');
+    const cold = quote(ring);
+    const prices = [8, 8, 9, 10];
+    const close = history(near, prices);
+    const result = quote(ring, close);
+    expect(result.basis).toBe('model');
+    expect(result.suggested!).toBeLessThan(cold.suggested!);
+    expect(quote(ring, close, true).suggested).toBeUndefined();
+    const profile = gearProfile(near)!;
+    const { grade, ...legacy } = profile;
+    expect(grade).toBeGreaterThan(0);
+    expect(isGearProfile(legacy)).toBe(true);
+    expect(isGearProfile({ ...legacy, grade: -1 })).toBe(false);
+    expect(isGearProfile({ ...legacy, grade: Infinity })).toBe(false);
+    for (const incompatible of [
+      close.slice(1),
+      history(near, prices, { profile: legacy }),
+      history(near, prices, { profile: { ...profile, grade: 120 } }),
+      history(near, prices, { league: 'Standard' }),
+      history(near, prices, { at: now - 0.6 * day }),
+      history(near, prices, { indexed: now - 2 * day }),
+      history(near, prices, { key: 'seller' }),
+      history(changed('+23% to Chaos Resistance'), prices),
+      history({ ...near, corrupted: true }, prices),
+    ])
+      expect(quote(ring, incompatible)).toEqual(cold);
+  });
+});
+
+describe('Cold start and local ask groups', () => {
+  const at = Date.parse('2026-12-26T01:00Z');
+  const rate = (orb: string) =>
+    orb === 'chaos' ? 11 : orb === 'divine' ? 310 : undefined;
+  const quote = (gear: EquipmentItem, clock = at, name = league) =>
+    gearValue(gear, name, { now: clock, rate, comparables: [] });
+  const base = (family: string, n = 3, name = 'Gold Amulet', level = 82) =>
+    item(
+      [
+        'Item Class: Amulets',
+        'Rarity: Magic',
+        name,
+        '--------',
+        'Item Level: ' + level,
+        '--------',
+        '+' + n + ' to Level of all ' + family + ' Skills',
+      ].join('\n'),
+    );
+
+  it('distinguishes a dated ask group from extrapolating across T1 skills or bases', () => {
+    const direct = quote(base('Projectile'));
+    expect(direct).toMatchObject({ basis: 'model', confidence: 'low' });
+    expect(direct.source).toContain('группа · 6 цен · 25.12.2026');
+    expect(direct.sample).toBeUndefined();
+    for (const family of ['Spell', 'Melee', 'Minion']) {
+      const transfer = quote(base(family));
+      expect(transfer.source).toContain('похожие основы T1');
+      expect(transfer.suggested!).toBeLessThan(direct.suggested!);
+      expect(transfer.suggested!).toBeGreaterThan(
+        quote(base(family, 3, 'Jade Amulet')).suggested!,
+      );
+      expect(transfer.low!).toBeLessThan(transfer.suggested! / 2);
+      expect(transfer.high!).toBeGreaterThan(transfer.suggested! * 2);
+    }
+    const original = base('Projectile');
+    for (const other of [
+      quote(original, at - day),
+      quote(original, at + day * 7),
+      quote(original, at, 'Standard'),
+      quote(base('Projectile', 2)),
+      quote(base('Spell', 2)),
+      quote(base('Projectile', 3, 'Gold Amulet', 76)),
+      quote({ ...original, corrupted: true }),
+    ]) {
+      expect(other.source).not.toContain('25.12.2026');
+    }
+    expect(
+      gearValue(original, league, { now: at, rate, comparables: [], exactOnly: true })
+        .suggested,
+    ).toBeUndefined();
+  });
+
+  it('learns an amulet family across bases from four recent sellers without crossing skills', () => {
+    const amulet = (name: string, family = 'Spell', spirit = 44) =>
+      equip(
+        'Amulets',
+        name,
+        '+2 to Level of all ' + family + ' Skills',
+        '+' + spirit + ' to Spirit',
+        '+122 to maximum Life',
+      );
+    const target = amulet('Amber Amulet');
+    const group = (peer: EquipmentItem) =>
+      history(peer, [500, 510, 550, 550]).map((sample, i) => ({
+        ...sample,
+        key: 'seller' + i,
+      }));
+    const check = (comparables: Comparable[], exactOnly = false) =>
+      gearValue(target, league, { now, rate, comparables, exactOnly });
+    const rows = group(amulet('Jade Amulet'));
+    const cold = check([]);
+    const hint = check(rows);
+    expect(hint).toMatchObject({ basis: 'model', confidence: 'low' });
+    expect(hint.source).toContain('группа · местные цены за 12 ч');
+    expect(check(rows, true).suggested).toBeUndefined();
+    for (const samples of [
+      rows.slice(1),
+      rows.map((row) => ({ ...row, key: 'same' })),
+      rows.map((row) => ({ ...row, at: now - day * 0.6 })),
+      rows.map((row) => ({ ...row, league: 'Standard' })),
+      group(amulet('Jade Amulet', 'Projectile')),
+      group(amulet('Jade Amulet', 'Spell', 22)),
+    ])
+      expect(check(samples)).toEqual(cold);
+  });
+});

@@ -281,7 +281,7 @@ internal sealed class GameHotkey : IDisposable
         return ready;
     }
 
-    public static async Task<string?> CopyItemAsync(nint game, Keys trigger, string gameId, bool advanced)
+    public static async Task<string?> CopyItemAsync(nint game, Keys trigger, string gameId, bool advanced, Action<Point>? onCopy = null)
     {
         // Never forward a copy command if the game lost focus after WM_HOTKEY.
         if (game == 0 || ForegroundGame() != game) return null;
@@ -292,6 +292,7 @@ internal sealed class GameHotkey : IDisposable
             await Task.Delay(20);
         }
         if (ForegroundGame() != game) return null;
+        onCopy?.Invoke(Cursor.Position);
         uint start = GetClipboardSequenceNumber();
         if (!SendCopyKeys(gameId, advanced, static events =>
         {

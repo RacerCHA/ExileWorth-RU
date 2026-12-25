@@ -30,6 +30,16 @@ const store = new LocalStore(undefined);
 const clock = () => epoch;
 const rates = new QuickMarket(store, clock);
 const quick = new QuickPrice(rates, store, clock);
+it('shows consistent currency crosses only for a matching, fresh PoE 2 league', () => {
+  const snapshot = rates.ticker(startLeague);
+  expect(snapshot?.exPerDiv).toBe(rates.rate(startLeague, 'divine'));
+  expect(snapshot?.exPerChaos).toBe(rates.rate(startLeague, 'chaos'));
+  expect(snapshot?.chaosPerDiv).toBeCloseTo(snapshot!.exPerDiv / snapshot!.exPerChaos);
+  expect(rates.ticker('unknown league')).toBeNull();
+  expect(
+    new QuickMarket(store, () => epoch + 25 * 3600000).ticker(startLeague),
+  ).toBeNull();
+});
 const league = startLeague;
 const market = (volume: Record<string, number>, name = league) => ({
   league: name,

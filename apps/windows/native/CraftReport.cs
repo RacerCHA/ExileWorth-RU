@@ -6,7 +6,7 @@ namespace ExileWorth.Windows;
 /// <summary>One non-activating surface with the same wheel and thumb as the listings.</summary>
 internal sealed class CraftReport : ScrollList
 {
-    private enum Part { Notice, Compare, Progress, Settings, Chances, Target, Expensive, Costs, Slots, Budget, Limit, Steps, Step, Market, Quote, More, Note }
+    private enum Part { Notice, Compare, Projection, Progress, Settings, Chances, Target, Expensive, Costs, Slots, Budget, Limit, Steps, Step, Market, Quote, More, Note }
     private sealed record Row(Part Part, int Height, string Text = "", int Index = 0, int ActionHeight = 0, string? Icon = null);
     private readonly List<Row> rows = [];
     private readonly System.Windows.Forms.Timer pulse = new() { Interval = 60 };
@@ -104,6 +104,8 @@ internal sealed class CraftReport : ScrollList
             else if (part == Part.Expensive) hint = report!.Local
                 ? "Шанс получить свойство при нижней границе оценки от указанной цены. Продажа не гарантирована."
                 : "Шанс получить свойство при медиане цен аналогов от указанной суммы. Продажа не гарантирована.";
+            else if (part == Part.Projection)
+                hint = report!.Projection!.Summary + "\nПромах означает, что весь оставшийся план не дал нужного свойства.";
             else if (part == Part.Costs)
                 hint = "Всё в сферах возвышения. Средний расход учитывает раннюю остановку. " +
                     (report!.Estimate is not null ? "Средняя прибыль равна приросту цены за вычетом расходов на сферы."
@@ -158,6 +160,7 @@ internal sealed class CraftReport : ScrollList
         }
 
         if (report.OfferComparison) rows.Add(new(Part.Compare, S(45)));
+        if (report.Projection is not null) rows.Add(new(Part.Projection, S(116)));
         if (report.Expected is not null && report.Maximum is not null)
             rows.Add(new(Part.Costs, S(68)));
         if (!string.IsNullOrWhiteSpace(report.Target))
@@ -300,6 +303,9 @@ internal sealed class CraftReport : ScrollList
                     Meter(g, new Rectangle(S(10), y + h - S(13), w - S(20), S(5)), probability.Value, tint);
                 }
                 break;
+            case Part.Projection:
+                DrawProjection(g, bounds, report!.Projection!);
+                break;
             case Part.Costs:
                 Metric(g, bounds, 0, "Средний расход", report!.Expected, WindowTheme.Foreground);
                 Metric(g, bounds, 1, "Макс. расход", report.Maximum, report.Maximum > report.Budget ? Copper : Gold);
@@ -389,6 +395,22 @@ internal sealed class CraftReport : ScrollList
         }
         var reason = new Rectangle(S(52), y + S(47) + row.ActionHeight, width, bounds.Height - row.ActionHeight - S(58));
         TextRenderer.DrawText(g, row.Text, Font, PriceArt.WithIcon(this, g, row.Icon, reason, 20), WindowTheme.Body, Wrap);
+    }
+
+    private void DrawProjection(Graphics g, Rectangle bounds, CraftProjection forecast)
+    {
+        int y = bounds.Y, w = bounds.Width;
+        var left = new Rectangle(S(9), y, w - S(154), S(26));
+        var right = new Rectangle(w - S(145), y, S(136), S(26));
+        Label(g, forecast.Heading, Strong, left, forecast.Uncertain ? Gold : Ice);
+        Label(g, "Промах " + Percent(forecast.MissChance), Caption, right,
+            forecast.MissChance > .5 ? Copper : WindowTheme.Body, TextFormatFlags.Right);
+        Metric(g, bounds, 0, "Сейчас", forecast.Before.Price, WindowTheme.Foreground, S(27));
+        Metric(g, bounds, 1, "При успехе", forecast.Success.Price, Ice, S(27));
+        Metric(g, bounds, 2, "Для окупаемости", forecast.BreakEven, Gold, S(27));
+        Label(g, "Цена при успехе", Caption, new Rectangle(S(9), y + S(88), S(123), S(24)), WindowTheme.Secondary);
+        var range = PriceArt.WithIcon(this, g, "exalted", new Rectangle(S(137), y + S(88), w - S(146), S(24)), 17);
+        Label(g, forecast.Success.Range, Caption, range, WindowTheme.Body);
     }
 
     private void DrawSettings(Graphics g, Rectangle bounds)

@@ -101,7 +101,7 @@ internal sealed class TradeException(string message, string? code = null, double
 internal record LeagueResult(League[] Leagues, string? Selected);
 internal record ItemPreview(string ItemName, Modifier[] Filters, bool Equipment = false, bool MissingTiers = false,
     bool TierFallback = false, bool TierEmpty = false, bool TierInferred = false, QuickEstimate? Estimate = null,
-    string? IconName = null)
+    string? IconName = null, int[]? Cells = null, bool CanSalvage = false)
 {
     public bool WaitForSearch(PriceOptions? options, string game = "poe2") =>
         game == "poe2" && ((Equipment && (TierEmpty || TierFallback)) || options?.AutoCompare == false);

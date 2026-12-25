@@ -1,6 +1,8 @@
 import type { EquipmentItem, ParsedItem } from '@vaaluation/shared-types';
 import {
   EXALTED_ID,
+  CHAOS_ID,
+  DIVINE_ID,
   exchangeQuantity,
   type CurrencyHistoryClient,
 } from '@vaaluation/trade-client';
@@ -22,7 +24,7 @@ import type { GearExplanation } from './gearDemand';
 
 export const startLeague = data.league;
 export const userAgent =
-  'CHApoe-Overlay/0.4.3 (https://github.com/RacerCHA/ExileWorth-RU)';
+  'CHApoe-Overlay/0.5.0 (https://github.com/RacerCHA/ExileWorth-RU)';
 const catalog: Record<string, string[]> = data.items;
 const byName = new Map<string, string[]>(),
   byTradeId = new Map<string, string>();
@@ -220,6 +222,29 @@ export class QuickMarket {
       if (isRate(row)) return { row, at: sheet.at };
     }
   }
+  // The cross rate is meaningful only if both legs are from the same
+  // completed hour and the same league. Never borrow the model's stale rates.
+  ticker(league: string) {
+    const now = this.clock();
+    for (const sheet of [this.sheet, ...this.history]) {
+      if (!fresh(sheet.at, now, 24 * HOUR)) continue;
+      const rows = sheet.leagues[league];
+      const div = rows?.[DIVINE_ID],
+        chaos = rows?.[CHAOS_ID];
+      if (!isRate(div) || !isRate(chaos)) continue;
+      const cross = div[0] / chaos[0];
+      if (cross > 0 && Number.isFinite(cross))
+        return {
+          league,
+          at: sheet.at,
+          exPerDiv: div[0],
+          exPerChaos: chaos[0],
+          chaosPerDiv: cross,
+        };
+    }
+    return null;
+  }
+
   rate(league: string, trade: string): number | undefined {
     if (trade === 'exalted') return 1;
     const id = byTradeId.get(trade);

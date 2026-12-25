@@ -38,6 +38,8 @@ internal sealed partial class PriceWindow
         });
         if (IsDisposed || quitting || nextCapture != null) return;
         quickEstimate = preview.Estimate;
+        overlay.Inventory.Record(inventoryCheck, preview);
+        overlay.KeepPrice();
         itemName = CurrencyText.Name(preview.ItemName);
         itemIconName = preview.IconName;
         hasItem = true;
