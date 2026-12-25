@@ -135,6 +135,9 @@ internal static class FormsCheck
         var amulet = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
             text = "Item Class: Amulets\nRarity: Magic\nGold Amulet of Combat\n--------\nItem Level: 82\n--------\n+3 to Level of all Melee Skills" })).GetAwaiter().GetResult();
         if (amulet.Cells is not [1,1] || amulet.CanSalvage || amulet.Estimate is null) throw new Exception("Magic crafting base lacks protection.");
+        var belt = Task.Run(() => worker.SendAsync<ItemPreview>(new { action = "preview", game = "poe2",
+            text = "Item Class: Belts\nRarity: Rare\nHeavy Duty\nHeavy Belt\n--------\nItem Level: 82\n--------\n+32 to Strength\n+22% to Chaos Resistance\n+240 to Armour" })).GetAwaiter().GetResult();
+        if (belt.CanSalvage || belt.Estimate is null) throw new Exception("Uncertain belt estimate was marked for salvage.");
         InventoryChecks.Verify(overlay, preview, bow, Render);
         if (!overlay.ItemTabVisible) throw new Exception("Open price tab is not eligible for a repeat press.");
         overlay.TogglePrice(0, false);

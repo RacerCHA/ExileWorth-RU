@@ -1471,5 +1471,620 @@
     ],
     "frozenAt": "2026-12-25T19:34:15.000Z",
     "reviewed": ["Amulets / magic"]
+  },
+  "validation": {
+    "frozenAt": "2026-12-25T19:43:50.000Z",
+    "revision": "cc6de8c4670c88775691a7b11654cb9537314ede",
+    "reviewed": ["Amulets / magic", "Boots / rare", "Rings / rare"],
+    "league": "Conquerors of Wraeclast",
+    "observed": "2026-12-25T19:46:53.398Z",
+    "rateAt": "2026-12-25T10:00:00.000Z",
+    "rates": {
+      "chaos": 13.0844,
+      "divine": 313.984,
+      "exalted": 1
+    },
+    "offers": [
+      {
+        "slot": "Rings",
+        "base": "Unset Ring",
+        "level": 82,
+        "mods": [
+          "Grants 1 additional Skill Slot (implicit)",
+          "26% increased Cold Damage",
+          "18% increased Lightning Damage",
+          "+121 to maximum Life",
+          "+25 to Strength",
+          "+11 to Intelligence",
+          "+40% to Fire Resistance"
+        ],
+        "price": ["exalted", 3],
+        "beforeReview": 49
+      },
+      {
+        "slot": "Rings",
+        "base": "Lazuli Ring",
+        "level": 79,
+        "mods": [
+          "+23 to maximum Mana (implicit)",
+          "20% increased Cold Damage",
+          "+131 to maximum Life",
+          "9% increased Rarity of Items found",
+          "+29 to Strength",
+          "+34% to Fire Resistance"
+        ],
+        "price": ["exalted", 4],
+        "beforeReview": 21
+      },
+      {
+        "slot": "Rings",
+        "base": "Lazuli Ring",
+        "level": 81,
+        "mods": [
+          "+22 to maximum Mana (implicit)",
+          "Adds 13 to 20 Cold damage to Attacks",
+          "+148 to Evasion Rating",
+          "+128 to maximum Life",
+          "+31 to Strength",
+          "+35% to Fire Resistance",
+          "66% increased Mana Regeneration Rate"
+        ],
+        "price": ["exalted", 5],
+        "beforeReview": 34
+      },
+      {
+        "slot": "Rings",
+        "base": "Unset Ring",
+        "level": 69,
+        "mods": [
+          "Grants 1 additional Skill Slot (implicit)",
+          "Adds 2 to 3 Physical Damage to Attacks",
+          "+119 to maximum Life",
+          "+114 to maximum Mana",
+          "+26 to Strength",
+          "Gain 9 Mana per enemy killed",
+          "+33% to Fire Resistance"
+        ],
+        "price": ["exalted", 5],
+        "beforeReview": 13
+      },
+      {
+        "slot": "Rings",
+        "base": "Gold Ring",
+        "level": 78,
+        "mods": [
+          "6% increased Rarity of Items found (implicit)",
+          "+121 to maximum Life",
+          "+83 to maximum Mana",
+          "+26 to Strength",
+          "+38% to Fire Resistance",
+          "Gain 19 Mana per enemy killed"
+        ],
+        "price": ["exalted", 8],
+        "beforeReview": 23
+      },
+      {
+        "slot": "Rings",
+        "base": "Iron Ring",
+        "level": 79,
+        "mods": [
+          "Adds 1 to 4 Physical Damage to Attacks (implicit)",
+          "+129 to maximum Life",
+          "+102 to maximum Mana",
+          "+26 to Strength",
+          "+38% to Fire Resistance"
+        ],
+        "price": ["exalted", 8],
+        "beforeReview": 36
+      },
+      {
+        "slot": "Rings",
+        "base": "Lazuli Ring",
+        "level": 79,
+        "mods": [
+          "+30 to maximum Mana (implicit)",
+          "+119 to maximum Life",
+          "+31 to Strength",
+          "+40% to Fire Resistance",
+          "Gain 21 Mana per enemy killed"
+        ],
+        "price": ["exalted", 11],
+        "beforeReview": 25
+      },
+      {
+        "slot": "Rings",
+        "base": "Pearl Ring",
+        "level": 81,
+        "mods": [
+          "7% increased Cast Speed (implicit)",
+          "12% increased Chaos Damage",
+          "+131 to maximum Life",
+          "+22 to maximum Mana",
+          "9% increased Rarity of Items found",
+          "+25 to Strength",
+          "+40% to Fire Resistance"
+        ],
+        "price": ["chaos", 1],
+        "beforeReview": 22
+      },
+      {
+        "slot": "Rings",
+        "base": "Unset Ring",
+        "level": 82,
+        "mods": [
+          "Grants 1 additional Skill Slot (implicit)",
+          "+122 to maximum Life",
+          "+80 to maximum Mana",
+          "11% increased Rarity of Items found",
+          "+28 to Strength",
+          "Gain 19 Mana per enemy killed",
+          "+35% to Fire Resistance"
+        ],
+        "price": ["chaos", 1],
+        "beforeReview": 18
+      },
+      {
+        "slot": "Rings",
+        "base": "Ruby Ring",
+        "level": 75,
+        "mods": [
+          "+20% to Fire Resistance (implicit)",
+          "22% increased Cold Damage",
+          "+127 to maximum Life",
+          "+111 to maximum Mana",
+          "+26 to Strength",
+          "+33% to Fire Resistance",
+          "1.7 Life Regeneration per second"
+        ],
+        "price": ["chaos", 1],
+        "beforeReview": 28
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 82,
+        "rarity": "magic",
+        "mods": [
+          "14% increased Rarity of Items found (implicit)",
+          "25% increased Evasion Rating",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 82,
+        "rarity": "magic",
+        "mods": [
+          "19% increased Rarity of Items found (implicit)",
+          "+108 to maximum Mana",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 82,
+        "rarity": "magic",
+        "mods": [
+          "19% increased Rarity of Items found (implicit)",
+          "40% increased Evasion Rating",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 82,
+        "rarity": "magic",
+        "mods": [
+          "17% increased Rarity of Items found (implicit)",
+          "43% increased Spell Damage",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 82,
+        "rarity": "magic",
+        "mods": [
+          "15% increased Rarity of Items found (implicit)",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 83,
+        "rarity": "magic",
+        "mods": [
+          "12% increased Rarity of Items found (implicit)",
+          "+14 to maximum Life",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 83,
+        "rarity": "magic",
+        "mods": [
+          "14% increased Rarity of Items found (implicit)",
+          "+187 to Accuracy Rating",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 82,
+        "rarity": "magic",
+        "mods": [
+          "16% increased Rarity of Items found (implicit)",
+          "32% increased Armour",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 82,
+        "rarity": "magic",
+        "mods": [
+          "16% increased Rarity of Items found (implicit)",
+          "42% increased Spell Damage",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 82,
+        "rarity": "magic",
+        "mods": [
+          "20% increased Rarity of Items found (implicit)",
+          "46% increased Evasion Rating",
+          "+3 to Level of all Minion Skills"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 4100
+      },
+      {
+        "slot": "Boots",
+        "base": "Daggerfoot Shoes",
+        "level": 80,
+        "props": ["Evasion Rating: 162", "Energy Shield: 50"],
+        "mods": [
+          "30% increased Movement Speed",
+          "16% increased Evasion and Energy Shield",
+          "+112 to maximum Life",
+          "+35% to Lightning Resistance",
+          "2.3 Life Regeneration per second",
+          "+124 to Stun Threshold"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 7.5
+      },
+      {
+        "slot": "Boots",
+        "base": "Drakeskin Boots",
+        "level": 80,
+        "props": ["Evasion Rating: 334"],
+        "mods": [
+          "30% increased Movement Speed",
+          "+79 to Evasion Rating",
+          "+111 to maximum Life",
+          "+38% to Lightning Resistance",
+          "+29 to Stun Threshold",
+          "45% reduced Chill Duration on you"
+        ],
+        "price": ["exalted", 2],
+        "beforeReview": 23
+      },
+      {
+        "slot": "Boots",
+        "base": "Quickslip Shoes",
+        "level": 80,
+        "props": ["Evasion Rating: 134", "Energy Shield: 41"],
+        "mods": [
+          "30% increased Movement Speed",
+          "+118 to maximum Life",
+          "30% reduced Attribute Requirements",
+          "+36% to Lightning Resistance"
+        ],
+        "price": ["exalted", 3],
+        "beforeReview": 22
+      },
+      {
+        "slot": "Boots",
+        "base": "Charmed Shoes",
+        "level": 82,
+        "props": ["Evasion Rating: 128", "Energy Shield: 39"],
+        "mods": [
+          "30% increased Movement Speed",
+          "+107 to maximum Life",
+          "+59 to maximum Mana",
+          "+36% to Lightning Resistance",
+          "+81 to Stun Threshold",
+          "54% reduced Freeze Duration on you"
+        ],
+        "price": ["exalted", 3],
+        "beforeReview": 19
+      },
+      {
+        "slot": "Boots",
+        "base": "Dragonscale Boots",
+        "level": 78,
+        "props": ["Evasion Rating: 244"],
+        "mods": [
+          "30% increased Movement Speed",
+          "+108 to maximum Life",
+          "+99 to maximum Mana",
+          "35% reduced Attribute Requirements",
+          "+39% to Lightning Resistance",
+          "+6 to Stun Threshold"
+        ],
+        "price": ["exalted", 3],
+        "beforeReview": 52
+      },
+      {
+        "slot": "Boots",
+        "base": "Dragonscale Boots",
+        "level": 82,
+        "props": ["Evasion Rating: 295"],
+        "mods": [
+          "30% increased Movement Speed",
+          "21% increased Evasion Rating",
+          "+100 to maximum Life",
+          "+36% to Lightning Resistance",
+          "+310 to Stun Threshold",
+          "42% reduced Shock duration on you"
+        ],
+        "price": ["exalted", 3],
+        "beforeReview": 11
+      },
+      {
+        "slot": "Boots",
+        "base": "Quickslip Shoes",
+        "level": 81,
+        "props": ["Evasion Rating: 134", "Energy Shield: 41"],
+        "mods": [
+          "30% increased Movement Speed",
+          "+106 to maximum Life",
+          "+27 to Intelligence",
+          "+36% to Lightning Resistance"
+        ],
+        "price": ["exalted", 4],
+        "beforeReview": 63
+      },
+      {
+        "slot": "Boots",
+        "base": "Apostle Leggings",
+        "level": 76,
+        "props": ["Armour: 168", "Energy Shield: 46"],
+        "mods": [
+          "30% increased Movement Speed",
+          "25% increased Armour and Energy Shield",
+          "+37% to Lightning Resistance",
+          "+304 to Stun Threshold",
+          "59% reduced Shock duration on you",
+          "+105 to maximum Life"
+        ],
+        "price": ["exalted", 4],
+        "beforeReview": 10
+      },
+      {
+        "slot": "Boots",
+        "base": "Daggerfoot Shoes",
+        "level": 81,
+        "props": ["Evasion Rating: 182", "Energy Shield: 56"],
+        "mods": [
+          "30% increased Movement Speed",
+          "30% increased Evasion and Energy Shield",
+          "+105 to maximum Life",
+          "20% reduced Attribute Requirements",
+          "+37% to Lightning Resistance",
+          "+42 to Stun Threshold",
+          "54% reduced Chill Duration on you"
+        ],
+        "price": ["exalted", 4],
+        "beforeReview": 12
+      },
+      {
+        "slot": "Boots",
+        "base": "Blacksteel Sabatons",
+        "level": 80,
+        "props": ["Armour: 154", "Evasion Rating: 140"],
+        "mods": [
+          "30% increased Movement Speed",
+          "+10 to maximum Mana",
+          "+36% to Lightning Resistance",
+          "+6 to Stun Threshold",
+          "51% reduced Freeze Duration on you",
+          "+104 to maximum Life"
+        ],
+        "price": ["exalted", 4],
+        "beforeReview": 12
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 81,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "25% increased Stun Threshold (implicit)",
+          "+210 to Armour",
+          "+128 to maximum Life",
+          "35% increased Flask Mana Recovery rate",
+          "+39% to Fire Resistance",
+          "+35% to Cold Resistance",
+          "34% increased Flask Charges gained"
+        ],
+        "price": ["exalted", 40],
+        "beforeReview": 13
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 82,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "28% increased Stun Threshold (implicit)",
+          "+156 to maximum Life",
+          "23% increased Charm Effect Duration",
+          "+38% to Fire Resistance",
+          "+40% to Cold Resistance",
+          "+197 to Stun Threshold",
+          "25 to 43 Physical Thorns damage"
+        ],
+        "price": ["chaos", 8],
+        "beforeReview": 40
+      },
+      {
+        "slot": "Belts",
+        "base": "Heavy Belt",
+        "level": 82,
+        "mods": [
+          "Has 1 Charm Slot (implicit)",
+          "25% increased Stun Threshold (implicit)",
+          "+118 to maximum Life",
+          "31% increased Flask Life Recovery rate",
+          "+37% to Fire Resistance",
+          "+39% to Cold Resistance",
+          "21.1 Life Regeneration per second",
+          "Flasks gain 0.52 charges per Second"
+        ],
+        "price": ["chaos", 9],
+        "beforeReview": 8.3
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 70,
+        "mods": [
+          "20% increased Rarity of Items found (implicit)",
+          "+125 to maximum Life",
+          "5% increased maximum Life",
+          "+50 to Spirit",
+          "+2 to Level of all Spell Skills",
+          "+16% to Fire Resistance",
+          "17% of Damage taken Recouped as Mana"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 780
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 81,
+        "mods": [
+          "19% increased Rarity of Items found (implicit)",
+          "49% increased Armour",
+          "+110 to maximum Life",
+          "+42 to Spirit",
+          "+2 to Level of all Spell Skills",
+          "+11 to all Attributes",
+          "+29 to Strength"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 250
+      },
+      {
+        "slot": "Amulets",
+        "base": "Bloodstone Amulet",
+        "level": 53,
+        "mods": [
+          "+38 to maximum Life (implicit)",
+          "+130 to Accuracy Rating",
+          "+119 to maximum Life",
+          "+42 to Spirit",
+          "+2 to Level of all Spell Skills",
+          "+6 to Intelligence",
+          "48% increased Mana Regeneration Rate"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 48
+      },
+      {
+        "slot": "Amulets",
+        "base": "Jade Amulet",
+        "level": 82,
+        "mods": [
+          "+13 to Dexterity (implicit)",
+          "21% increased Evasion Rating",
+          "+121 to maximum Life",
+          "+46 to Spirit",
+          "+2 to Level of all Spell Skills",
+          "+29 to Strength",
+          "11% of Damage taken Recouped as Life"
+        ],
+        "price": ["divine", 1],
+        "beforeReview": 330
+      },
+      {
+        "slot": "Amulets",
+        "base": "Amber Amulet",
+        "level": 81,
+        "mods": [
+          "+10 to Strength (implicit)",
+          "24% increased Evasion Rating",
+          "+103 to maximum Life",
+          "+44 to Spirit",
+          "+2 to Level of all Spell Skills",
+          "+20 to Strength"
+        ],
+        "price": ["chaos", 30],
+        "beforeReview": 180
+      },
+      {
+        "slot": "Amulets",
+        "base": "Gold Amulet",
+        "level": 53,
+        "mods": [
+          "12% increased Rarity of Items found (implicit)",
+          "+118 to maximum Life",
+          "+82 to maximum Mana",
+          "+35 to Spirit",
+          "+2 to Level of all Spell Skills",
+          "4.4 Life Regeneration per second",
+          "10% of Damage taken Recouped as Mana"
+        ],
+        "price": ["chaos", 40],
+        "beforeReview": 28
+      },
+      {
+        "slot": "Amulets",
+        "base": "Azure Amulet",
+        "level": 82,
+        "mods": [
+          "30% increased Mana Regeneration Rate (implicit)",
+          "+34 to maximum Energy Shield",
+          "+152 to maximum Life",
+          "+46 to Spirit",
+          "+2 to Level of all Spell Skills"
+        ],
+        "price": ["chaos", 40],
+        "beforeReview": 240
+      }
+    ]
   }
 }

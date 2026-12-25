@@ -14,6 +14,54 @@
       "currency": "divine"
     },
     {
+      "observed": "2026-12-25T19:34:45.405Z",
+      "slot": "amulet",
+      "rarity": "magic",
+      "base": "Gold Amulet",
+      "level": [82, 83],
+      "sockets": 0,
+      "ranges": [["# to level of all melee skills", 3, 3]],
+      "count": 10,
+      "median": 29.0,
+      "currency": "divine"
+    },
+    {
+      "observed": "2026-12-25T19:46:21.419Z",
+      "slot": "amulet",
+      "rarity": "magic",
+      "base": "Gold Amulet",
+      "level": [82, 83],
+      "sockets": 0,
+      "ranges": [["# to level of all minion skills", 3, 3]],
+      "count": 10,
+      "median": 1.0,
+      "currency": "divine"
+    },
+    {
+      "observed": "2026-12-25T19:48:00.515Z",
+      "slot": "amulet",
+      "rarity": "magic",
+      "base": "Gold Amulet",
+      "level": [82, 83],
+      "sockets": 0,
+      "ranges": [["# to level of all spell skills", 3, 3]],
+      "count": 9,
+      "median": 13,
+      "currency": "divine"
+    },
+    {
+      "observed": "2026-12-25T19:48:07.663Z",
+      "slot": "amulet",
+      "rarity": "magic",
+      "base": "Gold Amulet",
+      "level": [82, 83],
+      "sockets": 0,
+      "ranges": [["# to level of all trap skills", 3, 3]],
+      "count": 10,
+      "median": 5.0,
+      "currency": "chaos"
+    },
+    {
       "observed": "2026-12-25T19:28:50.946Z",
       "slot": "amulet",
       "rarity": "rare",

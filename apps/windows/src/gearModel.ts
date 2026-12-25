@@ -89,6 +89,32 @@ export function priceGrade(profile: GearProfile, demand: Demand) {
     const ready = mobility * unit((strong - 0.5) / 2);
     score -= (1 - ready) * Math.min(24, Math.max(0, score - 15) * 0.9);
   }
+  // Life, a single elemental resistance and ordinary movement speed
+  // are common entry-level defences. Several weak utility rolls do not
+  // make this a premium item. Leave genuinely strong packages alone.
+  if (
+    (boots || slot === 'ring') &&
+    profile.rarity === 'rare' &&
+    !profile.flags &&
+    resistances.length === 1 &&
+    profile.stats.some((s) => s[2] === 'elemental') &&
+    rolls.some((f) => f.key === 'life') &&
+    !demand.features.some((f) => f.key === 'chaosRes') &&
+    profile.stats.filter((s) => s[2] === 'premium').length <= (movement ? 1 : 0)
+  ) {
+    let support = 0;
+    for (const f of rolls) {
+      if (f.key === 'life' || f.key === 'res') continue;
+      if (f.key === 'speed') {
+        support += unit((movement - 0.87) / 0.13);
+        continue;
+      }
+      if (f.key === 'skill' || f.key === 'spirit' || f.tier === 1) support++;
+      else support += unit((f.quality - 0.7) / 0.3);
+    }
+    const discount = (boots ? 0.65 : 0.45) * (1 - unit(support));
+    score -= discount * Math.max(0, score - 15);
+  }
   if (slot === 'gloves') {
     // Attack speed and attributes can occur together on inexpensive
     // gloves. What makes them stand out is additional damage or utility.
@@ -193,6 +219,7 @@ export function gearModel(
     league,
     context.now ?? Date.now(),
     divine,
+    chaos,
     topSkillBase(profile, demand),
   );
   let neutral = midpoint(grade);

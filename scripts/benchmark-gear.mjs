@@ -13,7 +13,9 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const baseline = '67a262d04abb4859aec6f44a57e41c1a503fbfc9';
 const sample =
   process.argv[2] ?? join(root, 'apps/windows/test/fixtures/gear-asks-2026-12.json');
-const { history, development, evaluation } = JSON.parse(await readFile(sample, 'utf8'));
+const { history, development, evaluation, validation } = JSON.parse(
+  await readFile(sample, 'utf8'),
+);
 
 // Read the pinned sources from Git without changing the worktree or using a
 // new parser on the old algorithm. Only fixed workspace paths are resolved.
@@ -207,16 +209,19 @@ function signature(item) {
   ]);
 }
 const seen = new Set([...history.offers, ...(development?.offers ?? [])].map(signature));
-if (evaluation)
+let previous = development ?? history;
+for (const batch of [evaluation, validation]) {
+  if (!batch) continue;
   assert.ok(
-    Date.parse(evaluation.observed) >
-      Date.parse(development?.observed ?? history.observed),
+    Date.parse(batch.observed) > Date.parse(previous.observed),
     'Evaluate on later offers only',
   );
-for (const item of evaluation?.offers ?? []) {
-  const key = signature(item);
-  assert.ok(!seen.has(key), 'Duplicate evaluation item ' + item.base);
-  seen.add(key);
+  for (const item of batch.offers) {
+    const key = signature(item);
+    assert.ok(!seen.has(key), 'Duplicate evaluation item ' + item.base);
+    seen.add(key);
+  }
+  previous = batch;
 }
 const dir = await mkdtemp(join(tmpdir(), 'chapoe-replay-'));
 try {
@@ -224,7 +229,7 @@ try {
   const after = await bundle(dir, 'new');
   const training = replay(history, before, after);
   const fit = training.filter((r) => r.baseline);
-  assert.ok(fit.length > 0 && (development || evaluation));
+  assert.ok(fit.length > 0 && (development || evaluation || validation));
   // A deliberately simple alternative to test the global-bias hypothesis.
   // Never fit this multiplier on any of the evaluated offers.
   const scale = Math.exp(median(fit.map((r) => Math.log(r.ask / r.baseline))));
@@ -240,6 +245,7 @@ try {
         },
         development: development && report(development, before, after, scale),
         evaluation: evaluation && report(evaluation, before, after, scale),
+        validation: validation && report(validation, before, after, scale),
       },
       null,
       2,

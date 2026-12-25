@@ -40,6 +40,7 @@ import { craftReport } from './craftMarket';
 import { craftStep } from './craftStep';
 import { BulkBook } from './bulk';
 import { QuickPrice } from './quickPrice';
+import { itemSlot } from './gearDemand';
 import { LocalStore } from './localStore';
 import { QuickMarket, userAgent } from './quickMarket';
 import type { PriceOptions } from './preferences';
@@ -543,6 +544,8 @@ async function run() {
               item.kind === 'equipment' &&
               item.identified &&
               item.rarity === 'rare' &&
+              // The belt sample is still biased low in both validation rounds.
+              itemSlot(item) !== 'belt' &&
               !item.veiled &&
               item.influences.length === 0 &&
               !item.modifiers.some((m) =>

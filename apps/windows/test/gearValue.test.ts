@@ -713,18 +713,27 @@ describe('Cold start and local ask groups', () => {
       ].join('\n'),
     );
 
-  it('distinguishes a dated ask group from extrapolating across T1 skills or bases', () => {
+  it('keeps the five T1 amulet markets separate, including quotes in chaos', () => {
     const direct = quote(base('Projectile'));
     expect(direct).toMatchObject({ basis: 'model', confidence: 'low' });
     expect(direct.source).toContain('группа · 6 цен · 25.12.2026');
     expect(direct.sample).toBeUndefined();
-    for (const family of ['Spell', 'Melee', 'Minion']) {
-      const transfer = quote(base(family));
+    const melee = quote(base('Melee'));
+    const spell = quote(base('Spell'));
+    const minion = quote(base('Minion'));
+    const trap = quote(base('Trap'));
+    expect(melee.suggested!).toBeGreaterThan(direct.suggested!);
+    expect(direct.suggested!).toBeGreaterThan(spell.suggested!);
+    expect(spell.suggested!).toBeGreaterThan(5 * minion.suggested!);
+    expect(minion.suggested!).toBeLessThan(400);
+    expect(trap.suggested!).toBeLessThan(90);
+    // Only the projectile snapshot was available then.
+    const early = Date.parse('2026-12-25T19:31Z');
+    expect(quote(base('Projectile'), early).source).toContain('группа');
+    expect(quote(base('Minion'), early).source).not.toContain('25.12.2026');
+    for (const family of ['Spell', 'Melee', 'Minion', 'Trap', 'Projectile']) {
+      const transfer = quote(base(family, 3, 'Jade Amulet'));
       expect(transfer.source).toContain('похожие основы T1');
-      expect(transfer.suggested!).toBeLessThan(direct.suggested!);
-      expect(transfer.suggested!).toBeGreaterThan(
-        quote(base(family, 3, 'Jade Amulet')).suggested!,
-      );
       expect(transfer.low!).toBeLessThan(transfer.suggested! / 2);
       expect(transfer.high!).toBeGreaterThan(transfer.suggested! * 2);
     }

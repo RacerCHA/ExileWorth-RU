@@ -110,13 +110,14 @@ const presets = survey.groups.map((group) => ({
 }));
 
 // These aggregates are asking prices for observed combinations. They never
-// qualify as strict listings. For a T1 crafting amulet with a different
-// skill family, only use the matching roll as a discounted, labelled prior.
+// qualify as strict listings. A +3 to minion skills can trade far below
+// a +3 to projectiles on an otherwise identical base. Never swap schools.
 export function groupPrior(
   profile: GearProfile,
   league: string,
   now: number,
   divine: number,
+  chaos: number,
   topSkillBase: boolean,
 ): ModelAnchor | undefined {
   if (!potential(profile) || leagueId(league) !== leagueId(survey.league)) return;
@@ -138,42 +139,36 @@ export function groupPrior(
     )
       continue;
     const remaining = rolls(profile);
-    let differentSkill = false;
     const matches = group.ranges.every(({ key, min, max }) => {
       const index = remaining.findIndex(
         ([shape, values, kind]) =>
-          (key === 'elemental'
-            ? kind === key
-            : shape === key || (skillGroup && kind === 'premium')) &&
+          (key === 'elemental' ? kind === key : shape === key) &&
           values.length === 1 &&
           values[0]! >= min &&
           values[0]! <= max,
       );
       if (index < 0) return false;
-      if (skillGroup && remaining[index]![0] !== key) differentSkill = true;
       remaining.splice(index, 1);
       return true;
     });
     if (!matches || remaining.some(important)) continue;
     // Never suggest a bargain price for a substantially better item.
     if (group.maxGrade && (!profile.grade || profile.grade > group.maxGrade)) continue;
-    const conversion =
-      group.currency === 'exalted' ? 1 : group.currency === 'divine' ? divine : undefined;
+    const conversion = ({ exalted: 1, divine, chaos } as Record<string, number>)[
+      group.currency
+    ];
     if (!conversion || !Number.isFinite(conversion) || conversion <= 0) return;
     const magic = group.rarity === 'magic';
     const date = group.observed.slice(0, 10).split('-').reverse().join('.');
-    if (differentBase || differentSkill) {
-      // An implicit can strongly affect the crafting value. Discount an
-      // unfamiliar base more than a change of skill on the same base.
-      const weight = differentBase ? (differentSkill ? 0.4 : 0.55) : 0.8;
-      if (!fallback || weight > fallback.weight)
-        fallback = {
-          price: group.median * conversion,
-          weight,
-          limit: 256,
-          label: 'похожие основы T1 · ' + date,
-          extrapolated: true,
-        };
+    if (differentBase) {
+      // Only a matching top-tier skill on a different base may get here.
+      fallback ??= {
+        price: group.median * conversion,
+        weight: 0.55,
+        limit: 256,
+        label: 'похожие основы T1 · ' + date,
+        extrapolated: true,
+      };
       continue;
     }
     return {
